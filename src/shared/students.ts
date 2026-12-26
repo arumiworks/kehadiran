@@ -93,6 +93,7 @@ export const StudentRecordSchema = z.object({
   academicYear: AcademicYearSchema,
   active: z.boolean(),
   lastAttendanceDate: DateKeySchema.nullable(),
+  photoUpdatedAt: z.string().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   createdBy: z.string(),

@@ -51,6 +51,10 @@ export function hydrateStudentRecord(docId: string, raw: Partial<StudentRecord>)
       raw.lastAttendanceDate && String(raw.lastAttendanceDate).trim().length > 0
         ? String(raw.lastAttendanceDate).trim()
         : null,
+    photoUpdatedAt:
+      raw.photoUpdatedAt && String(raw.photoUpdatedAt).trim().length > 0
+        ? String(raw.photoUpdatedAt).trim()
+        : null,
     createdAt: String(raw.createdAt ?? ""),
     updatedAt: String(raw.updatedAt ?? ""),
     createdBy: String(raw.createdBy ?? ""),
