@@ -1,0 +1,29 @@
+---
+title: School data backup and restore
+description: Admin can create a school backup, download JSON or CSV files, and restore from a stored backup after a safety copy.
+date: 2026-12-27
+coverImage: /changelog/cadangan-pemulihan/cover.png
+draft: false
+---
+
+Admin can now copy school data, download the files, and restore a stored backup when the school needs an earlier snapshot. The system also writes a backup on the last day of each month.
+
+## Manual and monthly backup
+
+Open **Administration**, then **Cadangan data**. Choose **Buat cadangan sekarang** to copy the school data at that moment.
+
+The system also creates a backup on the last day of each month at 22:00 Asia/Jakarta. Each backup is kept for 3 years.
+
+The latest backup shows the time, the kind of backup, and the counts for students, staff, and attendance records.
+
+## Downloads
+
+From the backup list, download the JSON copy or the CSV files for students, staff, and attendance. A summary file is also available. Keep these files if the school wants a copy outside the app.
+
+## Restore
+
+Only admin can restore. Choose **Pulihkan data** on a stored backup. The screen shows the backup time, the current school name, and the counts now and in the backup, including student photos.
+
+The system creates a safety backup first. If that copy fails, restore stops and current data stays. Type the current school name to confirm. Restore then replaces the school snapshot and the student photos with the contents of that backup.
+
+Open Administration, then Cadangan data.
