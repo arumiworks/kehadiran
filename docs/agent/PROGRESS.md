@@ -2,6 +2,7 @@
 
 ## Current state
 
+- ABS-22 is in progress. D-67 through D-71 record the full Carbon staff theme, uploaded copy and deslop skills, adapted agent workflow, safe fictional-data preview, and the `visuals/` pipeline. This session recorded those decisions, ABS-22, and the agent docs. Carbon install, screen restyle, skill install, visuals pipeline, CI preview, and product-doc updates remain. Agents still must not restore live school data.
 - ABS-01 through ABS-21 are done. Changelog notes cover backup, restore, and student photos. Stale restore and decision-range docs are corrected.
 - Automatic backup runs on the last day of each month at 22:00 Asia/Jakarta. Manual backup remains. Older `harian-YYYY-MM-DD` backups stay readable.
 - Admin can restore a stored backup after a safety backup and by typing the current school name. Restore replaces the Firestore snapshot and student photos. The user restores live school data themselves. Agents do not run that restore.
