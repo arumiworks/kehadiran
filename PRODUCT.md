@@ -18,7 +18,7 @@ Staff of SMP Negeri 1 Dawe Kudus. Students have no accounts and do not open the 
 
 One staff member may hold several roles at once.
 
-Roles, tasks, and limits come from decisions D-01 through D-60. The usage scenes, a bright corridor, a duty-teacher phone, and a TU or admin laptop, come from the UI brief and are marked as inference.
+Roles, tasks, and limits come from decisions D-01 through D-66. The usage scenes, a bright corridor, a duty-teacher phone, and a TU or admin laptop, come from the UI brief and are marked as inference.
 
 ## Product Purpose
 
