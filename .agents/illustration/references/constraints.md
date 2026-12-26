@@ -14,7 +14,7 @@
 
 ## Honesty
 
-- An image must not show a feature that does not exist. Backup restore is not available.
+- An image must not show a feature that does not exist. Do not invent a student photo; uploaded school photos are a separate staff action.
 - An image must not contain attendance numbers.
 - Model output that contains writing is usually misspelled. Reject an image that contains text.
 

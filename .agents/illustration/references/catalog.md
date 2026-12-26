@@ -14,7 +14,7 @@ Make an image only for a row with status Allowed. Other rows are handled with co
 | `changelog-cover` | Release-note cover | Supporting object beside a real UI crop | `16:9` | Allowed as a layer |
 | `school-mark` | Navigation, favicon, QR card | SMP 1 Dawe emblem | — | Forbidden. Use `public/brand/logo-smp-1-dawe-square.jpg` |
 | `prima-landscape` | Sign-in, PDF header, flyer | PRIMA landscape logo | — | Forbidden. Use `public/brand/logo-prima-landscape.png` |
-| `student-photo` | Student data | Profile photo | — | Forbidden |
+| `student-photo` | Student data | Profile photo | — | Forbidden for image models. Uploaded school photos are allowed (D-60). |
 | `qr-code` | Student card | NISN QR code | — | Forbidden. Created by the `qrcode` library |
 | `ui-screenshot` | All work screens | Table, form, scan result | — | Forbidden. Build with components |
 | `attendance-chart` | Recap | Attendance numbers | — | Forbidden. Recap uses a table, PDF, and flyer. Do not invent a chart. |
