@@ -13,6 +13,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import {
+  deleteStudentPhoto,
+  STUDENT_PHOTO_ACCEPT,
+  StudentPhoto,
+  uploadStudentPhoto,
+  validateStudentPhotoFile,
+} from "@/components/student-photo";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -46,7 +53,14 @@ export function StudentFormDialog({
   const queryClient = useQueryClient();
   const baseId = useId();
   const [formError, setFormError] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [pendingPhotoFile, setPendingPhotoFile] = useState<File | null>(null);
+  const [pendingPhotoPreview, setPendingPhotoPreview] = useState<string | null>(null);
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const [confirmRemovePhoto, setConfirmRemovePhoto] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const isEditing = Boolean(editingStudent);
+  const hasStoredPhoto = Boolean(editingStudent?.photoUpdatedAt) && !removePhoto;
 
   const fallbackClassId =
     defaultClassId && classes.some((cls) => cls.id === defaultClassId)
@@ -68,10 +82,27 @@ export function StudentFormDialog({
   });
 
   useEffect(() => {
+    if (!pendingPhotoFile) {
+      setPendingPhotoPreview(null);
+      return;
+    }
+    const objectUrl = URL.createObjectURL(pendingPhotoFile);
+    setPendingPhotoPreview(objectUrl);
+    return () => {
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [pendingPhotoFile]);
+
+  useEffect(() => {
     if (!open) {
       return;
     }
     setFormError(null);
+    setPhotoError(null);
+    setPendingPhotoFile(null);
+    setRemovePhoto(false);
+    setConfirmRemovePhoto(false);
+    setPhotoBusy(false);
     if (editingStudent) {
       form.reset({
         nisn: editingStudent.nisn,
@@ -112,11 +143,31 @@ export function StudentFormDialog({
     },
     onSuccess: async (payload) => {
       setFormError(null);
+      try {
+        await applyPhotoChange(payload.student.id);
+      } catch (error) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["students"] }),
+          queryClient.invalidateQueries({ queryKey: ["classes"] }),
+        ]);
+        toast.success(`Siswa ${payload.student.name} berhasil ditambahkan.`);
+        toast.error(
+          error instanceof Error
+            ? `${error.message} Buka Ubah untuk mengunggah foto.`
+            : "Siswa sudah ditambahkan, tetapi foto belum tersimpan. Buka Ubah untuk mengunggah foto.",
+        );
+        onOpenChange(false);
+        return;
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["students"] }),
         queryClient.invalidateQueries({ queryKey: ["classes"] }),
       ]);
-      toast.success(`Siswa ${payload.student.name} berhasil ditambahkan.`);
+      toast.success(
+        pendingPhotoFile
+          ? `Siswa ${payload.student.name} dan fotonya berhasil ditambahkan.`
+          : `Siswa ${payload.student.name} berhasil ditambahkan.`,
+      );
       onOpenChange(false);
     },
     onError: (error) => {
@@ -146,6 +197,20 @@ export function StudentFormDialog({
     },
     onSuccess: async (payload) => {
       setFormError(null);
+      try {
+        await applyPhotoChange(payload.student.id);
+      } catch (error) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["students"] }),
+          queryClient.invalidateQueries({ queryKey: ["classes"] }),
+        ]);
+        setFormError(
+          error instanceof Error
+            ? `Data siswa tersimpan, tetapi foto belum berubah. ${error.message}`
+            : "Data siswa tersimpan, tetapi foto belum berubah. Coba lagi.",
+        );
+        return;
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["students"] }),
         queryClient.invalidateQueries({ queryKey: ["classes"] }),
@@ -158,7 +223,42 @@ export function StudentFormDialog({
     },
   });
 
-  const isSubmitting = createMutation.isPending || updateMutation.isPending;
+  const isSubmitting = createMutation.isPending || updateMutation.isPending || photoBusy;
+
+  const applyPhotoChange = async (studentId: string) => {
+    if (pendingPhotoFile) {
+      setPhotoBusy(true);
+      try {
+        await uploadStudentPhoto(studentId, pendingPhotoFile);
+      } finally {
+        setPhotoBusy(false);
+      }
+      return;
+    }
+    if (removePhoto && editingStudent?.photoUpdatedAt) {
+      setPhotoBusy(true);
+      try {
+        await deleteStudentPhoto(studentId);
+      } finally {
+        setPhotoBusy(false);
+      }
+    }
+  };
+
+  const handlePhotoFile = (file: File | undefined) => {
+    if (!file) {
+      return;
+    }
+    const validationError = validateStudentPhotoFile(file);
+    if (validationError) {
+      setPhotoError(validationError);
+      return;
+    }
+    setPhotoError(null);
+    setRemovePhoto(false);
+    setConfirmRemovePhoto(false);
+    setPendingPhotoFile(file);
+  };
 
   return (
     <Dialog
@@ -288,6 +388,108 @@ export function StudentFormDialog({
               {form.formState.errors.name && (
                 <p className="text-xs text-rose-800">{form.formState.errors.name.message}</p>
               )}
+            </div>
+
+            <div className="space-y-2">
+              <div className="space-y-0.5">
+                <p className="text-sm font-medium text-foreground">Foto siswa</p>
+                <p id={`${baseId}-photo-hint`} className="text-xs text-muted-foreground">
+                  Anda dapat mengunggah berkas PNG, JPEG, atau WebP. Ukuran maksimal 2 MB.
+                </p>
+              </div>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+                <StudentPhoto
+                  studentId={editingStudent?.id ?? "baru"}
+                  name={form.watch("name") || editingStudent?.name || "Siswa"}
+                  photoUpdatedAt={hasStoredPhoto ? editingStudent?.photoUpdatedAt : null}
+                  previewUrl={pendingPhotoPreview}
+                  size="form"
+                />
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <div className="relative">
+                      <input
+                        id={`${baseId}-photo`}
+                        type="file"
+                        accept={STUDENT_PHOTO_ACCEPT}
+                        className="peer sr-only"
+                        disabled={isSubmitting}
+                        aria-describedby={`${baseId}-photo-hint`}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          event.target.value = "";
+                          handlePhotoFile(file);
+                        }}
+                      />
+                      <Label
+                        htmlFor={`${baseId}-photo`}
+                        className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-border bg-surface px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted/70 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
+                      >
+                        {pendingPhotoFile || hasStoredPhoto ? "Ganti foto" : "Pilih foto"}
+                      </Label>
+                    </div>
+                    {(pendingPhotoFile || hasStoredPhoto) && !confirmRemovePhoto && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="min-h-11 text-rose-800 hover:bg-rose-50 hover:text-rose-900"
+                        disabled={isSubmitting}
+                        onClick={() => {
+                          if (!editingStudent?.photoUpdatedAt) {
+                            setPendingPhotoFile(null);
+                            setPhotoError(null);
+                            return;
+                          }
+                          setConfirmRemovePhoto(true);
+                        }}
+                      >
+                        Hapus foto
+                      </Button>
+                    )}
+                  </div>
+                  {confirmRemovePhoto && (
+                    <div className="space-y-2">
+                      <p className="text-sm text-foreground">
+                        Hapus foto siswa ini? Foto tidak tampil lagi sampai Anda mengunggah yang
+                        baru.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-11"
+                          onClick={() => setConfirmRemovePhoto(false)}
+                        >
+                          Batal hapus
+                        </Button>
+                        <Button
+                          type="button"
+                          className="min-h-11 bg-rose-800 text-white hover:bg-rose-900"
+                          onClick={() => {
+                            setPendingPhotoFile(null);
+                            setRemovePhoto(Boolean(editingStudent?.photoUpdatedAt));
+                            setConfirmRemovePhoto(false);
+                            setPhotoError(null);
+                          }}
+                        >
+                          Ya, hapus foto
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                  {pendingPhotoFile && (
+                    <p className="text-xs text-muted-foreground">
+                      Foto baru tersimpan setelah Anda menekan{" "}
+                      {isEditing ? "Simpan perubahan" : "Tambah siswa"}.
+                    </p>
+                  )}
+                  {photoError && (
+                    <p role="alert" className="text-xs text-rose-800">
+                      {photoError}
+                    </p>
+                  )}
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

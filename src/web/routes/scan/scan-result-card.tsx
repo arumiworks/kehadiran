@@ -11,6 +11,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ATTENDANCE_SOURCE_LABELS, ATTENDANCE_STATUS_LABELS } from "@shared/attendance";
+import { StudentPhoto } from "@/components/student-photo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -116,19 +117,31 @@ export function ScanResultCard({ feedback, isRetrying, onRetry }: ScanResultCard
             </span>
           </div>
 
-          <div className="space-y-1">
-            <h2 className="text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
-              {feedback.entry.studentName}
-            </h2>
-            <p
-              className={cn(
-                "text-lg font-semibold",
-                feedback.entry.status === "late" ? "text-amber-900" : "text-emerald-900",
-              )}
-            >
-              Kelas {feedback.entry.className}{" "}
-              <span className="text-sm font-medium tabular-nums">· NISN {feedback.entry.nisn}</span>
-            </p>
+          <div className="flex items-start gap-3.5 sm:gap-4">
+            <StudentPhoto
+              studentId={feedback.entry.studentId}
+              name={feedback.entry.studentName}
+              size="scan"
+              loadWithoutStamp
+              hideWhenMissing
+              className="mt-1 border-current/20 bg-white/70"
+            />
+            <div className="min-w-0 space-y-1">
+              <h2 className="text-4xl font-bold leading-tight tracking-tight sm:text-5xl">
+                {feedback.entry.studentName}
+              </h2>
+              <p
+                className={cn(
+                  "text-lg font-semibold",
+                  feedback.entry.status === "late" ? "text-amber-900" : "text-emerald-900",
+                )}
+              >
+                Kelas {feedback.entry.className}{" "}
+                <span className="text-sm font-medium tabular-nums">
+                  · NISN {feedback.entry.nisn}
+                </span>
+              </p>
+            </div>
           </div>
 
           <div
@@ -189,16 +202,26 @@ export function ScanResultCard({ feedback, isRetrying, onRetry }: ScanResultCard
             </Badge>
           </div>
 
-          <div className="space-y-1">
-            <h2 className="text-4xl font-bold leading-tight tracking-tight text-foreground sm:text-5xl">
-              {feedback.entry.studentName}
-            </h2>
-            <p className="text-lg font-semibold text-foreground/90">
-              Kelas {feedback.entry.className}{" "}
-              <span className="text-sm font-medium tabular-nums text-muted-foreground">
-                · NISN {feedback.entry.nisn}
-              </span>
-            </p>
+          <div className="flex items-start gap-3.5 sm:gap-4">
+            <StudentPhoto
+              studentId={feedback.entry.studentId}
+              name={feedback.entry.studentName}
+              size="scan"
+              loadWithoutStamp
+              hideWhenMissing
+              className="mt-1"
+            />
+            <div className="min-w-0 space-y-1">
+              <h2 className="text-4xl font-bold leading-tight tracking-tight text-foreground sm:text-5xl">
+                {feedback.entry.studentName}
+              </h2>
+              <p className="text-lg font-semibold text-foreground/90">
+                Kelas {feedback.entry.className}{" "}
+                <span className="text-sm font-medium tabular-nums text-muted-foreground">
+                  · NISN {feedback.entry.nisn}
+                </span>
+              </p>
+            </div>
           </div>
 
           <p className="border-t border-border pt-3 text-sm leading-relaxed text-muted-foreground">
