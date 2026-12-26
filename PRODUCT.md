@@ -12,13 +12,13 @@ Staff of SMP Negeri 1 Dawe Kudus. Students have no accounts and do not open the 
 
 - The duty teacher scans arrival QR codes in a bright school corridor, often on a phone and sometimes on a laptop.
 - The homeroom teacher sees their class attendance and corrects an existing record with a required reason.
-- TU finds and maintains student records on a laptop. TU also views attendance and reports, and does not correct records. TU can download Excel, PDF, a JPG flyer, and the student and class list PDFs.
+- TU finds and maintains student records on a laptop, including optional student photos. TU also views attendance and reports, and does not correct records. TU can download Excel, PDF, a JPG flyer, and the student and class list PDFs.
 - The headmaster sees the attendance recap and can download Excel, a recap PDF, and a JPG flyer.
-- Admin manages the school, holidays, logos, staff accounts, and backups on a laptop. Admin can also correct records for every class.
+- Admin manages the school, holidays, logos, staff accounts, backups, and restore on a laptop. Admin can also correct records for every class.
 
 One staff member may hold several roles at once.
 
-Roles, tasks, and limits come from decisions D-01 through D-57. The usage scenes, a bright corridor, a duty-teacher phone, and a TU or admin laptop, come from the UI brief and are marked as inference.
+Roles, tasks, and limits come from decisions D-01 through D-60. The usage scenes, a bright corridor, a duty-teacher phone, and a TU or admin laptop, come from the UI brief and are marked as inference.
 
 ## Product Purpose
 
@@ -34,17 +34,17 @@ One school, five staff roles, a NISN QR code, and one arrival record per day. St
 
 - Sign-in: username and password, or a Google account allowed by admin. First-admin setup appears only when no staff account exists.
 - Scan QR: laptop or phone camera, device picker, name, class, time, and status, the last 20 scans, and manual NISN entry with a reason of 3 to 300 characters.
-- Student data: table, filters, classes, XLSX import with a difference preview, and ID-card PDF and PNG QR cards.
-- Administration: school settings, holidays, logo upload, staff accounts, homeroom assignment, and backups. Admin can create a backup now, see the latest backup, and download files. The system also creates a backup on the last day of each month at 22:00. Backups are kept for 3 years. Automatic restore is not available.
+- Student data: table, filters, classes, optional photo upload, XLSX import with a difference preview, and ID-card PDF and PNG QR cards.
+- Administration: school settings, holidays, logo upload, staff accounts, homeroom assignment, backups, and restore. Admin can create a backup now, see the latest backup, and download files. The system also creates a backup on the last day of each month at 22:00. Backups are kept for 3 years. Admin can restore a stored backup after a safety backup and by typing the school name.
 - Class attendance: a table for one date, class and status filters, sort by name or arrival time, and a homeroom correction form.
 - Recap: counts for Present, Late, Excused, Sick, Absent, and students with no record. Staff can download Excel, PDF, and a JPG flyer for the current filter.
 - Class report PDF from `/attendance`. Student list and class list PDFs from `/students` for TU and admin.
 
 ## Capabilities and Constraints
 
-Already shipped: sign-in, bootstrap, shell, home, scan, student data, administration, class attendance, correction with a required reason, attendance recap, and Excel, PDF, and JPG downloads. Class report PDF, student list PDF, and class list PDF can be downloaded by the allowed roles. Admin can create a backup, see the backup list, and download files. The system creates a monthly backup and keeps backups for 3 years.
+Already shipped: sign-in, bootstrap, shell, home, scan, student data, optional student photos, administration, class attendance, correction with a required reason, attendance recap, and Excel, PDF, and JPG downloads. Class report PDF, student list PDF, and class list PDF can be downloaded by the allowed roles. Admin can create a backup, see the backup list, download files, and restore a stored backup. The system creates a monthly backup and keeps backups for 3 years.
 
-Not built, and must not be shown as if they work: a field test of laptop and phone cameras, a print check at school, and restore from a backup. The full list is in `docs/agent/TASKS.md`.
+Not built, and must not be shown as if they work: a field test of laptop and phone cameras, and a print check at school. The full list is in `docs/agent/TASKS.md`.
 
 Technical limits that stay: React and Hono, API contracts, RBAC, attendance rules, XLSX import, QR cards, and scanner behavior. The square emblem `public/brand/logo-smp-1-dawe-square.jpg` is the school mark, favicon, BrandMark fallback, and QR-card fallback. The PRIMA landscape logo is `public/brand/logo-prima-landscape.png` and is used on the sign-in page. Do not invent a copy.
 
@@ -68,7 +68,8 @@ Inference for this product: the app is used outdoors and in classrooms, so the i
 - Square emblem: `public/brand/logo-smp-1-dawe-square.jpg`, `public/favicon.png`, `public/apple-touch-icon.png`
 - Fonts: `public/fonts/plus-jakarta-sans-latin.woff2` and `plus-jakarta-sans-latin-ext.woff2`
 - PRIMA landscape logo: `public/brand/logo-prima-landscape.png`
-- Testimonials, usage numbers, and photos of students or staff: none, and they must not be invented
+- Testimonials and usage numbers: none, and they must not be invented
+- Student photos: only files uploaded by TU or admin. Do not invent a student photo.
 
 ## Product Principles
 

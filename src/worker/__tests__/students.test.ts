@@ -61,6 +61,11 @@ function createMockR2Bucket(): {
         arrayBuffer: async () => entry.data.slice(0),
       } as unknown as R2ObjectBody;
     },
+    delete: async (keys: string | string[]) => {
+      for (const key of Array.isArray(keys) ? keys : [keys]) {
+        objects.delete(key);
+      }
+    },
   } as unknown as R2Bucket;
 
   return { bucket, objects };
@@ -513,6 +518,7 @@ describe("Students API (/api/students), transactional studentNisns, D-32 delete 
     });
     expect(aisyahRes.status).toBe(201);
     const aisyah = ((await aisyahRes.json()) as { student: StudentRecord }).student;
+    expect(aisyah.photoUpdatedAt).toBeNull();
     expect(docs.has("studentNisns/0091234561")).toBe(true);
 
     const bimaRes = await createStudentAsTu(tu, {

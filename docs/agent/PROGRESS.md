@@ -2,13 +2,15 @@
 
 ## Current state
 
-- ABS-01 through ABS-14 are done.
+- ABS-01 through ABS-14, ABS-17, ABS-18, and ABS-19 are done.
 - Automatic backup runs on the last day of each month at 22:00 Asia/Jakarta. Manual backup remains. Older `harian-YYYY-MM-DD` backups stay readable.
-- Remaining work is in the [task list](TASKS.md): ABS-15 field camera test, ABS-16 print check, ABS-17 backup restore, and ABS-18 the unused `students/` prefix.
+- Admin can restore a stored backup after a safety backup and by typing the current school name. Restore replaces the Firestore snapshot and student photos. Live school data was not restored during this verification.
+- TU and admin can upload a student photo. Any signed-in staff member can view it. QR cards stay in the browser. Photos are copied into backups.
+- Remaining work is in the [task list](TASKS.md): ABS-15 field camera test and ABS-16 print check.
 - Repository documents and prompts are English. Staff UI stays Indonesian.
 - Video creation is not part of a task unless the user explicitly asks for a video.
 - The archived UI overhaul prompt was deleted. Older session logs are summarized below.
-- ABS-19 checks: `pnpm lint`, `pnpm typecheck`, Vitest 16 files 95/95, `pnpm build`, and Impeccable detect `[]`. Browser checks at 1280x800 and 390x844 with fictional admin `uji.admin.abs10` showed the monthly backup sentence. The local backup list was empty, so trigger labels were not visible in the browser.
+- ABS-17 and ABS-18 checks: `pnpm lint`, `pnpm typecheck`, Vitest 18 files 104/104, `pnpm build`, and Impeccable detect `[]`. Live API with fictional admin `uji.admin.abs17` created a backup and opened restore preview: current and backup photo counts were both 1. TU restore preview returned 403. A wrong confirmation returned 400. TU uploaded a photo for fictional student Aisyah Putri Ramadhani. Duty teacher `uji.piket.abs17` could view the photo and could not upload. Browser checks at 1280x800 and 390x844 opened the restore dialog, showed Foto siswa 1 and 1, blocked a wrong school name, and did not submit restore. The student table showed the uploaded photo and full action labels. ABS-19 checks remain: Vitest 16 files 95/95 at that time, with the monthly backup sentence visible to fictional admin `uji.admin.abs10`.
 
 ## History
 

@@ -1,4 +1,4 @@
-import { AlertCircleIcon, Download01Icon } from "@hugeicons/core-free-icons";
+import { AlertCircleIcon, ArchiveRestoreIcon, Download01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   BACKUP_FILE_LABELS,
@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { readApiErrorMessage, readCsrfToken } from "@/lib/api";
 import { downloadBlob } from "@/lib/export-download";
+import { RestoreBackupDialog } from "./restore-backup-dialog";
 
 const INDONESIAN_MONTHS = [
   "Januari",
@@ -248,6 +249,7 @@ export function BackupsTab({ timeZone }: BackupsTabProps) {
   const [createError, setCreateError] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [restoreBackup, setRestoreBackup] = useState<BackupSummary | null>(null);
 
   const backupsQuery = useQuery({
     queryKey: BACKUPS_QUERY_KEY,
@@ -325,11 +327,18 @@ export function BackupsTab({ timeZone }: BackupsTabProps) {
           >
             Cadangan data sekolah
           </h2>
-          <p className="max-w-[65ch] text-sm leading-relaxed text-muted-foreground">
-            Cadangan menyalin data sekolah. Sistem membuat cadangan pada hari terakhir setiap bulan
-            pukul 22.00. Anda dapat membuat cadangan sekarang. Cadangan disimpan {retentionLabel}.
-            Pemulihan otomatis belum tersedia. Berkas cadangan bisa diunduh untuk disimpan sekolah.
-          </p>
+          <div className="max-w-[65ch] space-y-2 text-sm leading-relaxed text-muted-foreground">
+            <p>
+              Cadangan menyalin data sekolah. Sistem membuat cadangan pada hari terakhir setiap
+              bulan pukul 22.00. Anda dapat membuat cadangan sekarang. Cadangan disimpan{" "}
+              {retentionLabel}.
+            </p>
+            <p>
+              Anda dapat memulihkan data sekolah dari cadangan. Pemulihan mengganti data sekolah
+              saat ini. Sistem membuat cadangan pengaman lebih dulu. Anda harus mengetik nama
+              sekolah untuk mengonfirmasi. Berkas cadangan bisa diunduh untuk disimpan sekolah.
+            </p>
+          </div>
         </div>
 
         {createError && (
@@ -378,7 +387,7 @@ export function BackupsTab({ timeZone }: BackupsTabProps) {
               </dd>
             </div>
             <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-              <dt className="text-muted-foreground">Pemicu</dt>
+              <dt className="text-muted-foreground">Jenis cadangan</dt>
               <dd className="m-0 font-medium text-foreground">
                 {BACKUP_TRIGGER_LABELS[latest.trigger]}
               </dd>
@@ -452,18 +461,52 @@ export function BackupsTab({ timeZone }: BackupsTabProps) {
                   <Badge variant="default">{BACKUP_TRIGGER_LABELS[backup.trigger]}</Badge>
                 </div>
                 <BackupCounts backup={backup} />
-                <BackupDownloadButtons
-                  backup={backup}
-                  downloadingKey={downloadingKey}
-                  onDownload={(item, filename) => {
-                    void handleDownload(item, filename);
-                  }}
-                />
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                  <BackupDownloadButtons
+                    backup={backup}
+                    downloadingKey={downloadingKey}
+                    onDownload={(item, filename) => {
+                      void handleDownload(item, filename);
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11 max-w-full whitespace-normal"
+                    aria-label={`Pulihkan data dari cadangan ${formatBackupDate(backup.schoolDate)}`}
+                    onClick={() => setRestoreBackup(backup)}
+                  >
+                    <HugeiconsIcon
+                      icon={ArchiveRestoreIcon}
+                      size={16}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                    Pulihkan data
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>
         ) : null}
       </section>
+
+      <RestoreBackupDialog
+        backup={restoreBackup}
+        timeZone={timeZone}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRestoreBackup(null);
+          }
+        }}
+        onRestored={async () => {
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: BACKUPS_QUERY_KEY }),
+            queryClient.invalidateQueries({ queryKey: ["admin"] }),
+            queryClient.invalidateQueries({ queryKey: ["me"] }),
+          ]);
+        }}
+      />
     </div>
   );
 }

@@ -19,6 +19,7 @@ rules_version = '2';
 //   - schoolDays/{date}
 //   - staff/{uid}
 //   - staffUsernames/{username}
+//   - staffGoogleEmails/{email}
 //   - classes/{id}
 //   - classAssignments/{id}
 //   - students/{id}

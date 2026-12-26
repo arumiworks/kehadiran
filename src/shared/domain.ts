@@ -172,6 +172,7 @@ export const BackupCountsSchema = z.object({
   holidays: z.number().int().nonnegative(),
   attendanceEntries: z.number().int().nonnegative(),
   attendanceChanges: z.number().int().nonnegative(),
+  photos: z.number().int().nonnegative().optional(),
 });
 export type BackupCounts = z.infer<typeof BackupCountsSchema>;
 
@@ -235,3 +236,26 @@ export function manualBackupId(now: Date): string {
     .replace(/\.\d{3}Z$/, "Z");
   return `manual-${iso}`;
 }
+
+/** D-59: admin types the current school name before a full restore. */
+export const BackupRestorePreviewSchema = z.object({
+  backup: BackupSummarySchema,
+  schoolName: z.string().min(1),
+  confirmationLabel: z.string().min(1),
+  currentCounts: BackupCountsSchema,
+  backupCounts: BackupCountsSchema,
+  warning: z.string().min(1),
+});
+export type BackupRestorePreview = z.infer<typeof BackupRestorePreviewSchema>;
+
+export const BackupRestoreInputSchema = z.object({
+  confirmation: z.string().trim().min(1, "Ketik nama sekolah untuk mengonfirmasi pemulihan."),
+});
+export type BackupRestoreInput = z.infer<typeof BackupRestoreInputSchema>;
+
+export const BackupRestoreResponseSchema = z.object({
+  restoredBackupId: BackupIdSchema,
+  safetyBackupId: BackupIdSchema,
+  counts: BackupCountsSchema,
+});
+export type BackupRestoreResponse = z.infer<typeof BackupRestoreResponseSchema>;

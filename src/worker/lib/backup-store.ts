@@ -29,7 +29,7 @@ import { hydrateAttendanceEntry } from "./attendance-store.ts";
 import type { StoredClassAssignmentDoc, StoredStaffDoc } from "./auth.ts";
 import type { WorkerEnvInput } from "./env.ts";
 import type { FirestoreClient } from "./firestore.ts";
-import { buildR2Key, getCacheControlForPrefix } from "./r2.ts";
+import { buildR2Key, deleteR2Keys, getCacheControlForPrefix, listR2Keys } from "./r2.ts";
 import { formatSchoolDateKey, loadSchoolSettings } from "./school-data.ts";
 import { hydrateClassRecord } from "./student-store.ts";
 import { hydrateStudentRecord } from "./students.ts";
@@ -41,6 +41,8 @@ const BACKUP_PREFIX = "backups/";
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const SECRET_FIELD_PATTERN =
   /password|passwd|secret|token|credential|private[_-]?key|session|service[_-]?account/i;
+const KEPT_SNAPSHOT_FIELDS = new Set(["hasPassword"]);
+const STUDENT_PHOTO_PREFIX = "students/";
 
 export type BackupStorage = {
   get: R2Bucket["get"];
@@ -68,6 +70,7 @@ export type SchoolBackupSnapshot = {
   classAssignments: SnapshotDoc[];
   students: SnapshotDoc[];
   studentNisns: SnapshotDoc[];
+  staffGoogleEmails: SnapshotDoc[];
   attendanceDays: Array<
     SnapshotDoc & {
       entries: Array<SnapshotDoc & { changes: SnapshotDoc[] }>;
@@ -97,7 +100,7 @@ function omitSecretFields(value: unknown): unknown {
 
   const cleaned: Record<string, unknown> = {};
   for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
-    if (SECRET_FIELD_PATTERN.test(key)) {
+    if (!KEPT_SNAPSHOT_FIELDS.has(key) && SECRET_FIELD_PATTERN.test(key)) {
       continue;
     }
     cleaned[key] = omitSecretFields(nested);
@@ -218,13 +221,9 @@ async function queryCollectionGroup<T>(
   firestore: FirestoreClient,
   collectionId: string,
 ): Promise<Array<{ id: string; path: string; data: T }>> {
-  try {
-    return await firestore.runQuery<T>({
-      from: [{ collectionId, allDescendants: true }],
-    });
-  } catch {
-    return [];
-  }
+  return firestore.runQuery<T>({
+    from: [{ collectionId, allDescendants: true }],
+  });
 }
 
 function parseAttendanceEntryPath(path: string): { dateKey: string; studentId: string } | null {
@@ -253,7 +252,7 @@ export async function collectSchoolBackupSnapshot(
     studentRows,
     nisnRows,
     attendanceDayRows,
-    groupedEntries,
+    googleEmailRows,
   ] = await Promise.all([
     queryCollection<Record<string, unknown>>(firestore, "schoolDays"),
     queryCollection<StoredStaffDoc>(firestore, "staff"),
@@ -263,8 +262,20 @@ export async function collectSchoolBackupSnapshot(
     queryCollection<Partial<StudentRecord>>(firestore, "students"),
     queryCollection<Partial<StudentNisnIndexDoc>>(firestore, "studentNisns"),
     queryCollection<Record<string, unknown>>(firestore, "attendanceDays"),
-    queryCollectionGroup<Partial<AttendanceEntryRecord>>(firestore, "entries"),
+    queryCollection<Record<string, unknown>>(firestore, "staffGoogleEmails"),
   ]);
+
+  let groupedEntries: Array<{ id: string; path: string; data: Partial<AttendanceEntryRecord> }> =
+    [];
+  let collectionGroupError: unknown = null;
+  try {
+    groupedEntries = await queryCollectionGroup<Partial<AttendanceEntryRecord>>(
+      firestore,
+      "entries",
+    );
+  } catch (error) {
+    collectionGroupError = error;
+  }
 
   const dateKeys = new Set<string>();
   for (const row of attendanceDayRows) {
@@ -279,6 +290,24 @@ export async function collectSchoolBackupSnapshot(
     }
   }
 
+  if (collectionGroupError && dateKeys.size === 0) {
+    throw collectionGroupError;
+  }
+
+  const groupedEntriesByDate = new Map<
+    string,
+    Array<{ id: string; path: string; data: Partial<AttendanceEntryRecord> }>
+  >();
+  for (const row of groupedEntries) {
+    const parsed = parseAttendanceEntryPath(row.path);
+    if (!parsed) {
+      continue;
+    }
+    const bucket = groupedEntriesByDate.get(parsed.dateKey) ?? [];
+    bucket.push(row);
+    groupedEntriesByDate.set(parsed.dateKey, bucket);
+  }
+
   const attendanceDays: SchoolBackupSnapshot["attendanceDays"] = [];
   let attendanceEntries = 0;
   let attendanceChanges = 0;
@@ -288,11 +317,14 @@ export async function collectSchoolBackupSnapshot(
     const daySnap = dayRow
       ? { exists: true, data: dayRow.data }
       : await firestore.getDocument<Record<string, unknown>>(`attendanceDays/${dateKey}`);
-    const entryRows = await queryCollection<Partial<AttendanceEntryRecord>>(
+    let entryRows = await queryCollection<Partial<AttendanceEntryRecord>>(
       firestore,
       "entries",
       `attendanceDays/${dateKey}`,
     );
+    if (entryRows.length === 0) {
+      entryRows = groupedEntriesByDate.get(dateKey) ?? [];
+    }
 
     const entries: Array<SnapshotDoc & { changes: SnapshotDoc[] }> = [];
     for (const entryRow of entryRows) {
@@ -371,6 +403,7 @@ export async function collectSchoolBackupSnapshot(
     ),
     students,
     studentNisns: nisnRows.map((row) => toSnapshotDoc(row.id, row.data)),
+    staffGoogleEmails: googleEmailRows.map((row) => toSnapshotDoc(row.id, row.data)),
     attendanceDays,
   };
 
@@ -461,21 +494,49 @@ export function buildAttendanceCsv(snapshot: SchoolBackupSnapshot): string {
 }
 
 async function listObjectKeys(storage: BackupStorage, prefix: string): Promise<string[]> {
-  if (typeof storage.list !== "function") {
-    return [];
+  return listR2Keys(storage, prefix);
+}
+
+function studentIdFromPhotoKey(key: string, prefix: string): string | null {
+  if (!key.startsWith(prefix)) {
+    return null;
+  }
+  const studentId = key.slice(prefix.length);
+  if (!studentId || studentId.includes("/")) {
+    return null;
+  }
+  return studentId;
+}
+
+async function copyStudentPhotosToBackup(
+  storage: BackupStorage,
+  backupId: string,
+): Promise<number> {
+  const liveKeys = await listObjectKeys(storage, STUDENT_PHOTO_PREFIX);
+  let copied = 0;
+
+  for (const liveKey of liveKeys) {
+    const studentId = studentIdFromPhotoKey(liveKey, STUDENT_PHOTO_PREFIX);
+    if (!studentId) {
+      continue;
+    }
+
+    const object = await storage.get(liveKey);
+    if (!object) {
+      continue;
+    }
+
+    const body = await object.arrayBuffer();
+    await storage.put(buildR2Key("backups", backupId, "photos", studentId), body, {
+      httpMetadata: {
+        contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
+        cacheControl: getCacheControlForPrefix("backups"),
+      },
+    });
+    copied += 1;
   }
 
-  const keys: string[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await storage.list({ prefix, cursor, limit: 1000 });
-    for (const object of page.objects) {
-      keys.push(object.key);
-    }
-    cursor = page.truncated ? page.cursor : undefined;
-  } while (cursor);
-
-  return keys;
+  return copied;
 }
 
 function backupIdsFromKeys(keys: readonly string[]): string[] {
@@ -552,6 +613,26 @@ export async function getBackupFile(
   return storage.get(backupObjectKey(backupId, filename));
 }
 
+export async function readBackupSnapshot(
+  storage: BackupStorage,
+  backupId: string,
+): Promise<SchoolBackupSnapshot | null> {
+  const object = await getBackupFile(storage, backupId, "snapshot.json");
+  if (!object) {
+    return null;
+  }
+
+  try {
+    const payload = JSON.parse(await object.text()) as unknown;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return null;
+    }
+    return payload as SchoolBackupSnapshot;
+  } catch {
+    return null;
+  }
+}
+
 async function putBackupObject(
   storage: BackupStorage,
   backupId: string,
@@ -573,21 +654,13 @@ async function putBackupObject(
 }
 
 export async function deleteBackupObjects(storage: BackupStorage, backupId: string): Promise<void> {
-  if (typeof storage.delete !== "function") {
-    return;
-  }
-
   const listedKeys = await listObjectKeys(storage, backupPrefix(backupId));
   const keys =
     listedKeys.length > 0
       ? listedKeys
       : BACKUP_FILE_NAMES.map((filename) => backupObjectKey(backupId, filename));
 
-  if (keys.length === 0) {
-    return;
-  }
-
-  await storage.delete(keys);
+  await deleteR2Keys(storage, keys);
 }
 
 export async function pruneExpiredBackups(options: {
@@ -617,6 +690,8 @@ async function writeBackup(options: {
   now: Date;
 }): Promise<BackupSummary> {
   const collected = await collectSchoolBackupSnapshot(options.firestore);
+  const photoCount = await copyStudentPhotosToBackup(options.storage, options.backupId);
+  collected.counts.photos = photoCount;
   const schoolDate = formatSchoolDateKey(options.now, collected.settings.timezone);
   const snapshotJson = `${JSON.stringify(collected.snapshot, null, 2)}\n`;
   const studentsCsv = buildStudentsCsv(collected.snapshot.students);

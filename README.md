@@ -4,18 +4,18 @@ A student arrival app based on a QR code that contains only the NISN. The duty t
 
 Staff sign in with a username and password, or with a Google account that an admin allowed. Students do not use this app. After sign-in, Home shows the task for the current role. A duty teacher is sent to Scan QR.
 
-A homeroom teacher views and corrects their class records. TU and the headmaster read the recap. Staff download Excel, PDF, or a JPG flyer according to their permission. Admin manages the school and data backups.
+A homeroom teacher views and corrects their class records. TU and the headmaster read the recap. Staff download Excel, PDF, or a JPG flyer according to their permission. Admin manages the school, data backups, and restore. TU and admin can upload student photos.
 
 ## Tech stack
 
 - **Backend and hosting:** Hono 5 and TypeScript on Cloudflare Workers (`cf` and `@cloudflare/vite-plugin`, single origin), Zod validation, Hono RPC, sessions through `jose`, and time zones through `date-fns` plus `@date-fns/tz`.
 - **Database and auth:** Cloud Firestore through the REST API and a service account, plus Firebase Authentication.
-- **Object storage:** one private Cloudflare R2 bucket bound as `STORAGE`. The Worker serves `school-assets/`, `exports/`, `imports/`, and `backups/`. The `students/` prefix is reserved and unused.
+- **Object storage:** one private Cloudflare R2 bucket bound as `STORAGE`. The Worker serves `school-assets/`, `exports/`, `imports/`, `students/` for uploaded photos, and `backups/`. QR cards are not stored.
 - **Frontend and UI:** React 19, Vite 8, TanStack Router, TanStack Query, TanStack Table, Tailwind CSS v4, shadcn/ui, Radix UI, Hugeicons, React Hook Form, and Sonner.
 - **QR and export:** `barcode-detector` (`zxing-wasm`), `qrcode`, lazy `exceljs`, `jspdf` plus `jspdf-autotable`, and canvas JPEG.
 - **Repository tooling:** `pnpm`, Biome, Vitest, and GitHub Actions. Node.js `>=26.0.0`.
 
-Automatic backup runs on the last day of each month at 22:00 Asia/Jakarta. Admin can also create a backup immediately. Backups are kept for 1,095 days. Automatic restore is not available.
+Automatic backup runs on the last day of each month at 22:00 Asia/Jakarta. Admin can also create a backup immediately. Backups are kept for 1,095 days. Admin can restore a stored backup after a safety backup and by typing the school name.
 
 ## Run locally
 

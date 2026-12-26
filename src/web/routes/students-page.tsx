@@ -29,6 +29,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { StudentPhoto } from "@/components/student-photo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -500,17 +501,25 @@ export function StudentsPage({ session }: { session: MePayload }) {
           cell: ({ row }) => {
             const student = row.original;
             return (
-              <div className="min-w-[11rem] space-y-0.5">
-                <p className="font-medium text-foreground">{student.name}</p>
-                <p className="text-xs text-muted-foreground">
-                  {STUDENT_GENDER_LABELS[student.gender]}
-                  {student.birthDate ? (
-                    <>
-                      {" "}
-                      · Lahir <span className="tabular-nums">{student.birthDate}</span>
-                    </>
-                  ) : null}
-                </p>
+              <div className="flex min-w-[12rem] items-center gap-3">
+                <StudentPhoto
+                  studentId={student.id}
+                  name={student.name}
+                  photoUpdatedAt={student.photoUpdatedAt}
+                  size="table"
+                />
+                <div className="min-w-0 space-y-0.5">
+                  <p className="font-medium text-foreground">{student.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {STUDENT_GENDER_LABELS[student.gender]}
+                    {student.birthDate ? (
+                      <>
+                        {" "}
+                        · Lahir <span className="tabular-nums">{student.birthDate}</span>
+                      </>
+                    ) : null}
+                  </p>
+                </div>
               </div>
             );
           },
@@ -569,7 +578,7 @@ export function StudentsPage({ session }: { session: MePayload }) {
             const isQrLoading = downloadingSingleId === student.id;
 
             return (
-              <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
                 <Button
                   type="button"
                   variant="outline"

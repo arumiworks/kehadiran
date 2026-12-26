@@ -16,8 +16,15 @@ import {
 } from "../../shared/students.ts";
 import { createWorkerFirestore, requireAuth, requireRole, type WorkerAppEnv } from "../lib/auth.ts";
 import { FirestoreConflictError } from "../lib/firestore.ts";
+import { rejectWritesDuringRestore } from "../lib/restore-lock.ts";
 import { loadSchoolSettings } from "../lib/school-data.ts";
 import { commitStudentImport, createStudentImportPreview } from "../lib/student-import.ts";
+import {
+  deleteStudentPhoto,
+  putStudentPhoto,
+  studentPhotoKey,
+  validateStudentPhotoUpload,
+} from "../lib/student-photo.ts";
 import {
   chunkArray,
   filterSortAndPaginateStudents,
@@ -26,10 +33,55 @@ import {
   loadStudentsByClassId,
   loadStudentsForAcademicYear,
 } from "../lib/student-store.ts";
-import { hydrateStudentRecord } from "../lib/students.ts";
+import { findStudentById, hydrateStudentRecord } from "../lib/students.ts";
+
+async function readStudentPhotoUpload(context: {
+  req: {
+    header: (name: string) => string | undefined;
+    arrayBuffer: () => Promise<ArrayBuffer>;
+    parseBody: () => Promise<Record<string, string | File | (string | File)[]>>;
+  };
+}): Promise<
+  | { ok: true; bytes: ArrayBuffer; declaredContentType: string }
+  | { ok: false; status: 400; message: string }
+> {
+  const contentTypeHeader = context.req.header("content-type") ?? "";
+  if (contentTypeHeader.toLowerCase().includes("multipart/form-data")) {
+    const body = await context.req.parseBody();
+    const named = body.photo ?? body.file;
+    const candidate = Array.isArray(named)
+      ? named.find((value) => value instanceof File)
+      : named instanceof File
+        ? named
+        : Object.values(body)
+            .flatMap((value) => (Array.isArray(value) ? value : [value]))
+            .find((value) => value instanceof File);
+
+    if (!(candidate instanceof File)) {
+      return {
+        ok: false,
+        status: 400,
+        message: "Pilih berkas foto PNG, JPEG, atau WebP untuk diunggah.",
+      };
+    }
+
+    return {
+      ok: true,
+      bytes: await candidate.arrayBuffer(),
+      declaredContentType: candidate.type,
+    };
+  }
+
+  return {
+    ok: true,
+    bytes: await context.req.arrayBuffer(),
+    declaredContentType: contentTypeHeader,
+  };
+}
 
 export const studentsRoutes = new Hono<WorkerAppEnv>()
   .use("*", requireAuth, requireRole("tu", "admin"))
+  .use("*", rejectWritesDuringRestore)
   .get(
     "/",
     zValidator("query", StudentListQuerySchema, (result, context) => {
@@ -262,6 +314,7 @@ export const studentsRoutes = new Hono<WorkerAppEnv>()
         academicYear: settings.academicYear,
         active: input.active,
         lastAttendanceDate: null,
+        photoUpdatedAt: null,
         createdAt: nowIso,
         updatedAt: nowIso,
         createdBy: authStaff.uid,
@@ -316,6 +369,119 @@ export const studentsRoutes = new Hono<WorkerAppEnv>()
       return context.json({ student: studentDoc }, 201);
     },
   )
+  .put("/:id/photo", async (context) => {
+    const firestore = createWorkerFirestore(context.env);
+    if (!firestore) {
+      return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+    }
+
+    const storage = context.env.STORAGE;
+    if (!storage) {
+      return context.json({ message: "Penyimpanan foto siswa belum siap. Coba lagi nanti." }, 503);
+    }
+
+    const studentId = context.req.param("id");
+    try {
+      studentPhotoKey(studentId);
+    } catch {
+      return context.json({ message: "Kode siswa tidak valid." }, 400);
+    }
+
+    const existing = await findStudentById(firestore, studentId);
+    if (!existing) {
+      return context.json({ message: "Data siswa tidak ditemukan." }, 404);
+    }
+
+    const upload = await readStudentPhotoUpload(context);
+    if (!upload.ok) {
+      return context.json({ message: upload.message }, upload.status);
+    }
+
+    const validated = validateStudentPhotoUpload({
+      bytes: upload.bytes,
+      declaredContentType: upload.declaredContentType,
+    });
+    if (!validated.ok) {
+      return context.json({ message: validated.message }, validated.status);
+    }
+
+    await putStudentPhoto(storage, existing.id, validated.bytes, validated.contentType);
+
+    const authStaff = context.get("authStaff");
+    const nowIso = new Date().toISOString();
+    const updatedStudent: StudentRecord = {
+      ...existing,
+      photoUpdatedAt: nowIso,
+      updatedAt: nowIso,
+      updatedBy: authStaff.uid,
+    };
+
+    await firestore.runTransaction(async (tx) => {
+      const snap = await tx.get<Partial<StudentRecord>>(`students/${existing.id}`);
+      if (!snap.exists || !snap.data) {
+        return;
+      }
+      tx.update(`students/${existing.id}`, {
+        photoUpdatedAt: nowIso,
+        updatedAt: nowIso,
+        updatedBy: authStaff.uid,
+      });
+    });
+
+    const saved = await findStudentById(firestore, existing.id);
+    return context.json({ student: saved ?? updatedStudent });
+  })
+  .delete("/:id/photo", async (context) => {
+    const firestore = createWorkerFirestore(context.env);
+    if (!firestore) {
+      return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+    }
+
+    const storage = context.env.STORAGE;
+    if (!storage) {
+      return context.json({ message: "Penyimpanan foto siswa belum siap. Coba lagi nanti." }, 503);
+    }
+
+    const studentId = context.req.param("id");
+    try {
+      studentPhotoKey(studentId);
+    } catch {
+      return context.json({ message: "Kode siswa tidak valid." }, 400);
+    }
+
+    const existing = await findStudentById(firestore, studentId);
+    if (!existing) {
+      return context.json({ message: "Data siswa tidak ditemukan." }, 404);
+    }
+
+    await deleteStudentPhoto(storage, existing.id);
+
+    const authStaff = context.get("authStaff");
+    const nowIso = new Date().toISOString();
+    await firestore.runTransaction(async (tx) => {
+      const snap = await tx.get<Partial<StudentRecord>>(`students/${existing.id}`);
+      if (!snap.exists || !snap.data) {
+        return;
+      }
+      tx.update(`students/${existing.id}`, {
+        photoUpdatedAt: null,
+        updatedAt: nowIso,
+        updatedBy: authStaff.uid,
+      });
+    });
+
+    const saved = await findStudentById(firestore, existing.id);
+    return context.json({
+      student:
+        saved ??
+        ({
+          ...existing,
+          photoUpdatedAt: null,
+          updatedAt: nowIso,
+          updatedBy: authStaff.uid,
+        } satisfies StudentRecord),
+    });
+  })
   .patch(
     "/:id",
     zValidator("json", UpdateStudentInputSchema, (result, context) => {
@@ -474,6 +640,12 @@ export const studentsRoutes = new Hono<WorkerAppEnv>()
     let found: boolean;
 
     try {
+      studentPhotoKey(studentId);
+    } catch {
+      return context.json({ message: "Kode siswa tidak valid." }, 400);
+    }
+
+    try {
       found = await firestore.runTransaction<boolean>(async (tx) => {
         const existingSnap = await tx.get<Partial<StudentRecord>>(`students/${studentId}`);
         if (!existingSnap.exists || !existingSnap.data) {
@@ -502,6 +674,11 @@ export const studentsRoutes = new Hono<WorkerAppEnv>()
 
     if (!found) {
       return context.json({ message: "Data siswa tidak ditemukan." }, 404);
+    }
+
+    const storage = context.env.STORAGE;
+    if (storage) {
+      await deleteStudentPhoto(storage, studentId);
     }
 
     return context.json({ ok: true as const, id: studentId });

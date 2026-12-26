@@ -457,6 +457,8 @@ describe("Backup API (/api/admin/backups) cadangan data sekolah", () => {
     const snapshotText = new TextDecoder().decode(r2Objects.get(snapshotKey)?.data);
     expect(snapshotText).toContain("Aisyah Putri Ramadhani");
     expect(snapshotText).toContain("0091234561");
+    expect(snapshotText).toContain('"hasPassword": true');
+    expect(snapshotText).toContain('"staffGoogleEmails"');
     expect(snapshotText).not.toContain("SESSION_SECRET");
     expect(snapshotText).not.toContain(SESSION_SECRET);
 
@@ -579,5 +581,38 @@ describe("Backup API (/api/admin/backups) cadangan data sekolah", () => {
     expect(r2Objects.get("backups/bulanan-2026-12/manifest.json")?.data.byteLength).toBe(
       beforeReuse,
     );
+  });
+
+  it("mencadangkan kehadiran Aisyah meski dokumen hari induk tidak ada", async () => {
+    docs.delete("attendanceDays/2026-08-18");
+    expect(docs.has("attendanceDays/2026-08-18/entries/stu-aisyah")).toBe(true);
+
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    const created = await app.request(
+      `${ORIGIN}/api/admin/backups`,
+      { method: "POST", headers: adminHeaders },
+      env,
+    );
+    expect(created.status).toBe(201);
+    const payload = (await created.json()) as BackupCreateResponse;
+    expect(payload.backup.counts.attendanceEntries).toBe(1);
+
+    const snapshotText = new TextDecoder().decode(
+      r2Objects.get(`backups/${payload.backup.id}/snapshot.json`)?.data,
+    );
+    expect(snapshotText).toContain("Aisyah Putri Ramadhani");
+    expect(snapshotText).toContain("0091234561");
+
+    const attendanceCsv = new TextDecoder().decode(
+      r2Objects.get(`backups/${payload.backup.id}/attendance.csv`)?.data,
+    );
+    expect(attendanceCsv).toContain("Aisyah Putri Ramadhani");
+    expect(attendanceCsv).toContain("0091234561");
   });
 });
