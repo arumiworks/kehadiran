@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
 import { router } from "./router";
 import "./styles.css";
+import "./carbon.scss";
 
 const queryClient = new QueryClient({
   defaultOptions: {

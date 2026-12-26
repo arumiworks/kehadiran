@@ -23,7 +23,10 @@
     "cf:deploy": "node scripts/deploy-cf.mjs"
   },
   "dependencies": {
+    "@carbon/icons-react": "^11.94.0",
+    "@carbon/react": "^1.123.0",
     "@date-fns/tz": "^1.5.0",
+    "@fontsource-variable/ibm-plex-sans": "^6.0.0",
     "@hono/zod-validator": "^0.9.2",
     "@hookform/resolvers": "^7.0.29",
     "@hugeicons/core-free-icons": "^4.5.1",
@@ -61,6 +64,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
     "cf": "^1.4.0",
+    "sass": "^1.109.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",

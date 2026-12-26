@@ -1,5 +1,33 @@
+@layer theme, base, carbon, components, utilities;
 @import "tailwindcss";
 
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: swap;
+  src: url("@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-ext-wght-normal.woff2")
+    format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: swap;
+  src: url("@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-wght-normal.woff2")
+    format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+
+/* Print canvases still name Plus Jakarta Sans. Staff UI uses IBM Plex Sans. */
 @font-face {
   font-family: "Plus Jakarta Sans";
   font-style: normal;
@@ -24,23 +52,24 @@
     U+2215, U+FEFF, U+FFFD;
 }
 
+/* Existing Tailwind colour names now read Carbon white-theme tokens. */
 @theme {
-  --color-background: #eef3f6;
-  --color-surface: #ffffff;
-  --color-surface-subtle: #e4edf2;
-  --color-foreground: #102432;
-  --color-muted: #d9e4eb;
-  --color-muted-foreground: #3d5566;
-  --color-border: #c5d4de;
-  --color-border-strong: #8aa0b0;
-  --color-primary: #14496b;
-  --color-primary-hover: #0f3a56;
-  --color-primary-foreground: #ffffff;
-  --color-ring: #14496b;
-  --color-status-present: #1f7a4d;
-  --color-status-late: #b45309;
-  --color-status-reject: #b42318;
-  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --color-background: var(--cds-background, #ffffff);
+  --color-surface: var(--cds-layer, #f4f4f4);
+  --color-surface-subtle: var(--cds-layer-accent, #e0e0e0);
+  --color-foreground: var(--cds-text-primary, #161616);
+  --color-muted: var(--cds-layer-accent, #e0e0e0);
+  --color-muted-foreground: var(--cds-text-secondary, #525252);
+  --color-border: var(--cds-border-subtle, #c6c6c6);
+  --color-border-strong: var(--cds-border-strong, #8d8d8d);
+  --color-primary: var(--cds-button-primary, var(--cds-interactive, #0f62fe));
+  --color-primary-hover: var(--cds-button-primary-hover, #0050e6);
+  --color-primary-foreground: var(--cds-text-on-color, #ffffff);
+  --color-ring: var(--cds-focus, #0f62fe);
+  --color-status-present: var(--cds-support-success, #24a148);
+  --color-status-late: var(--cds-support-caution-major, #ff832b);
+  --color-status-reject: var(--cds-support-error, #da1e28);
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -61,8 +90,8 @@
   }
 
   ::selection {
-    background-color: #14496b;
-    color: #ffffff;
+    background-color: var(--color-primary);
+    color: var(--color-primary-foreground);
   }
 
   :focus-visible {
