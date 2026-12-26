@@ -17,7 +17,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { hasAnyRole, type MePayload, meQueryOptions } from "@/lib/auth";
 import { AdminPage } from "@/routes/admin-page";
 import { AttendancePage } from "@/routes/attendance-page";
-import { AbsensiRekapCoverPage, ChangelogCoverPage } from "@/routes/changelog-cover-page";
+import {
+  AbsensiRekapCoverPage,
+  CadanganPemulihanCoverPage,
+  ChangelogCoverPage,
+  FotoSiswaCoverPage,
+} from "@/routes/changelog-cover-page";
 import { HomePage } from "@/routes/home-page";
 import { LoginPage } from "@/routes/login-page";
 import { OgLoginPage } from "@/routes/og-login-page";
@@ -128,6 +133,18 @@ const absensiRekapCoverRoute = createRoute({
   component: AbsensiRekapCoverPage,
 });
 
+const cadanganPemulihanCoverRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/cover/cadangan-pemulihan",
+  component: CadanganPemulihanCoverPage,
+});
+
+const fotoSiswaCoverRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/cover/foto-siswa",
+  component: FotoSiswaCoverPage,
+});
+
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
@@ -189,6 +206,8 @@ const routeTree = rootRoute.addChildren([
   ogLoginRoute,
   changelogCoverRoute,
   absensiRekapCoverRoute,
+  cadanganPemulihanCoverRoute,
+  fotoSiswaCoverRoute,
   homeRoute,
   scanRoute,
   attendanceRoute,
