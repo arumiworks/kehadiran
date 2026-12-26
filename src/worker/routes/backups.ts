@@ -1,3 +1,4 @@
+import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import {
   BACKUP_FILE_CONTENT_TYPES,
@@ -5,6 +6,7 @@ import {
   BackupFileNameSchema,
   BackupIdSchema,
   type BackupListResponse,
+  BackupRestoreInputSchema,
 } from "../../shared/domain.ts";
 import { createWorkerFirestore, requireAuth, requireRole, type WorkerAppEnv } from "../lib/auth.ts";
 import {
@@ -15,9 +17,14 @@ import {
   resolveBackupStorage,
 } from "../lib/backup-store.ts";
 import { getCacheControlForPrefix } from "../lib/r2.ts";
+import { previewBackupRestore, RestoreError, restoreBackupSnapshot } from "../lib/restore-store.ts";
 
 function contentDisposition(filename: string): string {
   return `attachment; filename="${filename.replaceAll('"', "")}"`;
+}
+
+function formatValidationMessage(issues: ReadonlyArray<{ message?: string }>): string {
+  return issues[0]?.message || "Data pemulihan yang dikirim tidak valid.";
 }
 
 export const backupsRoutes = new Hono<WorkerAppEnv>()
@@ -56,6 +63,78 @@ export const backupsRoutes = new Hono<WorkerAppEnv>()
     });
     return context.json(result, 201);
   })
+  .get("/:backupId/restore-preview", async (context) => {
+    const storage = resolveBackupStorage(context.env);
+    if (!storage) {
+      return context.json({ message: BACKUP_STORAGE_UNAVAILABLE_MESSAGE }, 503);
+    }
+
+    const firestore = createWorkerFirestore(context.env);
+    if (!firestore) {
+      return context.json({ message: "Koneksi data sekolah belum siap." }, 503);
+    }
+
+    const backupIdParsed = BackupIdSchema.safeParse(context.req.param("backupId"));
+    if (!backupIdParsed.success) {
+      return context.json({ message: "Kode cadangan tidak dikenali." }, 400);
+    }
+
+    try {
+      const preview = await previewBackupRestore({
+        firestore,
+        storage,
+        backupId: backupIdParsed.data,
+      });
+      return context.json(preview);
+    } catch (error) {
+      if (error instanceof RestoreError) {
+        return context.json({ message: error.message }, error.status);
+      }
+      throw error;
+    }
+  })
+  .post(
+    "/:backupId/restore",
+    zValidator("json", BackupRestoreInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const storage = resolveBackupStorage(context.env);
+      if (!storage) {
+        return context.json({ message: BACKUP_STORAGE_UNAVAILABLE_MESSAGE }, 503);
+      }
+
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi data sekolah belum siap." }, 503);
+      }
+
+      const backupIdParsed = BackupIdSchema.safeParse(context.req.param("backupId"));
+      if (!backupIdParsed.success) {
+        return context.json({ message: "Kode cadangan tidak dikenali." }, 400);
+      }
+
+      const staff = context.get("authStaff");
+      try {
+        const result = await restoreBackupSnapshot({
+          firestore,
+          storage,
+          backupId: backupIdParsed.data,
+          confirmation: context.req.valid("json").confirmation,
+          actor: { uid: staff.uid, name: staff.name },
+          now: new Date(),
+        });
+        return context.json(result);
+      } catch (error) {
+        if (error instanceof RestoreError) {
+          return context.json({ message: error.message }, error.status);
+        }
+        throw error;
+      }
+    },
+  )
   .get("/:backupId/:filename", async (context) => {
     const storage = resolveBackupStorage(context.env);
     if (!storage) {
