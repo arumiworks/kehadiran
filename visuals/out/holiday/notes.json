@@ -1,0 +1,11 @@
+{
+  "tool": "Grok Image",
+  "made": "2026-12-26",
+  "licence": "CC0-1.0",
+  "checked": [
+    "The school gate is closed",
+    "The yard is empty of people",
+    "No letters or numbers appear"
+  ],
+  "prompt": "Calm flat illustration, 16:9. Quiet empty school entrance, closed Carbon blue #0f62fe gate, pale walls, empty pavement. No people, no signs, no letters, no emblem. Soft morning light, quiet Carbon work-tool illustration."
+}

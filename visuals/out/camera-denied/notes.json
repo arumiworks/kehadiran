@@ -1,0 +1,11 @@
+{
+  "tool": "Grok Image",
+  "made": "2026-12-26",
+  "licence": "CC0-1.0",
+  "checked": [
+    "The camera lens is covered",
+    "A blank card sits beside the camera",
+    "No QR pattern and no photo appear"
+  ],
+  "prompt": "Calm flat illustration, square. A compact camera with the lens closed by a simple cap, next to an empty ID card with a blank photo rectangle and no QR pattern. White and Gray 10 surfaces, Carbon blue #0f62fe as the one accent. No faces, no letters, no numbers, no emblem. Soft daylight, little shadow, square quiet framing."
+}
