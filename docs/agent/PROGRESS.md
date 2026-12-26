@@ -2,7 +2,7 @@
 
 ## Current state
 
-- ABS-01 through ABS-19 are done.
+- ABS-01 through ABS-19 are done. ABS-20 changelog notes and ABS-21 stale-doc cleanup are in progress.
 - Automatic backup runs on the last day of each month at 22:00 Asia/Jakarta. Manual backup remains. Older `harian-YYYY-MM-DD` backups stay readable.
 - Admin can restore a stored backup after a safety backup and by typing the current school name. Restore replaces the Firestore snapshot and student photos. The user restores live school data themselves. Agents do not run that restore.
 - TU and admin can upload a student photo. Any signed-in staff member can view it. QR cards stay in the browser. Photos are copied into backups.
@@ -19,4 +19,4 @@ The first interviews set one school, one arrival record per student per day, fiv
 
 ABS-13 moved the repo to pnpm, Biome, Vitest, Node.js 26, and GitHub Actions. ABS-05 added auth, sessions, RBAC, school settings, and the admin shell. ABS-06 added students, classes, XLSX import, and QR cards. ABS-07 added the QR scanner and manual NISN entry. The Gerbang pagi redesign shipped the light navy staff UI, catalog illustrations, the share card, and the first changelog. ABS-08 added class attendance correction and the report table. ABS-09 added Excel, PDF, and JPG downloads plus R2 export archives. ABS-10 tested roles, tables, import, print files, and a fake camera. ABS-14 added manual and scheduled backups with a 1,095-day retention. The scheduled job was daily at 22:00 Asia/Jakarta until D-55 changed it to monthly.
 
-Checks recorded in those sessions included `pnpm lint`, `pnpm typecheck`, Vitest, `pnpm build`, Impeccable detect, and browser checks at 1280x800 and 390x844 with fictional staff. Physical cameras and school printers were not available. Automatic restore was not built.
+Checks recorded in those sessions included `pnpm lint`, `pnpm typecheck`, Vitest, `pnpm build`, Impeccable detect, and browser checks at 1280x800 and 390x844 with fictional staff. Physical cameras and school printers were not available. Restore was not built in those earlier sessions. ABS-17 later added admin restore.
