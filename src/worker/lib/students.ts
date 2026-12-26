@@ -94,3 +94,23 @@ export async function findStudentByNisn(
 
   return hydrateStudentRecord(studentId, studentSnap.data);
 }
+
+export async function findStudentById(
+  source: StudentReadSource,
+  studentId: string,
+): Promise<StudentRecord | null> {
+  const trimmedId = studentId.trim();
+  if (!trimmedId) {
+    return null;
+  }
+
+  const studentSnap = await readDocumentFromSource<Partial<StudentRecord>>(
+    source,
+    `students/${trimmedId}`,
+  );
+  if (!studentSnap.exists || !studentSnap.data) {
+    return null;
+  }
+
+  return hydrateStudentRecord(trimmedId, studentSnap.data);
+}
