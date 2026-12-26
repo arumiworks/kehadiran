@@ -21,6 +21,7 @@ import {
   resolveSchoolClock,
 } from "../lib/attendance-store.ts";
 import { createWorkerFirestore, requireAuth, type WorkerAppEnv } from "../lib/auth.ts";
+import { rejectWritesDuringRestore } from "../lib/restore-lock.ts";
 import { loadSchoolSettings, loadStaffHomeroomAssignments } from "../lib/school-data.ts";
 
 function formatValidationMessage(issues: ReadonlyArray<{ message?: string }>): string {
@@ -71,6 +72,7 @@ const requireAttendanceCorrectionAccess = createMiddleware<WorkerAppEnv>(async (
 
 export const attendanceRoutes = new Hono<WorkerAppEnv>()
   .use("*", requireAuth)
+  .use("*", rejectWritesDuringRestore)
   .get("/today", requireAttendanceAccess, async (context) => {
     const firestore = createWorkerFirestore(context.env);
     if (!firestore) {

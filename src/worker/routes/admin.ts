@@ -21,6 +21,7 @@ import { inspectWorkerEnv } from "../lib/env.ts";
 import { internalStaffAuthEmail, upsertIdentityToolkitUser } from "../lib/firebase-auth.ts";
 import { FirestoreConflictError } from "../lib/firestore.ts";
 import { buildR2Key, getCacheControlForPrefix } from "../lib/r2.ts";
+import { rejectWritesDuringRestore } from "../lib/restore-lock.ts";
 import {
   formatSchoolDateKey,
   loadActiveHomeroomAssignments,
@@ -45,6 +46,7 @@ function makeAssignmentDocId(academicYear: string, staffUid: string, classId: st
 
 export const adminRoutes = new Hono<WorkerAppEnv>()
   .use("*", requireAuth, requireRole("admin"))
+  .use("*", rejectWritesDuringRestore)
   .get("/settings", async (context) => {
     const firestore = createWorkerFirestore(context.env);
     if (!firestore) {

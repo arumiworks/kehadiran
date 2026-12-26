@@ -32,3 +32,39 @@ export function getCacheControlForPrefix(prefixKey: R2PrefixKey): string {
 
   return "private, no-store";
 }
+
+export type R2ListStorage = {
+  list?: R2Bucket["list"];
+};
+
+export type R2DeleteStorage = {
+  delete?: R2Bucket["delete"];
+};
+
+export async function listR2Keys(storage: R2ListStorage, prefix: string): Promise<string[]> {
+  if (typeof storage.list !== "function") {
+    return [];
+  }
+
+  const keys: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await storage.list({ prefix, cursor, limit: 1000 });
+    for (const object of page.objects) {
+      keys.push(object.key);
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+
+  return keys;
+}
+
+export async function deleteR2Keys(
+  storage: R2DeleteStorage,
+  keys: readonly string[],
+): Promise<void> {
+  if (typeof storage.delete !== "function" || keys.length === 0) {
+    return;
+  }
+  await storage.delete([...keys]);
+}

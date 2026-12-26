@@ -9,6 +9,7 @@ import {
 } from "../../shared/students.ts";
 import { createWorkerFirestore, requireAuth, requireRole, type WorkerAppEnv } from "../lib/auth.ts";
 import { FirestoreConflictError } from "../lib/firestore.ts";
+import { rejectWritesDuringRestore } from "../lib/restore-lock.ts";
 import { loadSchoolSettings } from "../lib/school-data.ts";
 import {
   buildClassSummaries,
@@ -22,6 +23,7 @@ import {
 
 export const classesRoutes = new Hono<WorkerAppEnv>()
   .use("*", requireAuth)
+  .use("*", rejectWritesDuringRestore)
   .get("/", async (context) => {
     const firestore = createWorkerFirestore(context.env);
     if (!firestore) {

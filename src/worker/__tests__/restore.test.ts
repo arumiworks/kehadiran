@@ -1,0 +1,740 @@
+import { exportPKCS8, generateKeyPair } from "jose";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AttendanceChangeRecord, AttendanceEntryRecord } from "../../shared/attendance.ts";
+import type {
+  BackupCreateResponse,
+  BackupRestorePreview,
+  BackupRestoreResponse,
+} from "../../shared/backups.ts";
+import type { StaffRole } from "../../shared/domain.ts";
+import { DEFAULT_SCHOOL_SETTINGS, type HolidayEntry } from "../../shared/schemas.ts";
+import type { ClassRecord, StudentNisnIndexDoc, StudentRecord } from "../../shared/students.ts";
+import { app } from "../index.ts";
+import type { StoredClassAssignmentDoc, StoredStaffDoc } from "../lib/auth.ts";
+import {
+  clearGoogleTokenCache,
+  decodeFirestoreFields,
+  encodeFirestoreFields,
+  type FirestoreValue,
+  type FirestoreWrite,
+  type StructuredQuery,
+} from "../lib/firestore.ts";
+import { CSRF_HEADER_NAME, createSessionToken, SESSION_COOKIE_NAME } from "../lib/session.ts";
+
+interface MockDoc {
+  fields: Record<string, FirestoreValue>;
+}
+
+function matchesFilter(data: Record<string, unknown>, where?: StructuredQuery["where"]): boolean {
+  if (!where) {
+    return true;
+  }
+  if (where.fieldFilter) {
+    const fieldValue = data[where.fieldFilter.field.fieldPath];
+    const target = decodeFirestoreFields({ v: where.fieldFilter.value }).v;
+    if (where.fieldFilter.op === "EQUAL") {
+      return fieldValue === target;
+    }
+    return false;
+  }
+  if (where.compositeFilter) {
+    if (where.compositeFilter.op === "AND") {
+      return where.compositeFilter.filters.every((filter) => matchesFilter(data, filter));
+    }
+    return where.compositeFilter.filters.some((filter) => matchesFilter(data, filter));
+  }
+  return true;
+}
+
+function createMockR2Bucket(): {
+  bucket: R2Bucket;
+  objects: Map<string, { data: ArrayBuffer; metadata?: R2HTTPMetadata }>;
+} {
+  const objects = new Map<string, { data: ArrayBuffer; metadata?: R2HTTPMetadata }>();
+
+  const bucket = {
+    put: async (
+      key: string,
+      value: ArrayBuffer | ArrayBufferView | string,
+      opts?: R2PutOptions,
+    ) => {
+      const buffer =
+        value instanceof ArrayBuffer
+          ? value.slice(0)
+          : typeof value === "string"
+            ? new TextEncoder().encode(value).buffer
+            : value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
+      objects.set(key, {
+        data: buffer as ArrayBuffer,
+        metadata: opts?.httpMetadata as R2HTTPMetadata | undefined,
+      });
+      return { key } as unknown as R2Object;
+    },
+    get: async (key: string) => {
+      const entry = objects.get(key);
+      if (!entry) {
+        return null;
+      }
+      return {
+        key,
+        body: new Blob([entry.data]).stream(),
+        httpMetadata: entry.metadata,
+        arrayBuffer: async () => entry.data.slice(0),
+        text: async () => new TextDecoder().decode(entry.data),
+      } as unknown as R2ObjectBody;
+    },
+    delete: async (keys: string | string[]) => {
+      for (const key of Array.isArray(keys) ? keys : [keys]) {
+        objects.delete(key);
+      }
+    },
+    list: async (opts?: R2ListOptions) => {
+      const prefix = opts?.prefix ?? "";
+      const listed = [...objects.keys()]
+        .filter((key) => key.startsWith(prefix))
+        .map((key) => ({ key }) as R2Object);
+      return {
+        objects: listed,
+        truncated: false,
+        delimitedPrefixes: [],
+      } as unknown as R2Objects;
+    },
+  } as unknown as R2Bucket;
+
+  return { bucket, objects };
+}
+
+describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", () => {
+  const PROJECT_ID = "prima-restore-test";
+  const SESSION_SECRET = "abcdef0123456789abcdef0123456789abcdef0123456789";
+  const ORIGIN = "https://absensi.contoh.sch.id";
+  const SCHOOL_NAME = "SMP Negeri 1 Dawe Kudus";
+
+  let docs: Map<string, MockDoc>;
+  let env: Cloudflare.Env;
+  let r2Objects: Map<string, { data: ArrayBuffer; metadata?: R2HTTPMetadata }>;
+
+  function putDoc(path: string, data: Record<string, unknown>): void {
+    docs.set(path, { fields: encodeFirestoreFields(data) });
+  }
+
+  function readDoc<T>(path: string): T | null {
+    const existing = docs.get(path);
+    return existing ? (decodeFirestoreFields(existing.fields) as T) : null;
+  }
+
+  async function makeStaffAuthHeaders(staff: {
+    uid: string;
+    name: string;
+    username: string;
+    roles: StaffRole[];
+    allowedGoogleEmail?: string | null;
+  }): Promise<Record<string, string>> {
+    const nowIso = "2026-08-01T00:00:00.000Z";
+    const staffDoc: StoredStaffDoc = {
+      uid: staff.uid,
+      name: staff.name,
+      username: staff.username,
+      allowedGoogleEmail: staff.allowedGoogleEmail ?? null,
+      hasPassword: true,
+      roles: staff.roles,
+      active: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    putDoc(`staff/${staff.uid}`, staffDoc as unknown as Record<string, unknown>);
+    putDoc(`staffUsernames/${staff.username}`, { uid: staff.uid });
+    if (staff.allowedGoogleEmail) {
+      putDoc(`staffGoogleEmails/${staff.allowedGoogleEmail}`, {
+        uid: staff.uid,
+        email: staff.allowedGoogleEmail,
+        updatedAt: nowIso,
+      });
+    }
+
+    const csrf = `csrf-${staff.uid}`;
+    const { token } = await createSessionToken(SESSION_SECRET, staff.uid, csrf);
+    return {
+      Origin: ORIGIN,
+      Cookie: `${SESSION_COOKIE_NAME}=${token}`,
+      [CSRF_HEADER_NAME]: csrf,
+      "Content-Type": "application/json",
+    };
+  }
+
+  function seedSchoolData(): void {
+    const seededAt = "2026-07-15T01:00:00.000Z";
+    putDoc("settings/school", {
+      ...DEFAULT_SCHOOL_SETTINGS,
+      schoolName: SCHOOL_NAME,
+    });
+    putDoc("settings/bootstrap", { completed: true });
+
+    const holiday: HolidayEntry = {
+      date: "2026-08-17",
+      name: "Hari Kemerdekaan",
+      type: "holiday",
+      updatedAt: seededAt,
+      updatedBy: "staff-admin-rina",
+    };
+    putDoc("schoolDays/2026-08-17", holiday as unknown as Record<string, unknown>);
+
+    const classRecord: ClassRecord = {
+      id: "2026-2027_7a",
+      name: "7A",
+      academicYear: "2026/2027",
+      createdAt: seededAt,
+      updatedAt: seededAt,
+    };
+    putDoc(`classes/${classRecord.id}`, classRecord as unknown as Record<string, unknown>);
+
+    const assignment: StoredClassAssignmentDoc = {
+      id: "2026-2027_7a_wali",
+      staffUid: "staff-wali-rina",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: "2026/2027",
+      startDate: "2026-07-15",
+      endDate: null,
+      active: true,
+    };
+    putDoc(`classAssignments/${assignment.id}`, assignment as unknown as Record<string, unknown>);
+
+    const student: StudentRecord = {
+      id: "stu-aisyah",
+      nisn: "0091234561",
+      nis: "1001",
+      name: "Aisyah Putri Ramadhani",
+      nameLower: "aisyah putri ramadhani",
+      gender: "P",
+      birthDate: "2013-04-12",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: "2026/2027",
+      active: true,
+      lastAttendanceDate: "2026-08-18",
+      createdAt: seededAt,
+      updatedAt: seededAt,
+      createdBy: "staff-admin-rina",
+      updatedBy: "staff-admin-rina",
+    };
+    putDoc(`students/${student.id}`, student as unknown as Record<string, unknown>);
+    const nisnIndex: StudentNisnIndexDoc = {
+      nisn: student.nisn,
+      studentId: student.id,
+      createdAt: seededAt,
+      updatedAt: seededAt,
+    };
+    putDoc(`studentNisns/${student.nisn}`, nisnIndex as unknown as Record<string, unknown>);
+
+    const entry: AttendanceEntryRecord = {
+      id: student.id,
+      dateKey: "2026-08-18",
+      studentId: student.id,
+      nisn: student.nisn,
+      studentName: student.name,
+      classId: student.classId,
+      className: student.className,
+      academicYear: student.academicYear,
+      status: "late",
+      arrivalTime: "07:12",
+      lateThresholdTime: "07:00",
+      source: "qr_scan",
+      reason: null,
+      recordedAt: "2026-08-18T00:12:00.000Z",
+      recordedBy: "staff-piket-budi",
+      recordedByName: "Budi Santoso, S.Pd.",
+      updatedAt: "2026-08-18T00:12:00.000Z",
+      updatedBy: "staff-piket-budi",
+    };
+    putDoc("attendanceDays/2026-08-18", { dateKey: "2026-08-18" });
+    putDoc(
+      `attendanceDays/2026-08-18/entries/${student.id}`,
+      entry as unknown as Record<string, unknown>,
+    );
+
+    const change: AttendanceChangeRecord = {
+      id: "chg-1",
+      dateKey: "2026-08-18",
+      studentId: student.id,
+      actorUid: "staff-wali-rina",
+      actorName: "Rina Kusuma, S.Pd.",
+      changedAt: "2026-08-18T02:00:00.000Z",
+      reason: "Surat izin dari orang tua sudah diterima wali kelas.",
+      before: {
+        status: "late",
+        arrivalTime: "07:12",
+        source: "qr_scan",
+        reason: null,
+      },
+      after: {
+        status: "excused",
+        arrivalTime: "07:12",
+        source: "correction",
+        reason: "Surat izin dari orang tua sudah diterima wali kelas.",
+      },
+    };
+    putDoc(
+      `attendanceDays/2026-08-18/entries/${student.id}/changes/${change.id}`,
+      change as unknown as Record<string, unknown>,
+    );
+  }
+
+  async function createBackup(headers: Record<string, string>): Promise<BackupCreateResponse> {
+    const created = await app.request(
+      `${ORIGIN}/api/admin/backups`,
+      { method: "POST", headers },
+      env,
+    );
+    expect(created.status).toBe(201);
+    return (await created.json()) as BackupCreateResponse;
+  }
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-26T15:04:05.000Z"));
+    clearGoogleTokenCache();
+
+    docs = new Map();
+    const mockR2 = createMockR2Bucket();
+    r2Objects = mockR2.objects;
+
+    const svcKeys = await generateKeyPair("RS256", { extractable: true });
+    const svcPkcs8 = await exportPKCS8(svcKeys.privateKey);
+
+    env = {
+      STORAGE: mockR2.bucket,
+      FIREBASE_SERVICE_ACCOUNT_JSON: JSON.stringify({
+        type: "service_account",
+        project_id: PROJECT_ID,
+        client_email: "svc@prima-restore-test.iam.gserviceaccount.com",
+        private_key: svcPkcs8,
+        token_uri: "https://oauth2.googleapis.com/token",
+      }),
+      FIREBASE_PROJECT_ID: PROJECT_ID,
+      FIREBASE_WEB_API_KEY: "test-web-api-key",
+      SESSION_SECRET,
+    } as Cloudflare.Env;
+
+    seedSchoolData();
+
+    const dbRoot = `projects/${PROJECT_ID}/databases/(default)/documents`;
+    const dbPrefix = `${dbRoot}/`;
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+        );
+        const method = init?.method ?? "GET";
+
+        if (url.hostname === "oauth2.googleapis.com") {
+          return new Response(
+            JSON.stringify({ access_token: "mock-google-access-token", expires_in: 3600 }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+
+        if (url.hostname === "firestore.googleapis.com") {
+          const decodedPath = decodeURIComponent(url.pathname.replace(/^\/v1\//, ""));
+
+          if (decodedPath.endsWith(":beginTransaction")) {
+            return new Response(JSON.stringify({ transaction: `tx-${Math.random()}` }), {
+              status: 200,
+            });
+          }
+
+          if (decodedPath.endsWith(":rollback")) {
+            return new Response("{}", { status: 200 });
+          }
+
+          if (decodedPath.endsWith(":commit")) {
+            const body = JSON.parse(String(init?.body ?? "{}")) as { writes: FirestoreWrite[] };
+            for (const write of body.writes ?? []) {
+              if (write.delete) {
+                docs.delete(write.delete.slice(dbPrefix.length));
+              } else if (write.update) {
+                const rel = write.update.name.slice(dbPrefix.length);
+                docs.set(rel, { fields: write.update.fields });
+              }
+            }
+            return new Response("{}", { status: 200 });
+          }
+
+          if (decodedPath.endsWith(":runQuery")) {
+            const targetWithoutSuffix = decodedPath.slice(0, -":runQuery".length);
+            const parentRel =
+              targetWithoutSuffix === dbRoot
+                ? ""
+                : targetWithoutSuffix.startsWith(dbPrefix)
+                  ? targetWithoutSuffix.slice(dbPrefix.length)
+                  : "";
+
+            const { structuredQuery } = JSON.parse(String(init?.body ?? "{}")) as {
+              structuredQuery: StructuredQuery;
+            };
+            const collectionId = structuredQuery.from[0]?.collectionId ?? "";
+            const allDescendants = Boolean(structuredQuery.from[0]?.allDescendants);
+            const prefix = parentRel ? `${parentRel}/${collectionId}/` : `${collectionId}/`;
+
+            const results: Array<{
+              document: { name: string; fields: Record<string, FirestoreValue> };
+            }> = [];
+
+            for (const [docPath, doc] of docs.entries()) {
+              if (allDescendants) {
+                const parts = docPath.split("/");
+                const collectionIndex = parts.lastIndexOf(collectionId);
+                if (collectionIndex < 0 || collectionIndex !== parts.length - 2) {
+                  continue;
+                }
+                if (parentRel && !docPath.startsWith(`${parentRel}/`)) {
+                  continue;
+                }
+              } else {
+                if (!docPath.startsWith(prefix)) {
+                  continue;
+                }
+                const sub = docPath.slice(prefix.length);
+                if (sub.includes("/")) {
+                  continue;
+                }
+              }
+              const decoded = decodeFirestoreFields(doc.fields);
+              if (matchesFilter(decoded, structuredQuery.where)) {
+                results.push({
+                  document: { name: `${dbPrefix}${docPath}`, fields: doc.fields },
+                });
+              }
+            }
+
+            if (results.length === 0) {
+              return new Response(JSON.stringify([{ readTime: new Date().toISOString() }]), {
+                status: 200,
+              });
+            }
+            return new Response(JSON.stringify(results), { status: 200 });
+          }
+
+          const relPath = decodedPath.slice(dbPrefix.length);
+          if (method === "GET") {
+            const existing = docs.get(relPath);
+            if (!existing) {
+              return new Response(JSON.stringify({ error: { status: "NOT_FOUND" } }), {
+                status: 404,
+              });
+            }
+            return new Response(
+              JSON.stringify({ name: `${dbPrefix}${relPath}`, fields: existing.fields }),
+              { status: 200 },
+            );
+          }
+
+          if (method === "PATCH") {
+            const exists = docs.has(relPath);
+            const requiredExists = url.searchParams.get("currentDocument.exists");
+            if (requiredExists === "false" && exists) {
+              return new Response(
+                JSON.stringify({ error: { code: 409, status: "ALREADY_EXISTS" } }),
+                { status: 409 },
+              );
+            }
+            const body = JSON.parse(String(init?.body ?? "{}")) as {
+              fields?: Record<string, FirestoreValue>;
+            };
+            docs.set(relPath, { fields: body.fields ?? {} });
+            return new Response(JSON.stringify({ name: `${dbPrefix}${relPath}` }), { status: 200 });
+          }
+
+          if (method === "DELETE") {
+            docs.delete(relPath);
+            return new Response("{}", { status: 200 });
+          }
+        }
+
+        return new Response("Not mocked", { status: 404 });
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("menolak pratinjau dan pemulihan untuk TU", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+      allowedGoogleEmail: "rina.admin@contoh.sch.id",
+    });
+    const created = await createBackup(adminHeaders);
+
+    const tuHeaders = await makeStaffAuthHeaders({
+      uid: "staff-tu-siti",
+      name: "Siti Rahmawati",
+      username: "tu.siti",
+      roles: ["tu"],
+    });
+
+    const preview = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore-preview`,
+      { method: "GET", headers: { Cookie: tuHeaders.Cookie ?? "" } },
+      env,
+    );
+    expect(preview.status).toBe(403);
+
+    const restore = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: tuHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restore.status).toBe(403);
+  });
+
+  it("menolak pemulihan tanpa CSRF", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+    const created = await createBackup(adminHeaders);
+
+    const noCsrf = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: {
+          Origin: ORIGIN,
+          Cookie: adminHeaders.Cookie ?? "",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(noCsrf.status).toBe(403);
+  });
+
+  it("menolak konfirmasi nama sekolah yang salah", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+    const created = await createBackup(adminHeaders);
+    vi.setSystemTime(new Date("2026-12-26T15:05:00.000Z"));
+
+    const restore = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: "Sekolah Lain" }),
+      },
+      env,
+    );
+    expect(restore.status).toBe(400);
+    const body = (await restore.json()) as { message: string };
+    expect(body.message).toContain("Nama sekolah tidak cocok");
+    expect(r2Objects.has("backups/manual-20261226T150500Z/snapshot.json")).toBe(false);
+    expect(readDoc<StudentRecord>("students/stu-aisyah")?.name).toBe("Aisyah Putri Ramadhani");
+  });
+
+  it("membuat cadangan pengaman, mengganti data sekolah, dan membangun ulang indeks email Google", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+      allowedGoogleEmail: "rina.admin@contoh.sch.id",
+    });
+
+    const photoBytes = new TextEncoder().encode("foto-aisyah-fiktif").buffer;
+    r2Objects.set("students/stu-aisyah", {
+      data: photoBytes,
+      metadata: { contentType: "image/jpeg" },
+    });
+
+    const created = await createBackup(adminHeaders);
+    expect(r2Objects.has(`backups/${created.backup.id}/photos/stu-aisyah`)).toBe(true);
+
+    const preview = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore-preview`,
+      { method: "GET", headers: { Cookie: adminHeaders.Cookie ?? "" } },
+      env,
+    );
+    expect(preview.status).toBe(200);
+    const previewBody = (await preview.json()) as BackupRestorePreview;
+    expect(previewBody.schoolName).toBe(SCHOOL_NAME);
+    expect(previewBody.backupCounts.students).toBe(1);
+
+    const bima: StudentRecord = {
+      id: "stu-bima",
+      nisn: "0091234562",
+      nis: "1002",
+      name: "Bima Prasetyo",
+      nameLower: "bima prasetyo",
+      gender: "L",
+      birthDate: "2013-08-21",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: "2026/2027",
+      active: true,
+      lastAttendanceDate: null,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+      createdBy: "staff-admin-rina",
+      updatedBy: "staff-admin-rina",
+    };
+    putDoc(`students/${bima.id}`, bima as unknown as Record<string, unknown>);
+    putDoc(`studentNisns/${bima.nisn}`, {
+      nisn: bima.nisn,
+      studentId: bima.id,
+      createdAt: bima.createdAt,
+      updatedAt: bima.updatedAt,
+    });
+    putDoc("staff/staff-tu-siti", {
+      uid: "staff-tu-siti",
+      name: "Siti Rahmawati",
+      username: "tu.siti",
+      allowedGoogleEmail: "siti.tu@contoh.sch.id",
+      hasPassword: true,
+      roles: ["tu"],
+      active: true,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    putDoc("staffGoogleEmails/siti.tu@contoh.sch.id", {
+      uid: "staff-tu-siti",
+      email: "siti.tu@contoh.sch.id",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    docs.delete("staffGoogleEmails/rina.admin@contoh.sch.id");
+    r2Objects.set("students/stu-bima", {
+      data: new TextEncoder().encode("foto-bima-fiktif").buffer,
+      metadata: { contentType: "image/jpeg" },
+    });
+    r2Objects.delete("students/stu-aisyah");
+
+    vi.setSystemTime(new Date("2026-12-26T15:06:07.000Z"));
+    const restore = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: `  ${SCHOOL_NAME}  ` }),
+      },
+      env,
+    );
+    expect(restore.status).toBe(200);
+    const payload = (await restore.json()) as BackupRestoreResponse;
+    expect(payload.restoredBackupId).toBe(created.backup.id);
+    expect(payload.safetyBackupId).toBe("manual-20261226T150607Z");
+    expect(r2Objects.has(`backups/${payload.safetyBackupId}/snapshot.json`)).toBe(true);
+
+    const safetySnapshot = new TextDecoder().decode(
+      r2Objects.get(`backups/${payload.safetyBackupId}/snapshot.json`)?.data,
+    );
+    expect(safetySnapshot).toContain("Bima Prasetyo");
+
+    expect(readDoc<StudentRecord>("students/stu-aisyah")?.nisn).toBe("0091234561");
+    expect(docs.has("students/stu-bima")).toBe(false);
+    expect(docs.has("studentNisns/0091234562")).toBe(false);
+    expect(docs.has("staff/staff-tu-siti")).toBe(false);
+    expect(docs.has("staffGoogleEmails/siti.tu@contoh.sch.id")).toBe(false);
+    expect(readDoc<{ uid: string }>("staffGoogleEmails/rina.admin@contoh.sch.id")?.uid).toBe(
+      "staff-admin-rina",
+    );
+    expect(readDoc<StoredStaffDoc>("staff/staff-admin-rina")?.hasPassword).toBe(true);
+    expect(docs.has("settings/restore")).toBe(false);
+    expect(r2Objects.has("students/stu-aisyah")).toBe(true);
+    expect(r2Objects.has("students/stu-bima")).toBe(false);
+    expect(new TextDecoder().decode(r2Objects.get("students/stu-aisyah")?.data)).toBe(
+      "foto-aisyah-fiktif",
+    );
+  });
+
+  it("menolak cadangan yang tidak menyisakan admin aktif", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+    const created = await createBackup(adminHeaders);
+
+    const snapshotKey = `backups/${created.backup.id}/snapshot.json`;
+    const snapshot = JSON.parse(new TextDecoder().decode(r2Objects.get(snapshotKey)?.data)) as {
+      staff: Array<{ active: boolean; roles: string[] }>;
+    };
+    for (const person of snapshot.staff) {
+      if (person.roles.includes("admin")) {
+        person.active = false;
+      }
+    }
+    r2Objects.set(snapshotKey, {
+      data: new TextEncoder().encode(`${JSON.stringify(snapshot, null, 2)}\n`).buffer,
+    });
+
+    vi.setSystemTime(new Date("2026-12-26T15:07:00.000Z"));
+    const restore = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restore.status).toBe(400);
+    const body = (await restore.json()) as { message: string };
+    expect(body.message).toContain("admin aktif");
+    expect(r2Objects.has("backups/manual-20261226T150700Z/snapshot.json")).toBe(false);
+    expect(readDoc<StoredStaffDoc>("staff/staff-admin-rina")?.active).toBe(true);
+  });
+
+  it("menolak tulis data siswa saat kunci pemulihan aktif", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+    putDoc("settings/restore", {
+      active: true,
+      backupId: "manual-20261226T150405Z",
+      actorUid: "staff-admin-rina",
+      startedAt: "2026-12-26T15:04:05.000Z",
+    });
+
+    const blocked = await app.request(
+      `${ORIGIN}/api/students`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          nisn: "0091234562",
+          name: "Bima Prasetyo",
+          gender: "L",
+          classId: "2026-2027_7a",
+          active: true,
+        }),
+      },
+      env,
+    );
+    expect(blocked.status).toBe(409);
+    const body = (await blocked.json()) as { message: string };
+    expect(body.message).toContain("Pemulihan data sekolah sedang berjalan");
+    expect(body.message).toContain("Anda");
+  });
+});

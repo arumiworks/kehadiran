@@ -16,6 +16,7 @@ import {
 } from "../../shared/students.ts";
 import { createWorkerFirestore, requireAuth, requireRole, type WorkerAppEnv } from "../lib/auth.ts";
 import { FirestoreConflictError } from "../lib/firestore.ts";
+import { rejectWritesDuringRestore } from "../lib/restore-lock.ts";
 import { loadSchoolSettings } from "../lib/school-data.ts";
 import { commitStudentImport, createStudentImportPreview } from "../lib/student-import.ts";
 import {
@@ -30,6 +31,7 @@ import { hydrateStudentRecord } from "../lib/students.ts";
 
 export const studentsRoutes = new Hono<WorkerAppEnv>()
   .use("*", requireAuth, requireRole("tu", "admin"))
+  .use("*", rejectWritesDuringRestore)
   .get(
     "/",
     zValidator("query", StudentListQuerySchema, (result, context) => {
