@@ -1,0 +1,17 @@
+{
+  "id": "empty-scans",
+  "kind": "image",
+  "slot": "scan",
+  "surface": "/scan when there are no arrivals",
+  "priority": 2,
+  "size": [1152, 864],
+  "install": false,
+  "scene": "A blank student card beside a quiet morning school gate. No face, no photo, no QR pattern, no writing.",
+  "show": [
+    "A blank card and a school gate are visible",
+    "The card has no photo and no QR code",
+    "No person is in the frame"
+  ],
+  "avoid": ["A scan result, a name, or an NISN", "A crowd of students"],
+  "alt": "Kartu kosong di samping gerbang sekolah yang tenang."
+}

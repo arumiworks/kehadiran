@@ -9,6 +9,6 @@
 
 Use the progress document for actual check results. Use the decision document for the user's choices and their effect. Remaining work that waits on a school environment or a user decision is in the [task list](TASKS.md).
 
-When designing or reviewing an interface, use Impeccable from the repository skill directory. Write and review interface copy with `.agents/skills/bahasa-indonesia-plain/SKILL.md`, and address staff as "Anda". When an empty state, sign-in scene, or share-card layer needs an illustration, use `.agents/illustration/`. For the camera feature, test permission, a device with no camera, a dropped connection, and a double scan.
+When designing or reviewing an interface, use Impeccable from the repository skill directory. Write and review interface copy with `.agents/skills/bahasa-indonesia-plain/SKILL.md`, and address staff as "Anda". When an empty state, sign-in scene, or share-card layer needs an illustration, read `visuals/MASTER.md` and use `request-visual` and `install-visual`. For the camera feature, test permission, a device with no camera, a dropped connection, and a double scan.
 
 Repository documents and prompts are written in English. Do not create videos as part of a task unless the user explicitly asks for one.

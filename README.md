@@ -76,7 +76,7 @@ These 13 secrets are stored in GitHub repository secrets for `akubapakmu/kehadir
 - [Design](DESIGN.md)
 - [Impeccable skill](.agents/skills/impeccable/SKILL.md)
 - [Plain Indonesian UI copy](.agents/skills/bahasa-indonesia-plain/SKILL.md)
-- [Illustration agent](.agents/illustration/SKILL.md)
+- [Visual pipeline](visuals/README.md)
 - [Gerbang pagi release note](changelog/gerbang-pagi.mdx)
 - [Attendance, recap, and download release note](changelog/absensi-rekap-ekspor.mdx)
 - [Backup and restore release note](changelog/cadangan-pemulihan.mdx)

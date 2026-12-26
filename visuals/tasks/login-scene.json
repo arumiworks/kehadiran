@@ -1,0 +1,17 @@
+{
+  "id": "login-scene",
+  "kind": "image",
+  "slot": "login",
+  "surface": "/login",
+  "priority": 1,
+  "size": [1152, 864],
+  "install": true,
+  "scene": "A calm school arrival: an open gate and a bright empty corridor. No people and no writing.",
+  "show": [
+    "A school gate and corridor are visible",
+    "No person is in the frame",
+    "No emblem or sign writing appears"
+  ],
+  "avoid": ["Students arriving, uniforms, or faces", "The PRIMA logo or the school emblem"],
+  "alt": "Gerbang sekolah yang tenang di pagi hari, tanpa orang dan tanpa tulisan."
+}

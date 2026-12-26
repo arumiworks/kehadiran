@@ -1,0 +1,20 @@
+{
+  "id": "camera-denied",
+  "kind": "image",
+  "slot": "scan",
+  "surface": "/scan when the camera is denied",
+  "priority": 1,
+  "size": [1024, 1024],
+  "install": true,
+  "scene": "A small closed camera beside a blank identity card. The card has no photo and no QR code. No people.",
+  "show": [
+    "The camera is closed or covered",
+    "A blank card sits beside the camera",
+    "No QR pattern and no photo appear"
+  ],
+  "avoid": [
+    "A readable code, a face, or interface buttons",
+    "Decorative blobs that compete with the objects"
+  ],
+  "alt": "Kamera tertutup di samping kartu kosong tanpa foto."
+}

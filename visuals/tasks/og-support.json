@@ -1,0 +1,13 @@
+{
+  "id": "og-support",
+  "kind": "image",
+  "slot": "layer",
+  "surface": "Share card background or supporting object",
+  "priority": 3,
+  "size": [1280, 720],
+  "install": false,
+  "scene": "A quiet light backdrop or one supporting school object that can sit behind a real UI crop. No interface, no writing.",
+  "show": ["The image is a background or one object, not a screen", "No letters or numbers appear"],
+  "avoid": ["A fake app screenshot", "A title, logo, or attendance number"],
+  "alt": "Latar tenang untuk kartu bagikan, tanpa tulisan."
+}
