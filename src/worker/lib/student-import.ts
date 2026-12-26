@@ -575,6 +575,7 @@ export async function commitStudentImport(options: {
             academicYear: staged.academicYear,
             active: norm.active,
             lastAttendanceDate: null,
+            photoUpdatedAt: null,
             createdAt: committedAt,
             updatedAt: committedAt,
             createdBy: actorUid,
