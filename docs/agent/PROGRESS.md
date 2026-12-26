@@ -4,9 +4,9 @@
 
 - ABS-01 through ABS-19 are done.
 - Automatic backup runs on the last day of each month at 22:00 Asia/Jakarta. Manual backup remains. Older `harian-YYYY-MM-DD` backups stay readable.
-- Admin can restore a stored backup after a safety backup and by typing the current school name. Restore replaces the Firestore snapshot and student photos. Live school data was not restored.
+- Admin can restore a stored backup after a safety backup and by typing the current school name. Restore replaces the Firestore snapshot and student photos. The user restores live school data themselves. Agents do not run that restore.
 - TU and admin can upload a student photo. Any signed-in staff member can view it. QR cards stay in the browser. Photos are copied into backups.
-- The user confirmed ABS-15 and ABS-16 already worked. This cloud session did not repeat those physical checks.
+- The user confirmed ABS-15 and ABS-16 already worked. Treat those camera and print checks as done.
 - Node.js 26.15.1 and pnpm 12.31.0 are the current local toolchain. Direct dependencies match the latest published versions. `@types/node` is 26.6.12.
 - Repository documents and prompts are English. Staff UI stays Indonesian.
 - Video creation is not part of a task unless the user explicitly asks for a video.
