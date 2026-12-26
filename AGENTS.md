@@ -25,13 +25,13 @@ When you learn something the next agent needs, add it to [progress](docs/agent/P
 
 ## Commands
 
-| Command | Use |
-| --- | --- |
-| `pnpm install` | Install. Node 26 or newer, pnpm from `package.json`. |
-| `pnpm verify` | Everything the Test check runs. Run it before you push. Until that script exists, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build`. |
-| `pnpm visuals` | Check visual tasks and deliveries, once the visuals pipeline is in the repository. |
-| `pnpm visuals:index` | Rewrite `visuals/INDEX.md` after a change in `visuals/`. |
-| `pnpm visuals:prompt <id>` | Print one complete visual prompt. |
+| Command                    | Use                                                                                                                                                 |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install`             | Install. Node 26 or newer, pnpm from `package.json`.                                                                                                |
+| `pnpm verify`              | Everything the Test check runs. Run it before you push. Until that script exists, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build`. |
+| `pnpm visuals`             | Check visual tasks and deliveries, once the visuals pipeline is in the repository.                                                                  |
+| `pnpm visuals:index`       | Rewrite `visuals/INDEX.md` after a change in `visuals/`.                                                                                            |
+| `pnpm visuals:prompt <id>` | Print one complete visual prompt.                                                                                                                   |
 
 ## Pull requests
 
