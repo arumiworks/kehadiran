@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.21.0",
+  "packageManager": "pnpm@12.31.0",
   "engines": {
     "node": ">=26.0.0",
     "pnpm": ">=10.0.0"
@@ -24,13 +24,13 @@
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
-    "@hono/zod-validator": "^0.9.1",
-    "@hookform/resolvers": "^7.0.22",
-    "@hugeicons/core-free-icons": "^4.5.0",
+    "@hono/zod-validator": "^0.9.2",
+    "@hookform/resolvers": "^7.0.29",
+    "@hugeicons/core-free-icons": "^4.5.1",
     "@hugeicons/react": "^1.1.11",
     "@tanstack/react-query": "^5.108.9",
-    "@tanstack/react-router": "^1.171.0",
-    "@tanstack/react-table": "^9.3.1",
+    "@tanstack/react-router": "^1.172.1",
+    "@tanstack/react-table": "^9.3.8",
     "barcode-detector": "^3.2.6",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -38,7 +38,7 @@
     "exceljs": "^4.4.0",
     "fflate": "^0.8.4",
     "firebase": "^13.5.1",
-    "hono": "^5.0.3",
+    "hono": "^5.0.5",
     "jose": "^6.3.1",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
@@ -52,18 +52,18 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
-    "@cloudflare/vite-plugin": "^2.2.0",
+    "@biomejs/biome": "^2.6.12",
+    "@cloudflare/vite-plugin": "^2.2.3",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/node": "^24.19.5",
+    "@types/node": "^26.6.12",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
-    "cf": "^1.2.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "cf": "^1.4.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }

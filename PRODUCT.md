@@ -44,7 +44,7 @@ One school, five staff roles, a NISN QR code, and one arrival record per day. St
 
 Already shipped: sign-in, bootstrap, shell, home, scan, student data, optional student photos, administration, class attendance, correction with a required reason, attendance recap, and Excel, PDF, and JPG downloads. Class report PDF, student list PDF, and class list PDF can be downloaded by the allowed roles. Admin can create a backup, see the backup list, download files, and restore a stored backup. The system creates a monthly backup and keeps backups for 3 years.
 
-Not built, and must not be shown as if they work: a field test of laptop and phone cameras, and a print check at school. The full list is in `docs/agent/TASKS.md`.
+The user confirmed the laptop and phone camera field test and the school print check already worked. The full task list is in `docs/agent/TASKS.md`.
 
 Technical limits that stay: React and Hono, API contracts, RBAC, attendance rules, XLSX import, QR cards, and scanner behavior. The square emblem `public/brand/logo-smp-1-dawe-square.jpg` is the school mark, favicon, BrandMark fallback, and QR-card fallback. The PRIMA landscape logo is `public/brand/logo-prima-landscape.png` and is used on the sign-in page. Do not invent a copy.
 

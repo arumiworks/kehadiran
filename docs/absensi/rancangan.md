@@ -178,6 +178,6 @@ A student who transfers or graduates is deactivated. Attendance history stays in
 - Admin can create a backup, see the backup list, and download files. The monthly backup runs. Backups older than 3 years are deleted.
 - Admin can restore a stored backup after a safety backup and by typing the school name. TU and admin can upload a student photo. QR cards stay generated in the browser.
 
-Laptop and phone camera field tests, and a print check at school, still wait for the school environment. See the [task list](../agent/TASKS.md).
+The user confirmed the laptop and phone camera field test and the school print check already worked. See the [task list](../agent/TASKS.md).
 
 References: [Hono.js on Cloudflare Workers](https://hono.dev/docs/getting-started/cloudflare-workers), [Workers and static assets](https://developers.cloudflare.com/workers/static-assets/), [Firestore REST](https://firebase.google.com/docs/firestore/use-rest-api), [Firebase Auth and Google](https://firebase.google.com/docs/auth/web/google-signin), [TanStack Table](https://tanstack.com/table), and [browser camera access](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia).
