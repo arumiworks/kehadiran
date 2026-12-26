@@ -24,7 +24,7 @@ Roles, tasks, and limits come from decisions D-01 through D-66. The usage scenes
 
 PRIMA Absensi records student arrival. The duty teacher scans a QR code that contains only the NISN, or enters the NISN manually with a reason when the camera fails or the card was left behind. The system stores one record per student per school day. Arrival exactly at the threshold stays Present. After the threshold, the status is Late. A holiday rejects recording.
 
-Success means the duty teacher can record the next student without losing the name, class, and status on screen. The homeroom teacher can view and correct their class. TU and the headmaster can read the recap and download the files their role allows. Admin can keep school settings and backups.
+Success means the duty teacher can record the next student without losing the name, class, and status on screen. The homeroom teacher can view and correct their class. TU and the headmaster can read the recap and download the files their role allows. Admin can keep school settings, backups, and restore.
 
 ## Positioning
 
