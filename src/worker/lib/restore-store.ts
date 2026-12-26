@@ -217,13 +217,9 @@ async function queryCollectionGroup(
   firestore: FirestoreClient,
   collectionId: string,
 ): Promise<Array<{ id: string; path: string }>> {
-  try {
-    return await firestore.runQuery({
-      from: [{ collectionId, allDescendants: true }],
-    });
-  } catch {
-    return [];
-  }
+  return firestore.runQuery({
+    from: [{ collectionId, allDescendants: true }],
+  });
 }
 
 function collectSnapshotWrites(
@@ -429,18 +425,25 @@ export async function previewBackupRestore(options: {
   const settings = await loadSchoolSettings(options.firestore);
   const current = await collectSchoolBackupSnapshot(options.firestore);
   const backupPhotoKeys = await listR2Keys(options.storage, `backups/${options.backupId}/photos/`);
+  const livePhotoKeys = await listR2Keys(options.storage, STUDENT_PHOTO_PREFIX);
+  const livePhotoCount = livePhotoKeys.filter((key) =>
+    Boolean(studentIdFromPhotoKey(key, STUDENT_PHOTO_PREFIX)),
+  ).length;
 
   return {
     backup: manifest,
     schoolName: settings.schoolName,
     confirmationLabel: "Ketik nama sekolah saat ini untuk mengonfirmasi pemulihan.",
-    currentCounts: current.counts,
+    currentCounts: {
+      ...current.counts,
+      photos: livePhotoCount,
+    },
     backupCounts: {
       ...manifest.counts,
       ...countsFromSnapshot(snapshot, backupPhotoKeys.length),
     },
     warning:
-      "Pemulihan akan mengganti data sekolah saat ini dengan isi cadangan. Sistem membuat cadangan pengaman lebih dulu. Jika cadangan pengaman gagal, pemulihan dibatalkan. Ketik nama sekolah untuk melanjutkan.",
+      "Sistem membuat cadangan pengaman lebih dulu. Jika cadangan pengaman gagal, pemulihan dibatalkan.",
   };
 }
 

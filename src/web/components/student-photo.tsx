@@ -165,6 +165,7 @@ export function StudentPhoto({
   const showImage = Boolean(src) && !failed;
   const initials = studentInitials(name);
   const imageReady = showImage && (loaded || Boolean(previewUrl));
+  const showInitials = !imageReady;
 
   if (hideWhenMissing && !imageReady) {
     return src && !failed ? (
@@ -186,22 +187,23 @@ export function StudentPhoto({
         className,
       )}
     >
-      {showImage && src ? (
-        <img
-          src={src}
-          alt=""
-          className="size-full object-cover"
-          onLoad={() => setLoaded(true)}
-          onError={() => setFailed(true)}
-        />
-      ) : (
+      {showInitials ? (
         <span
           aria-hidden="true"
           className="flex size-full items-center justify-center text-[0.7rem] font-semibold tracking-wide text-muted-foreground"
         >
           {initials}
         </span>
-      )}
+      ) : null}
+      {showImage && src ? (
+        <img
+          src={src}
+          alt=""
+          className={cn("size-full object-cover", !imageReady && "absolute inset-0 opacity-0")}
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+        />
+      ) : null}
     </span>
   );
 }

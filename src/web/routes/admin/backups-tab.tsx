@@ -461,7 +461,7 @@ export function BackupsTab({ timeZone }: BackupsTabProps) {
                   <Badge variant="default">{BACKUP_TRIGGER_LABELS[backup.trigger]}</Badge>
                 </div>
                 <BackupCounts backup={backup} />
-                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                   <BackupDownloadButtons
                     backup={backup}
                     downloadingKey={downloadingKey}

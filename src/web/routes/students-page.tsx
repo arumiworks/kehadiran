@@ -578,7 +578,7 @@ export function StudentsPage({ session }: { session: MePayload }) {
             const isQrLoading = downloadingSingleId === student.id;
 
             return (
-              <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
                 <Button
                   type="button"
                   variant="outline"

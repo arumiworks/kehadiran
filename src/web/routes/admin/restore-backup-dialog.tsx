@@ -281,8 +281,7 @@ export function RestoreBackupDialog({
         <DialogHeader>
           <DialogTitle>Pulihkan data sekolah</DialogTitle>
           <DialogDescription>
-            Pemulihan mengganti data sekolah saat ini dengan isi cadangan ini. Sistem membuat
-            cadangan pengaman lebih dulu.
+            Pemulihan mengganti data sekolah saat ini dengan isi cadangan ini.
           </DialogDescription>
         </DialogHeader>
 
@@ -356,7 +355,7 @@ export function RestoreBackupDialog({
         )}
 
         {preview && !restoreResult && (
-          <form className="space-y-4" noValidate onSubmit={handleSubmit}>
+          <form className="space-y-5" noValidate onSubmit={handleSubmit}>
             <dl className="m-0 space-y-3 text-sm">
               <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
                 <dt className="text-muted-foreground">Waktu cadangan</dt>
@@ -370,9 +369,9 @@ export function RestoreBackupDialog({
               </div>
             </dl>
 
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto pt-2">
               <table className="w-full min-w-[18rem] border-collapse text-sm">
-                <caption className="mb-2 text-left text-sm font-medium text-foreground">
+                <caption className="mb-3 text-left text-sm font-medium text-foreground">
                   Jumlah data sekarang dan di cadangan
                 </caption>
                 <thead>
@@ -420,10 +419,6 @@ export function RestoreBackupDialog({
               <div className="space-y-2 leading-relaxed">
                 <p>{preview.warning}</p>
                 <p>Data yang lebih baru dari cadangan ini akan diganti.</p>
-                <p>
-                  Sistem membuat cadangan pengaman lebih dulu. Jika cadangan itu gagal dibuat,
-                  pemulihan berhenti.
-                </p>
               </div>
             </div>
 

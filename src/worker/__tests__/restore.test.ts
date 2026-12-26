@@ -577,6 +577,8 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
     const previewBody = (await preview.json()) as BackupRestorePreview;
     expect(previewBody.schoolName).toBe(SCHOOL_NAME);
     expect(previewBody.backupCounts.students).toBe(1);
+    expect(previewBody.currentCounts.photos).toBe(1);
+    expect(previewBody.backupCounts.photos).toBe(1);
 
     const bima: StudentRecord = {
       id: "stu-bima",
