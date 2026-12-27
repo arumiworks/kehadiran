@@ -9,28 +9,35 @@
 @use "@carbon/react/scss/type";
 @use "@carbon/react/scss/grid";
 @use "@carbon/react/scss/layout";
+@use "@carbon/react/scss/colors";
 
 @layer carbon {
   :root {
     @include theme.theme(themes.$white);
     @include layout.emit-layout-tokens();
+
+    // Attendance status colours. Each one keeps 4.5:1 as text on white and on its own tint.
+    --app-status-present: #{colors.$green-60};
+    --app-status-present-tint: #{colors.$green-10};
+    --app-status-late: #{colors.$orange-60};
+    --app-status-late-tint: #{colors.$orange-10};
+    --app-status-reject: #{colors.$red-60};
+    --app-status-reject-tint: #{colors.$red-10};
   }
   @include grid.css-grid();
   @include meta.load-css("@carbon/react/scss/layer");
   @include meta.load-css("@carbon/react/scss/components/button");
   @include meta.load-css("@carbon/react/scss/components/checkbox");
-  @include meta.load-css("@carbon/react/scss/components/combo-box");
   @include meta.load-css("@carbon/react/scss/components/data-table");
-  @include meta.load-css("@carbon/react/scss/components/date-picker");
-  @include meta.load-css("@carbon/react/scss/components/dropdown");
   @include meta.load-css("@carbon/react/scss/components/file-uploader");
   @include meta.load-css("@carbon/react/scss/components/form");
   @include meta.load-css("@carbon/react/scss/components/inline-loading");
   @include meta.load-css("@carbon/react/scss/components/link");
-  @include meta.load-css("@carbon/react/scss/components/loading");
+  @include meta.load-css("@carbon/react/scss/components/menu");
   @include meta.load-css("@carbon/react/scss/components/modal");
   @include meta.load-css("@carbon/react/scss/components/notification");
-  @include meta.load-css("@carbon/react/scss/components/pagination");
+  @include meta.load-css("@carbon/react/scss/components/overflow-menu");
+  @include meta.load-css("@carbon/react/scss/components/popover");
   @include meta.load-css("@carbon/react/scss/components/radio-button");
   @include meta.load-css("@carbon/react/scss/components/search");
   @include meta.load-css("@carbon/react/scss/components/select");
@@ -40,29 +47,31 @@
   @include meta.load-css("@carbon/react/scss/components/text-area");
   @include meta.load-css("@carbon/react/scss/components/text-input");
   @include meta.load-css("@carbon/react/scss/components/tile");
-  @include meta.load-css("@carbon/react/scss/components/toggle");
   @include meta.load-css("@carbon/react/scss/components/tooltip");
   @include meta.load-css("@carbon/react/scss/components/ui-shell");
 
+  // @carbon/react does not re-export the MenuButton styles, and this is all a staff screen needs of them.
+  .cds--menu-button__trigger--open svg {
+    transform: rotate(180deg);
+  }
+
   .type-page {
-    @include type.type-style("fluid-heading-05", true);
+    @include type.type-style("heading-05");
   }
   .type-section {
-    @include type.type-style("fluid-heading-04", true);
-  }
-  .type-group {
     @include type.type-style("heading-03");
   }
   .type-item {
     @include type.type-style("heading-02");
-  }
-  .type-lead {
-    @include type.type-style("body-02");
   }
   .type-body {
     @include type.type-style("body-01");
   }
   .type-help {
     @include type.type-style("helper-text-01");
+  }
+  // The student name on a scan result. It must be readable from the queue.
+  .type-student {
+    @include type.type-style("fluid-heading-06", true);
   }
 }

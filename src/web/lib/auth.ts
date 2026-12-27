@@ -22,7 +22,7 @@ export interface SetupStatusPayload {
 }
 
 export class UnauthorizedError extends Error {
-  constructor(message = "Sesi masuk tidak ditemukan.") {
+  constructor(message = "Anda belum masuk. Masuk dulu, lalu coba lagi.") {
     super(message);
     this.name = "UnauthorizedError";
   }
@@ -35,7 +35,7 @@ export async function fetchMe(): Promise<MePayload | null> {
     return null;
   }
   if (!response.ok) {
-    throw new Error(await readApiErrorMessage(response, "Gagal memuat profil sesi."));
+    throw new Error(await readApiErrorMessage(response, "Akun Anda gagal dimuat. Coba lagi."));
   }
   const data = (await response.json()) as MePayload;
   setCsrfToken(data.csrfToken);
@@ -52,7 +52,7 @@ export const meQueryOptions = queryOptions({
 export async function fetchSetupStatus(): Promise<SetupStatusPayload> {
   const response = await apiClient.api.auth["setup-status"].$get();
   if (!response.ok) {
-    throw new Error(await readApiErrorMessage(response, "Gagal memeriksa status setup aplikasi."));
+    throw new Error(await readApiErrorMessage(response, "Data sekolah gagal dimuat. Coba lagi."));
   }
   return (await response.json()) as SetupStatusPayload;
 }
@@ -68,7 +68,7 @@ export async function logoutStaff(): Promise<void> {
   const response = await apiClient.api.auth.logout.$post();
   setCsrfToken(null);
   if (!response.ok && response.status !== 401) {
-    throw new Error(await readApiErrorMessage(response, "Gagal keluar dari sesi."));
+    throw new Error(await readApiErrorMessage(response, "Anda belum keluar. Coba lagi."));
   }
 }
 

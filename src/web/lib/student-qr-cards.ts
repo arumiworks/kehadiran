@@ -109,7 +109,7 @@ export async function fetchAllActiveStudentsForClass(classId: string): Promise<S
       },
     });
     if (!response.ok) {
-      throw new Error(await readApiErrorMessage(response, "Gagal memuat daftar siswa kelas."));
+      throw new Error(await readApiErrorMessage(response, "Daftar siswa gagal dimuat. Coba lagi."));
     }
     const data = (await response.json()) as StudentListResponse;
     collected.push(...data.students);
@@ -132,7 +132,7 @@ function loadImageElement(src: string): Promise<HTMLImageElement> {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Gagal memuat gambar."));
+    img.onerror = () => reject(new Error("Gambar gagal dimuat. Coba lagi."));
     img.src = src;
   });
 }
@@ -227,7 +227,7 @@ async function resolveLogoCanvasDataUrl(
   iconCanvas.height = 160;
   const ctx = iconCanvas.getContext("2d");
   if (!ctx) {
-    throw new Error("Konteks Canvas 2D tidak tersedia pada peramban ini.");
+    throw new Error("Kartu QR tidak bisa dibuat di browser ini. Coba browser lain.");
   }
 
   if (loadedLogo) {
@@ -304,7 +304,7 @@ async function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<Uint8Array> 
       if (output) {
         resolve(output);
       } else {
-        reject(new Error("Gagal mengekspor gambar PNG dari Canvas."));
+        reject(new Error("Gambar kartu QR gagal dibuat. Coba lagi."));
       }
     }, "image/png");
   });
@@ -342,7 +342,7 @@ export async function renderStudentQrCardPngBytes(options: {
   canvas.height = QR_CARD_CANVAS_HEIGHT;
   const ctx = canvas.getContext("2d");
   if (!ctx) {
-    throw new Error("Konteks Canvas 2D tidak tersedia.");
+    throw new Error("Kartu QR tidak bisa dibuat di browser ini. Coba browser lain.");
   }
 
   const fontFamily = '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif';

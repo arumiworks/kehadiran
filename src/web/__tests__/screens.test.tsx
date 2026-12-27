@@ -1,0 +1,228 @@
+// @vitest-environment jsdom
+import type { StaffRole } from "@shared/domain";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { routeTree } from "@/router";
+import { API_RESPONSES, session } from "./fixtures";
+
+/** Carbon ships English defaults. None of these words may reach staff. */
+const ENGLISH =
+  /\b(close|open|clear|search|select|selected|loading|sort|show|hide|next|previous|options|notification|toggle|choose|uploading|optional|menu button|more)\b/i;
+
+let roles: StaffRole[] | null;
+let requests: { path: string; method: string; body: unknown }[];
+
+beforeEach(() => {
+  roles = ["admin"];
+  requests = [];
+  vi.spyOn(console, "error");
+  vi.stubGlobal("scrollTo", () => undefined);
+  vi.stubGlobal(
+    "matchMedia",
+    (query: string) =>
+      ({
+        matches: query.includes("min-width"),
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+      }) as unknown as MediaQueryList,
+  );
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const raw = input instanceof Request ? input.url : String(input);
+    const path = new URL(raw, "http://localhost").pathname;
+    const method = init?.method ?? "GET";
+    requests.push({ path, method, body: init?.body ?? null });
+    if (path === "/api/me") {
+      return roles
+        ? Response.json(session(roles))
+        : Response.json({ message: "Sesi masuk tidak ditemukan." }, { status: 401 });
+    }
+    const body = method === "GET" ? API_RESPONSES[path] : undefined;
+    return body
+      ? Response.json(body)
+      : Response.json({ message: `Tidak ada data uji untuk ${path}.` }, { status: 404 });
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function openScreen(path: string, heading: string) {
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: [path] }),
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  await screen.findByRole("heading", { level: 1, name: heading });
+}
+
+/** Modal yang tertutup tetap ada di DOM tetapi tidak terlihat. */
+function visible(selector: string, root = document.body): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(selector)].filter((node) => {
+    const modal = node.closest(".cds--modal");
+    return !modal || modal.classList.contains("is-visible");
+  });
+}
+
+function expectCleanScreen() {
+  const words = visible("*").flatMap((node) => [
+    ...[...node.childNodes].filter((child) => child.nodeType === 3).map((child) => child.nodeValue),
+    node.getAttribute("aria-label"),
+    node.getAttribute("title"),
+    node.getAttribute("placeholder"),
+  ]);
+  expect(words.filter((word) => word && ENGLISH.test(word))).toEqual([]);
+  expect(words.filter((word) => word?.includes("—"))).toEqual([]);
+
+  const unnamed = visible("input, select, textarea").filter(
+    (field) =>
+      !(field as HTMLInputElement).labels?.length &&
+      !field.getAttribute("aria-label") &&
+      !field.getAttribute("aria-labelledby"),
+  );
+  expect(unnamed.map((field) => field.outerHTML)).toEqual([]);
+
+  const ids = [...document.querySelectorAll("[id]")].map((node) => node.id);
+  expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
+
+  // jsdom does not know <search> yet. Browsers do.
+  const errors = vi.mocked(console.error).mock.calls.map((call) => call.map(String).join(" "));
+  expect(errors.filter((error) => !error.includes("search"))).toEqual([]);
+}
+
+function primaryButtons(root = document.body) {
+  return visible(".cds--btn--primary:not(.cds--modal-close)", root).map((node) => node.textContent);
+}
+
+async function openDialog(button: string | RegExp, title: string) {
+  fireEvent.click(await screen.findByRole("button", { name: button }));
+  const heading = await screen.findByRole("heading", { name: title });
+  const dialog = heading.closest<HTMLElement>(".cds--modal");
+  if (!dialog) {
+    throw new Error(`Dialog "${title}" tidak terbuka.`);
+  }
+  await waitFor(() => expect(dialog.classList.contains("is-visible")).toBe(true));
+  return dialog;
+}
+
+describe("staff screens", () => {
+  it.each([
+    ["/", "Halo, Rina Kusuma, S.Pd.", "Tugas lain"],
+    ["/scan", "Pindai QR", "Aisyah Putri Ramadhani"],
+    ["/attendance", "Absensi kelas", "Bima Adi Nugraha"],
+    ["/students", "Data siswa", "Bima Adi Nugraha"],
+    ["/reports", "Rekap kehadiran", "Jumlah"],
+    ["/admin", "Administrasi", "Hari Kemerdekaan"],
+  ])("%s shows its data, one primary button, and no English", async (path, heading, text) => {
+    await openScreen(path, heading);
+    expect((await screen.findAllByText(new RegExp(text))).length).toBeGreaterThan(0);
+    expect(primaryButtons().length).toBeLessThanOrEqual(1);
+    expectCleanScreen();
+  });
+
+  it("asks signed-out staff to sign in", async () => {
+    roles = null;
+    await openScreen("/login", "Masuk untuk mencatat kedatangan siswa");
+    await screen.findByLabelText("Kata sandi");
+    expect(primaryButtons()).toEqual(["Masuk"]);
+    expectCleanScreen();
+  });
+
+  it("shows only the menu items a role may open", async () => {
+    roles = ["duty_teacher"];
+    await openScreen("/admin", "Halaman ini tidak bisa dibuka");
+    const menu = screen.getByRole("navigation", { name: "Menu utama" });
+    expect(
+      within(menu)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Beranda", "Pindai QR"]);
+    expectCleanScreen();
+  });
+
+  it.each([
+    ["/og/login", "Masuk untuk mencatat kedatangan siswa"],
+    ["/cover/gerbang-pagi", "Pindai QR"],
+    ["/cover/absensi-rekap-ekspor", "Rekap kehadiran"],
+    ["/cover/cadangan-pemulihan", "Administrasi"],
+    ["/cover/foto-siswa", "Data siswa"],
+  ])("%s renders one 1200 by 630 frame", async (path, heading) => {
+    await openScreen(path, heading);
+    expect(document.querySelectorAll("[data-og-frame]")).toHaveLength(1);
+    expectCleanScreen();
+  });
+});
+
+describe("dialogs", () => {
+  it.each([
+    ["/students", "Data siswa", "Tambah siswa", "Tambah siswa"],
+    ["/students", "Data siswa", "Impor Excel", "Impor siswa dari Excel"],
+    ["/admin", "Administrasi", "Tambah staf", "Tambah staf"],
+  ])("%s %s: %s opens a clean dialog", async (path, heading, button, title) => {
+    await openScreen(path, heading);
+    if (path === "/admin") {
+      fireEvent.click(await screen.findByRole("tab", { name: "Akun staf" }));
+    } else {
+      await screen.findAllByText("Bima Adi Nugraha");
+    }
+    const dialog = await openDialog(button, title);
+    expect(primaryButtons(dialog).length).toBeLessThanOrEqual(1);
+    expectCleanScreen();
+  });
+
+  it("sends a new student with the chosen class", async () => {
+    await openScreen("/students", "Data siswa");
+    await screen.findAllByText("Bima Adi Nugraha");
+    const dialog = await openDialog("Tambah siswa", "Tambah siswa");
+    fireEvent.change(within(dialog).getByLabelText("Nama lengkap"), {
+      target: { value: "Citra Lestari" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("NISN"), { target: { value: "0091234563" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tambah siswa" }));
+    await waitFor(() =>
+      expect(requests).toContainEqual(
+        expect.objectContaining({ path: "/api/students", method: "POST" }),
+      ),
+    );
+    const sent = requests.find((request) => request.method === "POST");
+    expect(JSON.parse(String(sent?.body))).toMatchObject({
+      name: "Citra Lestari",
+      nisn: "0091234563",
+      classId: "2026-2027_7a",
+      active: true,
+    });
+  });
+
+  it("keeps restore locked until the school name is typed", async () => {
+    await openScreen("/admin", "Administrasi");
+    fireEvent.click(await screen.findByRole("tab", { name: "Cadangan data" }));
+    const dialog = await openDialog(/^Pulihkan data dari cadangan/, "Pulihkan data sekolah");
+    const field = await within(dialog).findByLabelText("Ketik nama sekolah saat ini");
+    const submit = within(dialog).getByRole("button", { name: "Pulihkan data" });
+    expect(submit).toHaveProperty("disabled", true);
+    fireEvent.change(field, { target: { value: "SMP Negeri 1 Dawe Kudus" } });
+    expect(submit).toHaveProperty("disabled", false);
+    expect(requests.filter((request) => request.method === "POST")).toEqual([]);
+    expectCleanScreen();
+  });
+});

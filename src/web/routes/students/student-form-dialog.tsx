@@ -1,6 +1,14 @@
+import {
+  Button,
+  Checkbox,
+  FileUploaderButton,
+  RadioButton,
+  RadioButtonGroup,
+  Select,
+  SelectItem,
+  TextInput,
+} from "@carbon/react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircleIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import {
   type ClassSummary,
   type CreateStudentInput,
@@ -12,7 +20,8 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { AppModal } from "@/components/app-modal";
+import { Notice } from "@/components/notice";
 import {
   deleteStudentPhoto,
   STUDENT_PHOTO_ACCEPT,
@@ -20,31 +29,21 @@ import {
   uploadStudentPhoto,
   validateStudentPhotoFile,
 } from "@/components/student-photo";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { toast } from "@/components/toast";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
 
 interface StudentFormDialogProps {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
   editingStudent: StudentRecord | null;
   classes: readonly ClassSummary[];
   defaultClassId?: string;
-  onOpenManageClasses?: () => void;
+  onOpenManageClasses: () => void;
 }
 
 export function StudentFormDialog({
   open,
-  onOpenChange,
+  onClose,
   editingStudent,
   classes,
   defaultClassId,
@@ -57,7 +56,6 @@ export function StudentFormDialog({
   const [pendingPhotoFile, setPendingPhotoFile] = useState<File | null>(null);
   const [pendingPhotoPreview, setPendingPhotoPreview] = useState<string | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
-  const [confirmRemovePhoto, setConfirmRemovePhoto] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const isEditing = Boolean(editingStudent);
   const hasStoredPhoto = Boolean(editingStudent?.photoUpdatedAt) && !removePhoto;
@@ -101,7 +99,6 @@ export function StudentFormDialog({
     setPhotoError(null);
     setPendingPhotoFile(null);
     setRemovePhoto(false);
-    setConfirmRemovePhoto(false);
     setPhotoBusy(false);
     if (editingStudent) {
       form.reset({
@@ -137,7 +134,7 @@ export function StudentFormDialog({
         },
       });
       if (!response.ok) {
-        throw new Error(await readApiErrorMessage(response, "Gagal menambahkan data siswa."));
+        throw new Error(await readApiErrorMessage(response, "Siswa belum ditambahkan. Coba lagi."));
       }
       return response.json();
     },
@@ -150,13 +147,13 @@ export function StudentFormDialog({
           queryClient.invalidateQueries({ queryKey: ["students"] }),
           queryClient.invalidateQueries({ queryKey: ["classes"] }),
         ]);
-        toast.success(`Siswa ${payload.student.name} berhasil ditambahkan.`);
+        toast.success(`${payload.student.name} sudah ditambahkan.`);
         toast.error(
           error instanceof Error
             ? `${error.message} Buka Ubah untuk mengunggah foto.`
             : "Siswa sudah ditambahkan, tetapi foto belum tersimpan. Buka Ubah untuk mengunggah foto.",
         );
-        onOpenChange(false);
+        onClose();
         return;
       }
       await Promise.all([
@@ -165,10 +162,10 @@ export function StudentFormDialog({
       ]);
       toast.success(
         pendingPhotoFile
-          ? `Siswa ${payload.student.name} dan fotonya berhasil ditambahkan.`
-          : `Siswa ${payload.student.name} berhasil ditambahkan.`,
+          ? `${payload.student.name} dan fotonya sudah ditambahkan.`
+          : `${payload.student.name} sudah ditambahkan.`,
       );
-      onOpenChange(false);
+      onClose();
     },
     onError: (error) => {
       setFormError(error.message);
@@ -191,7 +188,9 @@ export function StudentFormDialog({
         },
       });
       if (!response.ok) {
-        throw new Error(await readApiErrorMessage(response, "Gagal menyimpan perubahan siswa."));
+        throw new Error(
+          await readApiErrorMessage(response, "Perubahan belum tersimpan. Coba lagi."),
+        );
       }
       return response.json();
     },
@@ -215,8 +214,8 @@ export function StudentFormDialog({
         queryClient.invalidateQueries({ queryKey: ["students"] }),
         queryClient.invalidateQueries({ queryKey: ["classes"] }),
       ]);
-      toast.success(`Perubahan data ${payload.student.name} berhasil disimpan.`);
-      onOpenChange(false);
+      toast.success(`Data ${payload.student.name} sudah disimpan.`);
+      onClose();
     },
     onError: (error) => {
       setFormError(error.message);
@@ -256,350 +255,207 @@ export function StudentFormDialog({
     }
     setPhotoError(null);
     setRemovePhoto(false);
-    setConfirmRemovePhoto(false);
     setPendingPhotoFile(file);
   };
 
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          setFormError(null);
+  const { errors } = form.formState;
+  const formId = `${baseId}-form`;
+  const hasPhoto = pendingPhotoFile !== null || hasStoredPhoto;
+
+  if (classes.length === 0) {
+    return (
+      <AppModal
+        open={open}
+        title="Buat kelas dulu"
+        onClose={onClose}
+        footer={
+          <>
+            <Button kind="secondary" onClick={onClose}>
+              Tutup
+            </Button>
+            <Button
+              onClick={() => {
+                onClose();
+                onOpenManageClasses();
+              }}
+            >
+              Kelola kelas
+            </Button>
+          </>
         }
-        onOpenChange(next);
-      }}
+      >
+        <p className="type-body">Setiap siswa harus punya kelas, dan sekarang belum ada kelas.</p>
+      </AppModal>
+    );
+  }
+
+  return (
+    <AppModal
+      open={open}
+      title={isEditing ? "Ubah data siswa" : "Tambah siswa"}
+      locked={isSubmitting}
+      onClose={onClose}
+      footer={
+        <>
+          <Button kind="secondary" disabled={isSubmitting} onClick={onClose}>
+            Batal
+          </Button>
+          <Button type="submit" form={formId} disabled={isSubmitting}>
+            {isSubmitting ? "Menyimpan…" : isEditing ? "Simpan perubahan" : "Tambah siswa"}
+          </Button>
+        </>
+      }
     >
-      <DialogContent className="w-[min(calc(100dvw-2rem),36rem)]">
-        <DialogHeader>
-          <DialogTitle>{isEditing ? "Ubah data siswa" : "Tambah siswa"}</DialogTitle>
-          <DialogDescription>
-            {isEditing
-              ? "Perbarui identitas siswa, kelas aktif, atau NISN. Mengubah NISN akan memperbarui indeks pencarian QR secara otomatis."
-              : "Masukkan NISN 10 digit sesuai data pokok pendidikan. Angka nol di depan disimpan utuh."}
-          </DialogDescription>
-        </DialogHeader>
+      <form
+        id={formId}
+        onSubmit={form.handleSubmit((values) => {
+          if (editingStudent) {
+            updateMutation.mutate({ id: editingStudent.id, values });
+          } else {
+            createMutation.mutate(values);
+          }
+        })}
+        className="space-y-6"
+        noValidate
+      >
+        {formError ? <Notice kind="error" title={formError} /> : null}
 
-        {formError && (
-          <div
-            role="alert"
-            className="mb-4 flex items-start gap-2 rounded-lg border border-rose-700/25 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-900"
-          >
-            <HugeiconsIcon
-              icon={AlertCircleIcon}
-              size={16}
-              strokeWidth={2}
-              aria-hidden="true"
-              className="mt-0.5 shrink-0"
+        <TextInput
+          id={`${baseId}-name`}
+          data-modal-primary-focus
+          labelText="Nama lengkap"
+          invalid={Boolean(errors.name)}
+          invalidText={errors.name?.message}
+          {...form.register("name")}
+        />
+        <TextInput
+          id={`${baseId}-nisn`}
+          labelText="NISN"
+          helperText="10 angka, termasuk nol di depan"
+          inputMode="numeric"
+          maxLength={10}
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          invalid={Boolean(errors.nisn)}
+          invalidText={errors.nisn?.message}
+          {...form.register("nisn")}
+        />
+        <TextInput
+          id={`${baseId}-nis`}
+          labelText="NIS (opsional)"
+          maxLength={32}
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          invalid={Boolean(errors.nis)}
+          invalidText={errors.nis?.message}
+          {...form.register("nis")}
+        />
+        <Select
+          id={`${baseId}-class`}
+          labelText="Kelas"
+          invalid={Boolean(errors.classId)}
+          invalidText={errors.classId?.message}
+          {...form.register("classId")}
+        >
+          {classes.map((cls) => (
+            <SelectItem key={cls.id} value={cls.id} text={cls.name} />
+          ))}
+        </Select>
+        <Controller
+          control={form.control}
+          name="gender"
+          render={({ field }) => (
+            <RadioButtonGroup
+              name={`${baseId}-gender`}
+              legendText="Jenis kelamin"
+              valueSelected={field.value}
+              onChange={(value) => field.onChange(value)}
+            >
+              {STUDENT_GENDERS.map((gender) => (
+                <RadioButton
+                  key={gender}
+                  id={`${baseId}-gender-${gender}`}
+                  value={gender}
+                  labelText={STUDENT_GENDER_LABELS[gender]}
+                />
+              ))}
+            </RadioButtonGroup>
+          )}
+        />
+        <TextInput
+          id={`${baseId}-birth`}
+          type="date"
+          labelText="Tanggal lahir (opsional)"
+          invalid={Boolean(errors.birthDate)}
+          invalidText={errors.birthDate?.message}
+          {...form.register("birthDate")}
+        />
+
+        <fieldset className="space-y-2">
+          <legend className="type-help text-muted-foreground">Foto (opsional)</legend>
+          <div className="flex items-start gap-4">
+            <StudentPhoto
+              studentId={editingStudent?.id ?? "baru"}
+              name={form.watch("name") || "Siswa"}
+              photoUpdatedAt={hasStoredPhoto ? editingStudent?.photoUpdatedAt : null}
+              previewUrl={pendingPhotoPreview}
+              size="form"
             />
-            <span>{formError}</span>
-          </div>
-        )}
-
-        {classes.length === 0 ? (
-          <div className="space-y-4 rounded-xl border border-border bg-surface-subtle p-4 text-sm text-foreground">
-            <p>
-              Belum ada kelas terdaftar pada tahun ajaran aktif. Buat minimal satu kelas terlebih
-              dahulu sebelum menambahkan siswa secara manual.
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" className="min-h-11" onClick={() => onOpenChange(false)}>
-                Tutup
-              </Button>
-              {onOpenManageClasses && (
-                <Button
-                  className="min-h-11"
-                  onClick={() => {
-                    onOpenChange(false);
-                    onOpenManageClasses();
-                  }}
-                >
-                  Buka kelola kelas
-                </Button>
-              )}
-            </div>
-          </div>
-        ) : (
-          <form
-            onSubmit={form.handleSubmit((values) => {
-              if (editingStudent) {
-                updateMutation.mutate({ id: editingStudent.id, values });
-              } else {
-                createMutation.mutate(values);
-              }
-            })}
-            className="space-y-4"
-            noValidate
-          >
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor={`${baseId}-nisn`}>NISN (10 digit)</Label>
-                <Input
-                  id={`${baseId}-nisn`}
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]{10}"
-                  maxLength={10}
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  placeholder="0091234561"
-                  className="font-mono tabular-nums"
-                  aria-describedby={`${baseId}-nisn-hint`}
-                  aria-invalid={Boolean(form.formState.errors.nisn)}
-                  {...form.register("nisn")}
-                />
-                <p id={`${baseId}-nisn-hint`} className="text-xs text-muted-foreground">
-                  Tepat 10 angka; nol di depan tetap aman.
-                </p>
-                {form.formState.errors.nisn && (
-                  <p className="text-xs text-rose-800">{form.formState.errors.nisn.message}</p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor={`${baseId}-nis`}>NIS lokal (opsional)</Label>
-                <Input
-                  id={`${baseId}-nis`}
-                  type="text"
-                  maxLength={32}
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  placeholder="Contoh: 2607001"
-                  className="tabular-nums"
-                  aria-invalid={Boolean(form.formState.errors.nis)}
-                  {...form.register("nis")}
-                />
-                {form.formState.errors.nis && (
-                  <p className="text-xs text-rose-800">{form.formState.errors.nis.message}</p>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor={`${baseId}-name`}>Nama lengkap siswa</Label>
-              <Input
-                id={`${baseId}-name`}
-                placeholder="Contoh: Aisyah Putri Ramadhani"
-                aria-invalid={Boolean(form.formState.errors.name)}
-                {...form.register("name")}
-              />
-              {form.formState.errors.name && (
-                <p className="text-xs text-rose-800">{form.formState.errors.name.message}</p>
-              )}
-            </div>
-
             <div className="space-y-2">
-              <div className="space-y-0.5">
-                <p className="text-sm font-medium text-foreground">Foto siswa</p>
-                <p id={`${baseId}-photo-hint`} className="text-xs text-muted-foreground">
-                  Anda dapat mengunggah berkas PNG, JPEG, atau WebP. Ukuran maksimal 2 MB.
+              <div className="flex flex-wrap gap-2">
+                <FileUploaderButton
+                  accept={STUDENT_PHOTO_ACCEPT.split(",")}
+                  buttonKind="tertiary"
+                  size="md"
+                  disableLabelChanges
+                  labelText={hasPhoto ? "Ganti foto" : "Pilih foto"}
+                  disabled={isSubmitting}
+                  onChange={(event) => handlePhotoFile(event.target.files?.[0])}
+                />
+                {hasPhoto ? (
+                  <Button
+                    kind="danger--ghost"
+                    size="md"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      setPendingPhotoFile(null);
+                      setRemovePhoto(Boolean(editingStudent?.photoUpdatedAt));
+                      setPhotoError(null);
+                    }}
+                  >
+                    Hapus foto
+                  </Button>
+                ) : null}
+              </div>
+              <p className="type-help text-muted-foreground">
+                {removePhoto
+                  ? "Foto dihapus setelah Anda menyimpan perubahan."
+                  : "PNG, JPEG, atau WebP. Ukuran paling besar 2 MB."}
+              </p>
+              {photoError ? (
+                <p role="alert" className="type-help text-status-reject">
+                  {photoError}
                 </p>
-              </div>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-                <StudentPhoto
-                  studentId={editingStudent?.id ?? "baru"}
-                  name={form.watch("name") || editingStudent?.name || "Siswa"}
-                  photoUpdatedAt={hasStoredPhoto ? editingStudent?.photoUpdatedAt : null}
-                  previewUrl={pendingPhotoPreview}
-                  size="form"
-                />
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <div className="flex flex-wrap gap-2">
-                    <div className="relative">
-                      <input
-                        id={`${baseId}-photo`}
-                        type="file"
-                        accept={STUDENT_PHOTO_ACCEPT}
-                        className="peer sr-only"
-                        disabled={isSubmitting}
-                        aria-describedby={`${baseId}-photo-hint`}
-                        onChange={(event) => {
-                          const file = event.target.files?.[0];
-                          event.target.value = "";
-                          handlePhotoFile(file);
-                        }}
-                      />
-                      <Label
-                        htmlFor={`${baseId}-photo`}
-                        className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-border bg-surface px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted/70 peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-50"
-                      >
-                        {pendingPhotoFile || hasStoredPhoto ? "Ganti foto" : "Pilih foto"}
-                      </Label>
-                    </div>
-                    {(pendingPhotoFile || hasStoredPhoto) && !confirmRemovePhoto && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="min-h-11 text-rose-800 hover:bg-rose-50 hover:text-rose-900"
-                        disabled={isSubmitting}
-                        onClick={() => {
-                          if (!editingStudent?.photoUpdatedAt) {
-                            setPendingPhotoFile(null);
-                            setPhotoError(null);
-                            return;
-                          }
-                          setConfirmRemovePhoto(true);
-                        }}
-                      >
-                        Hapus foto
-                      </Button>
-                    )}
-                  </div>
-                  {confirmRemovePhoto && (
-                    <div className="space-y-2">
-                      <p className="text-sm text-foreground">
-                        Hapus foto siswa ini? Foto tidak tampil lagi sampai Anda mengunggah yang
-                        baru.
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="min-h-11"
-                          onClick={() => setConfirmRemovePhoto(false)}
-                        >
-                          Batal hapus
-                        </Button>
-                        <Button
-                          type="button"
-                          className="min-h-11 bg-rose-800 text-white hover:bg-rose-900"
-                          onClick={() => {
-                            setPendingPhotoFile(null);
-                            setRemovePhoto(Boolean(editingStudent?.photoUpdatedAt));
-                            setConfirmRemovePhoto(false);
-                            setPhotoError(null);
-                          }}
-                        >
-                          Ya, hapus foto
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                  {pendingPhotoFile && (
-                    <p className="text-xs text-muted-foreground">
-                      Foto baru tersimpan setelah Anda menekan{" "}
-                      {isEditing ? "Simpan perubahan" : "Tambah siswa"}.
-                    </p>
-                  )}
-                  {photoError && (
-                    <p role="alert" className="text-xs text-rose-800">
-                      {photoError}
-                    </p>
-                  )}
-                </div>
-              </div>
+              ) : null}
             </div>
+          </div>
+        </fieldset>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor={`${baseId}-class`}>Kelas</Label>
-                <select
-                  id={`${baseId}-class`}
-                  aria-invalid={Boolean(form.formState.errors.classId)}
-                  className="flex min-h-11 w-full rounded-lg border border-border-strong bg-surface px-3 pr-7 text-base text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/30 sm:text-sm"
-                  {...form.register("classId")}
-                >
-                  {classes.map((cls) => (
-                    <option key={cls.id} value={cls.id}>
-                      Kelas {cls.name}
-                    </option>
-                  ))}
-                </select>
-                {form.formState.errors.classId && (
-                  <p className="text-xs text-rose-800">{form.formState.errors.classId.message}</p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor={`${baseId}-birth`}>Tanggal lahir (opsional)</Label>
-                <Input
-                  id={`${baseId}-birth`}
-                  type="date"
-                  className="tabular-nums"
-                  aria-invalid={Boolean(form.formState.errors.birthDate)}
-                  {...form.register("birthDate")}
-                />
-                {form.formState.errors.birthDate && (
-                  <p className="text-xs text-rose-800">{form.formState.errors.birthDate.message}</p>
-                )}
-              </div>
-            </div>
-
-            <Controller
-              control={form.control}
-              name="gender"
-              render={({ field }) => (
-                <fieldset className="space-y-1.5">
-                  <legend className="text-sm font-medium text-foreground">Jenis kelamin</legend>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {STUDENT_GENDERS.map((gender) => {
-                      const radioId = `${baseId}-gender-${gender}`;
-                      const selected = field.value === gender;
-                      return (
-                        <label
-                          key={gender}
-                          htmlFor={radioId}
-                          className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors ${
-                            selected
-                              ? "border-primary bg-surface-subtle text-foreground"
-                              : "border-border bg-surface text-foreground hover:bg-muted/60"
-                          }`}
-                        >
-                          <input
-                            id={radioId}
-                            type="radio"
-                            name={field.name}
-                            value={gender}
-                            checked={selected}
-                            onChange={() => field.onChange(gender)}
-                            className="size-4 accent-primary"
-                          />
-                          <span>
-                            {STUDENT_GENDER_LABELS[gender]} ({gender})
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </fieldset>
-              )}
+        <Controller
+          control={form.control}
+          name="active"
+          render={({ field }) => (
+            <Checkbox
+              id={`${baseId}-active`}
+              labelText="Siswa aktif"
+              checked={Boolean(field.value)}
+              onChange={(_event, { checked }) => field.onChange(checked)}
             />
-
-            <Controller
-              control={form.control}
-              name="active"
-              render={({ field }) => (
-                <div className="flex min-h-11 items-center gap-2.5 pt-1">
-                  <Checkbox
-                    id={`${baseId}-active`}
-                    checked={field.value}
-                    onCheckedChange={(checked) => field.onChange(checked === true)}
-                  />
-                  <Label htmlFor={`${baseId}-active`} className="cursor-pointer font-normal">
-                    Siswa aktif terdaftar pada tahun ajaran berjalan
-                  </Label>
-                </div>
-              )}
-            />
-
-            <div className="flex justify-end gap-2 border-t border-border pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11"
-                onClick={() => onOpenChange(false)}
-              >
-                Batal
-              </Button>
-              <Button type="submit" className="min-h-11" disabled={isSubmitting}>
-                {isSubmitting ? "Menyimpan…" : isEditing ? "Simpan perubahan" : "Tambah siswa"}
-              </Button>
-            </div>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+          )}
+        />
+      </form>
+    </AppModal>
   );
 }

@@ -9,8 +9,8 @@ const ALLOWED_STUDENT_PHOTO_TYPES = new Set(["image/png", "image/jpeg", "image/j
 
 const SIZE_CLASS = {
   table: "h-12 w-9",
-  form: "h-[6.75rem] w-[5.25rem]",
-  scan: "h-[5.5rem] w-[4.25rem] sm:h-[6.5rem] sm:w-20",
+  form: "h-27 w-21",
+  scan: "h-22 w-17 md:h-26 md:w-20",
 } as const;
 
 export type StudentPhotoSize = keyof typeof SIZE_CLASS;
@@ -182,7 +182,7 @@ export function StudentPhoto({
   return (
     <span
       className={cn(
-        "relative inline-flex shrink-0 overflow-hidden rounded-md border border-border bg-surface-subtle",
+        "relative inline-flex shrink-0 overflow-hidden border border-border bg-surface",
         SIZE_CLASS[size],
         className,
       )}
@@ -190,7 +190,7 @@ export function StudentPhoto({
       {showInitials ? (
         <span
           aria-hidden="true"
-          className="flex size-full items-center justify-center text-[0.7rem] font-semibold tracking-wide text-muted-foreground"
+          className="flex size-full items-center justify-center type-help text-muted-foreground"
         >
           {initials}
         </span>

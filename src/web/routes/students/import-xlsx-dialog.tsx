@@ -1,45 +1,40 @@
+import Download from "@carbon/icons-react/es/Download";
 import {
-  AlertCircleIcon,
-  ArrowRight01Icon,
-  CheckmarkCircle02Icon,
-  Download01Icon,
-  FileSpreadsheetIcon,
-  Refresh01Icon,
-  Upload01Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+  Button,
+  FileUploaderButton,
+  InlineLoading,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableSelectAll,
+  TableSelectRow,
+} from "@carbon/react";
 import {
   type ImportCommitConflict,
   type ImportPreviewResult,
   STUDENT_IMPORT_COLUMNS,
 } from "@shared/students";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type ChangeEvent, useId, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { type ChangeEvent, useId, useMemo, useState } from "react";
+import { AppModal } from "@/components/app-modal";
+import { Facts } from "@/components/facts";
+import { Notice } from "@/components/notice";
+import { toast } from "@/components/toast";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
 import { downloadStudentImportTemplate, parseStudentImportWorkbook } from "@/lib/student-xlsx";
 
 interface ImportXlsxDialogProps {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
   academicYear: string;
 }
 
-export function ImportXlsxDialog({ open, onOpenChange, academicYear }: ImportXlsxDialogProps) {
+export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDialogProps) {
   const queryClient = useQueryClient();
   const baseId = useId();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
   const [parsingFile, setParsingFile] = useState(false);
@@ -53,9 +48,6 @@ export function ImportXlsxDialog({ open, onOpenChange, academicYear }: ImportXls
     setPreview(null);
     setSelectedUpdateNisns(new Set());
     setCommitConflicts([]);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
   }
 
   const previewMutation = useMutation({
@@ -67,9 +59,7 @@ export function ImportXlsxDialog({ open, onOpenChange, academicYear }: ImportXls
         json: payload,
       });
       if (!response.ok) {
-        throw new Error(
-          await readApiErrorMessage(response, "Gagal menyusun pratinjau impor data siswa."),
-        );
+        throw new Error(await readApiErrorMessage(response, "Berkas gagal diperiksa. Coba lagi."));
       }
       return response.json();
     },
@@ -97,7 +87,9 @@ export function ImportXlsxDialog({ open, onOpenChange, academicYear }: ImportXls
         json: { updateNisns },
       });
       if (!response.ok) {
-        throw new Error(await readApiErrorMessage(response, "Gagal menyimpan hasil impor siswa."));
+        throw new Error(
+          await readApiErrorMessage(response, "Data siswa belum tersimpan. Coba lagi."),
+        );
       }
       return response.json();
     },
@@ -110,16 +102,16 @@ export function ImportXlsxDialog({ open, onOpenChange, academicYear }: ImportXls
       if (result.conflicts.length > 0) {
         setCommitConflicts(result.conflicts);
         toast.warning(
-          `Impor selesai dengan ${result.conflicts.length} konflik: ${result.createdCount} baru, ${result.updatedCount} diperbarui.`,
+          `${result.createdCount} siswa baru dan ${result.updatedCount} perubahan sudah disimpan. ${result.conflicts.length} baris tidak tersimpan.`,
         );
         return;
       }
 
       toast.success(
-        `Impor berhasil: ${result.createdCount} siswa baru, ${result.updatedCount} diperbarui, ${result.skippedUpdateCount} dilewati.`,
+        `${result.createdCount} siswa baru dan ${result.updatedCount} perubahan sudah disimpan.`,
       );
       resetState();
-      onOpenChange(false);
+      onClose();
     },
     onError: (error) => {
       setErrorMessage(error.message);
@@ -182,410 +174,207 @@ export function ImportXlsxDialog({ open, onOpenChange, academicYear }: ImportXls
   const actionableWriteCount = (preview?.summary.newCount ?? 0) + selectedUpdateNisns.size;
   const isBusy = parsingFile || previewMutation.isPending || commitMutation.isPending;
 
+  const closeDialog = () => {
+    resetState();
+    onClose();
+  };
+
+  const footer =
+    commitConflicts.length > 0 ? (
+      <Button onClick={closeDialog}>Tutup</Button>
+    ) : preview ? (
+      <>
+        <Button kind="secondary" disabled={commitMutation.isPending} onClick={resetState}>
+          Pilih berkas lain
+        </Button>
+        <Button
+          disabled={commitMutation.isPending || actionableWriteCount === 0}
+          onClick={() =>
+            commitMutation.mutate({
+              importId: preview.importId,
+              updateNisns: Array.from(selectedUpdateNisns),
+            })
+          }
+        >
+          {commitMutation.isPending ? "Menyimpan…" : `Simpan ${actionableWriteCount} siswa`}
+        </Button>
+      </>
+    ) : undefined;
+
   return (
-    <Dialog
+    <AppModal
       open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          resetState();
-        }
-        onOpenChange(next);
-      }}
+      title="Impor siswa dari Excel"
+      size="lg"
+      locked={commitMutation.isPending}
+      onClose={closeDialog}
+      footer={footer}
     >
-      <DialogContent className="w-[min(calc(100dvw-2rem),56rem)]">
-        <DialogHeader>
-          <DialogTitle>Impor data siswa dari Excel</DialogTitle>
-          <DialogDescription>
-            Unduh templat, isi NISN sebagai teks agar nol di depan tetap utuh, lalu tinjau perubahan
-            sebelum menyimpan untuk tahun ajaran{" "}
-            <span className="font-medium tabular-nums text-foreground">{academicYear}</span>.
-          </DialogDescription>
-        </DialogHeader>
+      {errorMessage ? <Notice kind="error" title={errorMessage} /> : null}
 
-        {errorMessage && (
-          <div
-            role="alert"
-            className="mb-4 flex items-start gap-2 rounded-lg border border-rose-700/25 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-900"
-          >
-            <HugeiconsIcon
-              icon={AlertCircleIcon}
-              size={16}
-              strokeWidth={2}
-              aria-hidden="true"
-              className="mt-0.5 shrink-0"
-            />
-            <span>{errorMessage}</span>
-          </div>
-        )}
+      {commitConflicts.length > 0 ? (
+        <Notice kind="warning" title="Sebagian baris tidak tersimpan">
+          <ul>
+            {commitConflicts.map((conflict) => (
+              <li key={`${conflict.rowNumber}-${conflict.nisn}`}>
+                Baris {conflict.rowNumber}, NISN {conflict.nisn}: {conflict.message}
+              </li>
+            ))}
+          </ul>
+        </Notice>
+      ) : null}
 
-        {commitConflicts.length > 0 && (
-          <div
-            role="alert"
-            className="mb-4 space-y-2 rounded-xl border border-amber-700/25 bg-amber-50 px-4 py-3 text-sm text-amber-950"
-          >
-            <p className="font-semibold">
-              Sebagian baris tidak dapat disimpan karena konflik mendadak:
+      {!preview ? (
+        <>
+          <section className="space-y-2">
+            <h3 className="type-item">1. Isi templat</h3>
+            <p className="type-body">
+              Kolom wajib:{" "}
+              {STUDENT_IMPORT_COLUMNS.filter((column) => column.required)
+                .map((column) => column.header)
+                .join(", ")}
+              . Tulis tanggal lahir seperti 2026-06-04.
             </p>
-            <ul className="m-0 list-disc space-y-1 pl-5 text-xs">
-              {commitConflicts.map((conflict) => (
-                <li key={`${conflict.rowNumber}-${conflict.nisn}`}>
-                  Baris <span className="tabular-nums">{conflict.rowNumber}</span> (NISN{" "}
-                  <span className="font-mono tabular-nums">{conflict.nisn}</span>):{" "}
-                  {conflict.message}
-                </li>
-              ))}
-            </ul>
-            <div className="pt-1">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="min-h-11"
-                onClick={() => {
-                  resetState();
-                  onOpenChange(false);
-                }}
-              >
-                Tutup
-              </Button>
-            </div>
-          </div>
-        )}
+            <Button
+              kind="tertiary"
+              renderIcon={Download}
+              disabled={downloadingTemplate}
+              onClick={() => void handleDownloadTemplate()}
+            >
+              {downloadingTemplate ? "Menyiapkan…" : "Unduh templat"}
+            </Button>
+          </section>
 
-        {!preview ? (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-subtle px-4 py-3.5">
-              <div className="space-y-0.5">
-                <p className="text-sm font-semibold text-foreground">Templat impor siswa</p>
-                <p className="text-xs text-muted-foreground">
-                  Kolom:{" "}
-                  {STUDENT_IMPORT_COLUMNS.map(
-                    (col) => `${col.header}${col.required ? " (wajib)" : ""}`,
-                  ).join(", ")}
-                  .
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11"
-                disabled={downloadingTemplate}
-                onClick={() => void handleDownloadTemplate()}
-              >
-                <HugeiconsIcon icon={Download01Icon} size={16} strokeWidth={2} aria-hidden="true" />
-                {downloadingTemplate ? "Menyiapkan…" : "Unduh templat Excel"}
-              </Button>
-            </div>
+          <section className="space-y-2">
+            <h3 className="type-item">2. Unggah berkas</h3>
+            <p className="type-body">
+              Paling banyak 5.000 siswa. Anda bisa memeriksa perubahannya sebelum disimpan.
+            </p>
+            <FileUploaderButton
+              accept={[
+                ".xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              ]}
+              buttonKind="primary"
+              size="lg"
+              disableLabelChanges
+              labelText="Pilih berkas Excel"
+              name="studentXlsxFile"
+              disabled={isBusy}
+              onChange={(event) => void handleFileChange(event)}
+            />
+            {isBusy ? (
+              <InlineLoading description="Memeriksa isi berkas…" iconDescription="Memuat" />
+            ) : null}
+          </section>
+        </>
+      ) : null}
 
-            <div className="space-y-2">
-              <Label htmlFor={`${baseId}-xlsx-file`}>Pilih berkas spreadsheet (.xlsx)</Label>
-              <input
-                ref={fileInputRef}
-                id={`${baseId}-xlsx-file`}
-                name="studentXlsxFile"
-                type="file"
-                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                disabled={isBusy}
-                onChange={(event) => void handleFileChange(event)}
-                className="block min-h-11 w-full cursor-pointer rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-foreground file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-primary-foreground hover:file:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-              <p className="text-xs text-muted-foreground">
-                {parsingFile || previewMutation.isPending
-                  ? "Memeriksa format baris, mendeteksi NISN ganda, dan menyusun pratinjau perubahan…"
-                  : "Mendukung hingga 5.000 baris siswa per unggahan. Tulis tanggal lahir sebagai 2026-06-04."}
-              </p>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm">
-                <HugeiconsIcon
-                  icon={FileSpreadsheetIcon}
-                  size={18}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                  className="text-primary"
-                />
-                <span className="font-semibold text-foreground">
-                  {preview.fileName ?? "Berkas Excel"}
-                </span>
-                <span className="text-xs tabular-nums text-muted-foreground">
-                  ({preview.summary.totalRows} baris diperiksa)
-                </span>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="min-h-11"
-                disabled={commitMutation.isPending}
-                onClick={resetState}
-              >
-                <HugeiconsIcon icon={Refresh01Icon} size={14} strokeWidth={2} aria-hidden="true" />
-                Pilih berkas lain
-              </Button>
-            </div>
+      {preview && commitConflicts.length === 0 ? (
+        <>
+          <Facts
+            items={[
+              { label: "Berkas", value: preview.fileName ?? "Excel" },
+              { label: "Siswa baru", value: preview.summary.newCount },
+              { label: "Data berubah", value: preview.summary.updateCount },
+              { label: "Tidak berubah", value: preview.summary.unchangedCount },
+              { label: "Baris bermasalah", value: preview.summary.errorCount },
+              ...(preview.newClassNames.length > 0
+                ? [{ label: "Kelas baru", value: preview.newClassNames.join(", ") }]
+                : []),
+            ]}
+          />
 
-            {/* Ringkasan klasifikasi pratinjau */}
-            <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="rounded-xl border border-border bg-surface-subtle px-3.5 py-2.5">
-                <dt className="text-xs text-muted-foreground">Siswa baru</dt>
-                <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
-                  {preview.summary.newCount}
-                </dd>
-              </div>
-              <div className="rounded-xl border border-border bg-surface-subtle px-3.5 py-2.5">
-                <dt className="text-xs text-muted-foreground">NISN yang sudah terdaftar</dt>
-                <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
-                  {preview.summary.updateCount}
-                </dd>
-              </div>
-              <div className="rounded-xl border border-border bg-surface-subtle px-3.5 py-2.5">
-                <dt className="text-xs text-muted-foreground">Tidak berubah</dt>
-                <dd className="mt-0.5 text-lg font-semibold tabular-nums text-foreground">
-                  {preview.summary.unchangedCount}
-                </dd>
-              </div>
-              <div className="rounded-xl border border-border bg-surface-subtle px-3.5 py-2.5">
-                <dt className="text-xs text-muted-foreground">Galat baris</dt>
-                <dd
-                  className={`mt-0.5 text-lg font-semibold tabular-nums ${
-                    preview.summary.errorCount > 0 ? "text-rose-800" : "text-foreground"
-                  }`}
-                >
-                  {preview.summary.errorCount}
-                </dd>
-              </div>
-            </dl>
-
-            {preview.newClassNames.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface-subtle px-4 py-3 text-xs text-foreground">
-                <span className="font-medium">
-                  Kelas baru yang akan dibuat otomatis saat disimpan:
-                </span>
-                {preview.newClassNames.map((className) => (
-                  <Badge key={className} variant="success">
-                    Kelas {className}
-                  </Badge>
+          {errorRows.length > 0 ? (
+            <Notice kind="error" title={`${errorRows.length} baris tidak akan disimpan`}>
+              <ul className="max-h-44 overflow-y-auto">
+                {errorRows.map((row) => (
+                  <li key={row.rowNumber}>
+                    Baris {row.rowNumber}
+                    {row.raw.name ? `, ${row.raw.name}` : ""}: {row.errors.join(" ")}
+                  </li>
                 ))}
-              </div>
-            )}
+              </ul>
+            </Notice>
+          ) : null}
 
-            {errorRows.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-sm font-semibold text-rose-900">
-                  Baris yang dilewati karena galat ({errorRows.length})
-                </p>
-                <div className="max-h-44 overflow-y-auto rounded-xl border border-rose-700/25 bg-rose-50/60">
-                  <ul className="m-0 list-none divide-y divide-rose-700/15 p-0 text-xs text-rose-950">
-                    {errorRows.map((row) => (
-                      <li key={row.rowNumber} className="px-3.5 py-2.5">
-                        <span className="font-semibold tabular-nums">Baris {row.rowNumber}</span>
-                        {row.raw.nisn ? (
-                          <span className="font-mono tabular-nums"> · NISN {row.raw.nisn}</span>
-                        ) : null}
-                        {row.raw.name ? <span> · {row.raw.name}</span> : null}:{" "}
-                        <span className="text-rose-900">{row.errors.join(" ")}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            )}
-
-            {updateRows.length > 0 && (
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-semibold text-foreground">
-                      Pratinjau perubahan NISN yang sudah terdaftar
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Centang siswa yang ingin diperbarui. Baris yang tidak dicentang akan dilewati
-                      tanpa mengubah data lama (
-                      <span className="font-medium tabular-nums text-foreground">
-                        {selectedUpdateNisns.size} diperbarui
-                      </span>
-                      ,{" "}
-                      <span className="tabular-nums">
-                        {updateRows.length - selectedUpdateNisns.size} dilewati
-                      </span>
-                      ).
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Checkbox
+          {updateRows.length > 0 ? (
+            <section className="space-y-2">
+              <h3 className="type-item">Data yang berubah</h3>
+              <p className="type-body">Hapus centang pada siswa yang tidak ingin Anda perbarui.</p>
+              <Table size="lg" aria-label="Data yang berubah">
+                <TableHead>
+                  <TableRow>
+                    <TableSelectAll
                       id={`${baseId}-select-all-updates`}
+                      name="select-all-updates"
+                      aria-label="Pilih semua perubahan"
                       checked={allUpdatesSelected}
-                      onCheckedChange={(checked) => {
-                        if (checked === true) {
-                          const all = new Set<string>();
-                          for (const row of updateRows) {
-                            if (row.normalized) {
-                              all.add(row.normalized.nisn);
-                            }
-                          }
-                          setSelectedUpdateNisns(all);
-                        } else {
-                          setSelectedUpdateNisns(new Set());
-                        }
-                      }}
+                      indeterminate={!allUpdatesSelected && selectedUpdateNisns.size > 0}
+                      onSelect={() =>
+                        setSelectedUpdateNisns(
+                          new Set(
+                            allUpdatesSelected
+                              ? []
+                              : updateRows.flatMap((row) => row.normalized?.nisn ?? []),
+                          ),
+                        )
+                      }
                     />
-                    <Label
-                      htmlFor={`${baseId}-select-all-updates`}
-                      className="cursor-pointer text-xs font-medium"
-                    >
-                      Pilih semua perubahan
-                    </Label>
-                  </div>
-                </div>
-
-                <div className="max-h-64 overflow-auto rounded-xl border border-border">
-                  <table className="w-full min-w-[38rem] border-collapse text-left text-xs">
-                    <thead className="bg-surface-subtle">
-                      <tr className="border-b border-border">
-                        <th scope="col" className="px-3 py-2.5 font-semibold text-muted-foreground">
-                          Keputusan
-                        </th>
-                        <th scope="col" className="px-3 py-2.5 font-semibold text-muted-foreground">
-                          Baris
-                        </th>
-                        <th scope="col" className="px-3 py-2.5 font-semibold text-muted-foreground">
-                          Siswa dan NISN
-                        </th>
-                        <th scope="col" className="px-3 py-2.5 font-semibold text-muted-foreground">
-                          Rincian perubahan
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {updateRows.map((row) => {
-                        const nisn = row.normalized?.nisn ?? "";
-                        const checked = selectedUpdateNisns.has(nisn);
-                        const checkId = `${baseId}-upd-${row.rowNumber}`;
-
-                        return (
-                          <tr key={row.rowNumber} className="hover:bg-surface-subtle/50">
-                            <td className="px-3 py-2.5 align-top">
-                              <div className="flex items-center gap-2">
-                                <Checkbox
-                                  id={checkId}
-                                  checked={checked}
-                                  onCheckedChange={(next) => {
-                                    setSelectedUpdateNisns((prev) => {
-                                      const copy = new Set(prev);
-                                      if (next === true) {
-                                        copy.add(nisn);
-                                      } else {
-                                        copy.delete(nisn);
-                                      }
-                                      return copy;
-                                    });
-                                  }}
-                                />
-                                <Label htmlFor={checkId} className="cursor-pointer text-xs">
-                                  {checked ? (
-                                    <Badge variant="warning">Perbarui</Badge>
-                                  ) : (
-                                    <Badge variant="default">Lewati</Badge>
-                                  )}
-                                </Label>
-                              </div>
-                            </td>
-                            <td className="px-3 py-2.5 align-top font-mono tabular-nums text-muted-foreground">
-                              #{row.rowNumber}
-                            </td>
-                            <td className="px-3 py-2.5 align-top">
-                              <p className="font-medium text-foreground">{row.normalized?.name}</p>
-                              <p className="font-mono tabular-nums text-muted-foreground">{nisn}</p>
-                            </td>
-                            <td className="px-3 py-2.5 align-top">
-                              <ul className="m-0 list-none space-y-1 p-0">
-                                {row.diffs.map((diff) => (
-                                  <li
-                                    key={diff.field}
-                                    className="flex flex-wrap items-center gap-1.5"
-                                  >
-                                    <span className="font-medium text-muted-foreground">
-                                      {diff.label}:
-                                    </span>
-                                    <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground line-through">
-                                      {diff.before}
-                                    </span>
-                                    <HugeiconsIcon
-                                      icon={ArrowRight01Icon}
-                                      size={13}
-                                      strokeWidth={2}
-                                      aria-hidden="true"
-                                      className="text-muted-foreground"
-                                    />
-                                    <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-medium text-emerald-950">
-                                      {diff.after}
-                                    </span>
-                                  </li>
-                                ))}
-                              </ul>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-              <p className="text-xs text-muted-foreground">
-                Akan menyimpan{" "}
-                <span className="font-semibold tabular-nums text-foreground">
-                  {preview.summary.newCount} siswa baru
-                </span>{" "}
-                dan{" "}
-                <span className="font-semibold tabular-nums text-foreground">
-                  {selectedUpdateNisns.size} pembaruan
-                </span>
-                .
-              </p>
-
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-11"
-                  disabled={commitMutation.isPending}
-                  onClick={() => onOpenChange(false)}
-                >
-                  Batal
-                </Button>
-                <Button
-                  type="button"
-                  className="min-h-11"
-                  disabled={commitMutation.isPending || actionableWriteCount === 0}
-                  onClick={() =>
-                    commitMutation.mutate({
-                      importId: preview.importId,
-                      updateNisns: Array.from(selectedUpdateNisns),
-                    })
-                  }
-                >
-                  <HugeiconsIcon
-                    icon={commitMutation.isPending ? Upload01Icon : CheckmarkCircle02Icon}
-                    size={16}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                  {commitMutation.isPending
-                    ? "Menyimpan impor…"
-                    : `Simpan impor (${actionableWriteCount})`}
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+                    <TableHeader>Siswa</TableHeader>
+                    <TableHeader>Sebelum</TableHeader>
+                    <TableHeader>Sesudah</TableHeader>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {updateRows.map((row) => {
+                    const nisn = row.normalized?.nisn ?? "";
+                    return (
+                      <TableRow key={row.rowNumber}>
+                        <TableSelectRow
+                          id={`${baseId}-update-${row.rowNumber}`}
+                          name={`update-${row.rowNumber}`}
+                          aria-label={`Perbarui ${row.normalized?.name ?? nisn}`}
+                          checked={selectedUpdateNisns.has(nisn)}
+                          onSelect={() =>
+                            setSelectedUpdateNisns((prev) => {
+                              const next = new Set(prev);
+                              if (!next.delete(nisn)) {
+                                next.add(nisn);
+                              }
+                              return next;
+                            })
+                          }
+                        />
+                        <TableCell>
+                          <div className="py-2">
+                            <p className="text-foreground">{row.normalized?.name}</p>
+                            <p className="type-help tabular-nums">NISN {nisn}</p>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          {row.diffs.map((diff) => (
+                            <p key={diff.field}>
+                              {diff.label}: {diff.before}
+                            </p>
+                          ))}
+                        </TableCell>
+                        <TableCell>
+                          {row.diffs.map((diff) => (
+                            <p key={diff.field} className="text-foreground">
+                              {diff.label}: {diff.after}
+                            </p>
+                          ))}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </section>
+          ) : null}
+        </>
+      ) : null}
+    </AppModal>
   );
 }

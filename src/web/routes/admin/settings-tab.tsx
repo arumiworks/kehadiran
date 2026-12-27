@@ -1,13 +1,16 @@
-import { zodResolver } from "@hookform/resolvers/zod";
+import Add from "@carbon/icons-react/es/Add";
 import {
-  AlertCircleIcon,
-  Calendar03Icon,
-  Delete02Icon,
-  PlusSignIcon,
-  Upload01Icon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { WEEKDAY_LABELS, WEEKDAYS, type Weekday } from "@shared/domain";
+  Button,
+  Checkbox,
+  CheckboxGroup,
+  FileUploaderButton,
+  Select,
+  SelectItem,
+  SkeletonPlaceholder,
+  TextInput,
+} from "@carbon/react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { WEEKDAY_LABELS, WEEKDAYS } from "@shared/domain";
 import {
   type HolidayEntry,
   type SchoolSettings,
@@ -19,17 +22,19 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
+import { BrandMark } from "@/components/brand-mark";
+import { Notice } from "@/components/notice";
+import { toast } from "@/components/toast";
 import { apiClient, readApiErrorMessage, readCsrfToken } from "@/lib/api";
-import { DEFAULT_LANDSCAPE_LOGO_SRC } from "@/lib/brand-assets";
+import { formatAttendanceDate } from "../attendance/format";
 
-const COMMON_TIMEZONES = ["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura"] as const;
+const SCHOOL_TIMEZONES = [
+  { value: "Asia/Jakarta", text: "WIB (Asia/Jakarta)" },
+  { value: "Asia/Makassar", text: "WITA (Asia/Makassar)" },
+  { value: "Asia/Jayapura", text: "WIT (Asia/Jayapura)" },
+] as const;
+
+const LOGO_ACCEPT = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 
 export function SettingsTab() {
   const queryClient = useQueryClient();
@@ -43,7 +48,9 @@ export function SettingsTab() {
     queryFn: async () => {
       const response = await apiClient.api.admin.settings.$get();
       if (!response.ok) {
-        throw new Error(await readApiErrorMessage(response, "Gagal memuat pengaturan sekolah."));
+        throw new Error(
+          await readApiErrorMessage(response, "Pengaturan sekolah gagal dimuat. Coba lagi."),
+        );
       }
       const data = (await response.json()) as { settings: SchoolSettings };
       return data.settings;
@@ -55,7 +62,9 @@ export function SettingsTab() {
     queryFn: async () => {
       const response = await apiClient.api.admin.holidays.$get();
       if (!response.ok) {
-        throw new Error(await readApiErrorMessage(response, "Gagal memuat daftar hari libur."));
+        throw new Error(
+          await readApiErrorMessage(response, "Daftar hari libur gagal dimuat. Coba lagi."),
+        );
       }
       const data = (await response.json()) as { holidays: HolidayEntry[] };
       return data.holidays;
@@ -103,7 +112,9 @@ export function SettingsTab() {
     mutationFn: async (values: UpdateSchoolSettingsInput) => {
       const response = await apiClient.api.admin.settings.$put({ json: values });
       if (!response.ok) {
-        throw new Error(await readApiErrorMessage(response, "Gagal menyimpan pengaturan sekolah."));
+        throw new Error(
+          await readApiErrorMessage(response, "Pengaturan sekolah belum tersimpan. Coba lagi."),
+        );
       }
       return (await response.json()) as { settings: SchoolSettings };
     },
@@ -111,7 +122,7 @@ export function SettingsTab() {
       setSettingsError(null);
       queryClient.setQueryData(["admin", "settings"], data.settings);
       await queryClient.invalidateQueries({ queryKey: ["me"] });
-      toast.success("Pengaturan sekolah berhasil disimpan.");
+      toast.success("Pengaturan sekolah sudah disimpan.");
     },
     onError: (error) => {
       setSettingsError(error.message);
@@ -122,7 +133,9 @@ export function SettingsTab() {
     mutationFn: async (values: UpsertHolidayInput) => {
       const response = await apiClient.api.admin.holidays.$post({ json: values });
       if (!response.ok) {
-        throw new Error(await readApiErrorMessage(response, "Gagal menyimpan hari libur."));
+        throw new Error(
+          await readApiErrorMessage(response, "Hari libur belum tersimpan. Coba lagi."),
+        );
       }
       return response.json();
     },
@@ -130,7 +143,7 @@ export function SettingsTab() {
       setHolidayError(null);
       holidayForm.reset({ date: "", name: "" });
       await queryClient.invalidateQueries({ queryKey: ["admin", "holidays"] });
-      toast.success("Hari libur ditambahkan ke kalender sekolah.");
+      toast.success("Hari libur sudah ditambahkan.");
     },
     onError: (error) => {
       setHolidayError(error.message);
@@ -143,13 +156,15 @@ export function SettingsTab() {
         param: { date },
       });
       if (!response.ok) {
-        throw new Error(await readApiErrorMessage(response, "Gagal menghapus hari libur."));
+        throw new Error(
+          await readApiErrorMessage(response, "Hari libur belum terhapus. Coba lagi."),
+        );
       }
       return response.json();
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["admin", "holidays"] });
-      toast.success("Hari libur dihapus.");
+      toast.success("Hari libur sudah dihapus.");
     },
     onError: (error) => {
       toast.error(error.message);
@@ -173,7 +188,7 @@ export function SettingsTab() {
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
-      toast.error("Ukuran berkas logo maksimal 2 MB.");
+      toast.error("Ukuran logo lebih dari 2 MB. Pilih berkas yang lebih kecil.");
       return;
     }
 
@@ -212,391 +227,248 @@ export function SettingsTab() {
       await saveSettingsMutation.mutateAsync(updatedPayload);
       toast.success("Logo sekolah sudah tersimpan.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Gagal mengunggah logo sekolah.");
+      toast.error(error instanceof Error ? error.message : "Logo gagal diunggah. Coba lagi.");
     } finally {
       setUploadingSlot(null);
     }
   }
 
   if (settingsQuery.isPending) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-56 w-full" />
-        <Skeleton className="h-44 w-full" />
-      </div>
-    );
+    return <SkeletonPlaceholder className="h-96 w-full" aria-label="Memuat pengaturan" />;
   }
 
   if (settingsQuery.isError) {
     return (
-      <div
-        role="alert"
-        className="flex items-start gap-2.5 rounded-xl border border-rose-700/25 bg-rose-50 px-5 py-4 text-sm text-rose-900"
+      <Notice
+        kind="error"
+        title="Pengaturan sekolah gagal dimuat"
+        retry={{ busy: settingsQuery.isFetching, onClick: () => void settingsQuery.refetch() }}
       >
-        <HugeiconsIcon icon={AlertCircleIcon} size={18} strokeWidth={2} aria-hidden="true" />
-        <span>{settingsQuery.error.message}</span>
-      </div>
+        {settingsQuery.error.message}
+      </Notice>
     );
   }
 
-  const landscapeKey = settingsQuery.data?.logoLandscapeKey;
-  const squareKey = settingsQuery.data?.logoSquareKey;
+  const { schoolName, logoLandscapeKey, logoSquareKey, timezone } = settingsQuery.data;
+  const { errors } = settingsForm.formState;
+  const holidayErrors = holidayForm.formState.errors;
+  const knownTimezone = SCHOOL_TIMEZONES.some((item) => item.value === timezone);
+  const logoSlots = [
+    {
+      slot: "landscape",
+      label: "Logo landscape",
+      use: "Dipakai di halaman masuk, PDF, dan flyer.",
+    },
+    { slot: "square", label: "Lambang persegi", use: "Dipakai di menu dan kartu QR." },
+  ] as const;
 
   return (
-    <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-      <div className="space-y-6">
-        <section
-          aria-labelledby={`${baseId}-school-heading`}
-          className="rounded-xl border border-border bg-surface p-5 sm:p-6"
-        >
-          <div className="mb-5 space-y-1">
-            <h2
-              id={`${baseId}-school-heading`}
-              className="text-lg font-semibold tracking-tight text-foreground"
-            >
-              Identitas, zona waktu, dan jam batas
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Kedatangan tepat pada jam batas tetap berstatus <strong>Hadir</strong>; status{" "}
-              <strong>Terlambat</strong> berlaku setelah melewati jam batas.
-            </p>
-          </div>
+    <div className="grid gap-12 lg:grid-cols-2 lg:gap-16">
+      <section aria-labelledby={`${baseId}-school-heading`} className="space-y-6">
+        <h2 id={`${baseId}-school-heading`} className="type-section">
+          Sekolah
+        </h2>
 
-          {settingsError && (
-            <div
-              role="alert"
-              className="mb-4 flex items-start gap-2.5 rounded-lg border border-rose-700/25 bg-rose-50 px-4 py-3 text-sm text-rose-900"
-            >
-              <HugeiconsIcon icon={AlertCircleIcon} size={18} strokeWidth={2} aria-hidden="true" />
-              <span>{settingsError}</span>
-            </div>
-          )}
-
-          <form
-            onSubmit={settingsForm.handleSubmit((values) => saveSettingsMutation.mutate(values))}
-            className="space-y-4"
-            noValidate
-          >
-            <div className="space-y-1.5">
-              <Label htmlFor={`${baseId}-school-name`}>Nama sekolah</Label>
-              <Input
-                id={`${baseId}-school-name`}
-                aria-invalid={Boolean(settingsForm.formState.errors.schoolName)}
-                {...settingsForm.register("schoolName")}
-              />
-              {settingsForm.formState.errors.schoolName && (
-                <p className="text-xs text-rose-800">
-                  {settingsForm.formState.errors.schoolName.message}
-                </p>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor={`${baseId}-academic-year`}>Tahun ajaran aktif</Label>
-                <Input
-                  id={`${baseId}-academic-year`}
-                  placeholder="2026/2027"
-                  className="tabular-nums"
-                  aria-invalid={Boolean(settingsForm.formState.errors.academicYear)}
-                  {...settingsForm.register("academicYear")}
-                />
-                {settingsForm.formState.errors.academicYear && (
-                  <p className="text-xs text-rose-800">
-                    {settingsForm.formState.errors.academicYear.message}
-                  </p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor={`${baseId}-late-threshold`}>Jam batas terlambat (JJ:mm)</Label>
-                <Input
-                  id={`${baseId}-late-threshold`}
-                  type="time"
-                  className="tabular-nums"
-                  aria-invalid={Boolean(settingsForm.formState.errors.lateThresholdTime)}
-                  {...settingsForm.register("lateThresholdTime")}
-                />
-                {settingsForm.formState.errors.lateThresholdTime && (
-                  <p className="text-xs text-rose-800">
-                    {settingsForm.formState.errors.lateThresholdTime.message}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor={`${baseId}-timezone`}>Zona waktu</Label>
-              <Input
-                id={`${baseId}-timezone`}
-                list={`${baseId}-timezone-options`}
-                placeholder="Asia/Jakarta"
-                aria-invalid={Boolean(settingsForm.formState.errors.timezone)}
-                {...settingsForm.register("timezone")}
-              />
-              <datalist id={`${baseId}-timezone-options`}>
-                {COMMON_TIMEZONES.map((tz) => (
-                  <option key={tz} value={tz} />
-                ))}
-              </datalist>
-              {settingsForm.formState.errors.timezone && (
-                <p className="text-xs text-rose-800">
-                  {settingsForm.formState.errors.timezone.message}
-                </p>
-              )}
-            </div>
-
-            <Controller
-              control={settingsForm.control}
-              name="effectiveDays"
-              render={({ field }) => {
-                const toggleDay = (day: Weekday, checked: boolean) => {
-                  const next = checked
-                    ? Array.from(new Set([...field.value, day]))
-                    : field.value.filter((item) => item !== day);
-                  field.onChange(next);
-                };
-
-                return (
-                  <fieldset className="space-y-2.5 pt-1">
-                    <legend className="text-sm font-medium text-foreground">
-                      Hari efektif mingguan
-                    </legend>
-                    <div className="flex flex-wrap gap-x-5 gap-y-2.5">
-                      {WEEKDAYS.map((day) => {
-                        const checked = field.value.includes(day);
-                        const id = `${baseId}-day-${day}`;
-                        return (
-                          <div key={day} className="flex items-center gap-2">
-                            <Checkbox
-                              id={id}
-                              checked={checked}
-                              onCheckedChange={(value) => toggleDay(day, value === true)}
-                            />
-                            <Label htmlFor={id} className="cursor-pointer font-normal">
-                              {WEEKDAY_LABELS[day]}
-                            </Label>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {settingsForm.formState.errors.effectiveDays && (
-                      <p className="text-xs text-rose-800">
-                        {settingsForm.formState.errors.effectiveDays.message}
-                      </p>
-                    )}
-                  </fieldset>
-                );
-              }}
-            />
-
-            <div className="pt-2">
-              <Button type="submit" disabled={saveSettingsMutation.isPending}>
-                {saveSettingsMutation.isPending ? "Menyimpan…" : "Simpan pengaturan sekolah"}
-              </Button>
-            </div>
-          </form>
-        </section>
-
-        <section
-          aria-labelledby={`${baseId}-assets-heading`}
-          className="rounded-xl border border-border bg-surface p-5 sm:p-6"
-        >
-          <div className="mb-4 space-y-1">
-            <h2
-              id={`${baseId}-assets-heading`}
-              className="text-lg font-semibold tracking-tight text-foreground"
-            >
-              Logo sekolah
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Unggah logo persegi atau landscape. Maksimal 2 MB per berkas. Jika belum ada unggahan,
-              aplikasi memakai berkas resmi yang sudah tersimpan.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-2.5 rounded-lg border border-border bg-surface-subtle/50 p-4">
-              <div className="space-y-0.5">
-                <p className="text-sm font-medium text-foreground">Logo landscape PRIMA</p>
-                <p className="text-xs text-muted-foreground">
-                  Untuk halaman masuk, PDF, dan flyer.
-                </p>
-              </div>
-              <img
-                src={
-                  landscapeKey
-                    ? `/api/assets/school/${encodeURIComponent(landscapeKey.replace(/^school-assets\//, ""))}`
-                    : DEFAULT_LANDSCAPE_LOGO_SRC
-                }
-                alt="Pratinjau logo PRIMA landscape"
-                className="h-auto w-full max-w-[16rem] rounded border border-border bg-surface p-1 object-contain"
-              />
-              <Label
-                htmlFor={`${baseId}-upload-landscape`}
-                className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted/70"
-              >
-                <HugeiconsIcon icon={Upload01Icon} size={15} strokeWidth={2} aria-hidden="true" />
-                {uploadingSlot === "landscape" ? "Mengunggah…" : "Pilih berkas logo"}
-              </Label>
-              <input
-                id={`${baseId}-upload-landscape`}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                className="sr-only"
-                disabled={uploadingSlot !== null}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  void handleLogoUpload("landscape", file);
-                }}
-              />
-            </div>
-
-            <div className="space-y-2.5 rounded-lg border border-border bg-surface-subtle/50 p-4">
-              <div className="space-y-0.5">
-                <p className="text-sm font-medium text-foreground">Lambang persegi</p>
-                <p className="text-xs text-muted-foreground">Untuk navigasi ringkas dan ikon.</p>
-              </div>
-              {squareKey && (
-                <img
-                  src={`/api/assets/school/${encodeURIComponent(squareKey.replace(/^school-assets\//, ""))}`}
-                  alt="Pratinjau lambang SMP 1 Dawe persegi"
-                  className="size-12 rounded border border-border bg-surface p-1 object-contain"
-                />
-              )}
-              <Label
-                htmlFor={`${baseId}-upload-square`}
-                className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted/70"
-              >
-                <HugeiconsIcon icon={Upload01Icon} size={15} strokeWidth={2} aria-hidden="true" />
-                {uploadingSlot === "square" ? "Mengunggah…" : "Pilih berkas lambang"}
-              </Label>
-              <input
-                id={`${baseId}-upload-square`}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                className="sr-only"
-                disabled={uploadingSlot !== null}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  void handleLogoUpload("square", file);
-                }}
-              />
-            </div>
-          </div>
-        </section>
-      </div>
-
-      <section
-        aria-labelledby={`${baseId}-holiday-heading`}
-        className="h-fit rounded-xl border border-border bg-surface p-5 sm:p-6"
-      >
-        <div className="mb-5 space-y-1">
-          <h2
-            id={`${baseId}-holiday-heading`}
-            className="text-lg font-semibold tracking-tight text-foreground"
-          >
-            Kalender hari libur
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Pemindaian QR dan pencatatan manual ditolak otomatis pada tanggal yang terdaftar sebagai
-            hari libur sekolah.
-          </p>
-        </div>
-
-        {holidayError && (
-          <div
-            role="alert"
-            className="mb-4 flex items-start gap-2 rounded-lg border border-rose-700/25 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-900"
-          >
-            <HugeiconsIcon icon={AlertCircleIcon} size={16} strokeWidth={2} aria-hidden="true" />
-            <span>{holidayError}</span>
-          </div>
-        )}
+        {settingsError ? <Notice kind="error" title={settingsError} /> : null}
 
         <form
-          onSubmit={holidayForm.handleSubmit((values) => addHolidayMutation.mutate(values))}
-          className="space-y-3 border-b border-border pb-5"
+          onSubmit={settingsForm.handleSubmit((values) => saveSettingsMutation.mutate(values))}
+          className="space-y-6"
           noValidate
         >
-          <div className="space-y-1.5">
-            <Label htmlFor={`${baseId}-holiday-date`}>Tanggal libur</Label>
-            <Input
-              id={`${baseId}-holiday-date`}
-              type="date"
-              className="tabular-nums"
-              aria-invalid={Boolean(holidayForm.formState.errors.date)}
-              {...holidayForm.register("date")}
-            />
-            {holidayForm.formState.errors.date && (
-              <p className="text-xs text-rose-800">{holidayForm.formState.errors.date.message}</p>
-            )}
-          </div>
+          <TextInput
+            id={`${baseId}-school-name`}
+            labelText="Nama sekolah"
+            invalid={Boolean(errors.schoolName)}
+            invalidText={errors.schoolName?.message}
+            {...settingsForm.register("schoolName")}
+          />
+          <TextInput
+            id={`${baseId}-academic-year`}
+            labelText="Tahun ajaran"
+            helperText="Contoh: 2026/2027"
+            invalid={Boolean(errors.academicYear)}
+            invalidText={errors.academicYear?.message}
+            {...settingsForm.register("academicYear")}
+          />
+          <TextInput
+            id={`${baseId}-late-threshold`}
+            type="time"
+            labelText="Batas datang tepat waktu"
+            helperText="Siswa yang datang tepat pada jam ini masih dicatat Hadir."
+            invalid={Boolean(errors.lateThresholdTime)}
+            invalidText={errors.lateThresholdTime?.message}
+            {...settingsForm.register("lateThresholdTime")}
+          />
+          <Select
+            id={`${baseId}-timezone`}
+            labelText="Zona waktu"
+            invalid={Boolean(errors.timezone)}
+            invalidText={errors.timezone?.message}
+            {...settingsForm.register("timezone")}
+          >
+            {SCHOOL_TIMEZONES.map((item) => (
+              <SelectItem key={item.value} value={item.value} text={item.text} />
+            ))}
+            {knownTimezone ? null : <SelectItem value={timezone} text={timezone} />}
+          </Select>
 
-          <div className="space-y-1.5">
-            <Label htmlFor={`${baseId}-holiday-name`}>Keterangan</Label>
-            <Input
-              id={`${baseId}-holiday-name`}
-              placeholder="Contoh: Libur Semester Ganjil"
-              aria-invalid={Boolean(holidayForm.formState.errors.name)}
-              {...holidayForm.register("name")}
-            />
-            {holidayForm.formState.errors.name && (
-              <p className="text-xs text-rose-800">{holidayForm.formState.errors.name.message}</p>
+          <Controller
+            control={settingsForm.control}
+            name="effectiveDays"
+            render={({ field }) => (
+              <CheckboxGroup
+                legendText="Hari sekolah"
+                invalid={Boolean(errors.effectiveDays)}
+                invalidText={errors.effectiveDays?.message}
+              >
+                {WEEKDAYS.map((day) => (
+                  <Checkbox
+                    key={day}
+                    id={`${baseId}-day-${day}`}
+                    labelText={WEEKDAY_LABELS[day]}
+                    checked={field.value.includes(day)}
+                    onChange={(_event, { checked }) => {
+                      field.onChange(
+                        checked
+                          ? WEEKDAYS.filter((item) => item === day || field.value.includes(item))
+                          : field.value.filter((item) => item !== day),
+                      );
+                    }}
+                  />
+                ))}
+              </CheckboxGroup>
             )}
-          </div>
+          />
 
-          <Button type="submit" size="sm" disabled={addHolidayMutation.isPending}>
-            <HugeiconsIcon icon={PlusSignIcon} size={15} strokeWidth={2} aria-hidden="true" />
-            {addHolidayMutation.isPending ? "Menambahkan…" : "Tambah hari libur"}
+          <Button type="submit" disabled={saveSettingsMutation.isPending}>
+            {saveSettingsMutation.isPending ? "Menyimpan…" : "Simpan pengaturan"}
           </Button>
         </form>
+      </section>
 
-        <div className="pt-4">
-          {holidaysQuery.isPending && <Skeleton className="h-24 w-full" />}
-          {holidaysQuery.isSuccess && holidaysQuery.data.length === 0 && (
-            <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-              <HugeiconsIcon icon={Calendar03Icon} size={18} strokeWidth={1.8} aria-hidden="true" />
-              Belum ada hari libur. Tambah tanggal di atas jika sekolah libur.
+      <div className="space-y-12">
+        <section aria-labelledby={`${baseId}-holiday-heading`} className="space-y-6">
+          <div className="space-y-2">
+            <h2 id={`${baseId}-holiday-heading`} className="type-section">
+              Hari libur
+            </h2>
+            <p className="type-body text-muted-foreground">
+              Kehadiran tidak bisa dicatat pada tanggal ini.
             </p>
-          )}
-          {holidaysQuery.isSuccess && holidaysQuery.data.length > 0 && (
-            <ul className="m-0 divide-y divide-border p-0 list-none">
+          </div>
+
+          {holidayError ? <Notice kind="error" title={holidayError} /> : null}
+
+          <form
+            onSubmit={holidayForm.handleSubmit((values) => addHolidayMutation.mutate(values))}
+            className="space-y-6"
+            noValidate
+          >
+            <div className="grid gap-6 md:grid-cols-2">
+              <TextInput
+                id={`${baseId}-holiday-date`}
+                type="date"
+                labelText="Tanggal"
+                invalid={Boolean(holidayErrors.date)}
+                invalidText={holidayErrors.date?.message}
+                {...holidayForm.register("date")}
+              />
+              <TextInput
+                id={`${baseId}-holiday-name`}
+                labelText="Nama hari libur"
+                invalid={Boolean(holidayErrors.name)}
+                invalidText={holidayErrors.name?.message}
+                {...holidayForm.register("name")}
+              />
+            </div>
+            <Button
+              type="submit"
+              kind="tertiary"
+              renderIcon={Add}
+              disabled={addHolidayMutation.isPending}
+            >
+              {addHolidayMutation.isPending ? "Menambahkan…" : "Tambah hari libur"}
+            </Button>
+          </form>
+
+          {holidaysQuery.isPending ? (
+            <SkeletonPlaceholder className="h-24 w-full" aria-label="Memuat hari libur" />
+          ) : null}
+          {holidaysQuery.isError ? (
+            <Notice
+              kind="error"
+              title={holidaysQuery.error.message}
+              retry={{
+                busy: holidaysQuery.isFetching,
+                onClick: () => void holidaysQuery.refetch(),
+              }}
+            />
+          ) : null}
+          {holidaysQuery.isSuccess && holidaysQuery.data.length === 0 ? (
+            <p className="type-body text-muted-foreground">Belum ada hari libur.</p>
+          ) : null}
+          {holidaysQuery.isSuccess && holidaysQuery.data.length > 0 ? (
+            <ul className="divide-y divide-border border-y border-border">
               {holidaysQuery.data.map((holiday) => (
-                <li
-                  key={holiday.date}
-                  className="flex items-center justify-between gap-3 py-3 text-sm"
-                >
+                <li key={holiday.date} className="flex items-center justify-between gap-4 py-2">
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-foreground">{holiday.name}</p>
-                    <div className="mt-0.5 flex items-center gap-2">
-                      <Badge variant="default" className="tabular-nums text-[11px]">
-                        {holiday.date}
-                      </Badge>
-                    </div>
+                    <p className="type-item">{holiday.name}</p>
+                    <p className="type-body text-muted-foreground">
+                      {formatAttendanceDate(holiday.date)}
+                    </p>
                   </div>
                   <Button
-                    variant="ghost"
-                    size="sm"
+                    kind="danger--ghost"
+                    size="md"
                     aria-label={`Hapus hari libur ${holiday.name}`}
                     disabled={deleteHolidayMutation.isPending}
                     onClick={() => deleteHolidayMutation.mutate(holiday.date)}
                   >
-                    <HugeiconsIcon
-                      icon={Delete02Icon}
-                      size={16}
-                      strokeWidth={1.9}
-                      aria-hidden="true"
-                    />
+                    Hapus
                   </Button>
                 </li>
               ))}
             </ul>
-          )}
-        </div>
-      </section>
+          ) : null}
+        </section>
+
+        <section aria-labelledby={`${baseId}-assets-heading`} className="space-y-6">
+          <div className="space-y-2">
+            <h2 id={`${baseId}-assets-heading`} className="type-section">
+              Logo sekolah
+            </h2>
+            <p className="type-body text-muted-foreground">
+              PNG, JPEG, WebP, atau SVG. Ukuran paling besar 2 MB.
+            </p>
+          </div>
+
+          {logoSlots.map(({ slot, label, use }) => (
+            <div key={slot} className="space-y-3">
+              <div>
+                <p className="type-item">{label}</p>
+                <p className="type-body text-muted-foreground">{use}</p>
+              </div>
+              <BrandMark
+                variant={slot === "landscape" ? "landscape" : "compact"}
+                schoolName={schoolName}
+                logoLandscapeKey={logoLandscapeKey}
+                logoSquareKey={logoSquareKey}
+                className={slot === "square" ? "size-16" : undefined}
+              />
+              <FileUploaderButton
+                accept={LOGO_ACCEPT}
+                buttonKind="tertiary"
+                size="md"
+                disableLabelChanges
+                labelText={uploadingSlot === slot ? "Mengunggah…" : `Ganti ${label.toLowerCase()}`}
+                disabled={uploadingSlot !== null}
+                onChange={(event) => void handleLogoUpload(slot, event.target.files?.[0])}
+              />
+            </div>
+          ))}
+        </section>
+      </div>
     </div>
   );
 }

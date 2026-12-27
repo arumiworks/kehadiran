@@ -11,7 +11,7 @@ A homeroom teacher views and corrects their class records. TU and the headmaster
 - **Backend and hosting:** Hono 5 and TypeScript on Cloudflare Workers (`cf` and `@cloudflare/vite-plugin`, single origin), Zod validation, Hono RPC, sessions through `jose`, and time zones through `date-fns` plus `@date-fns/tz`.
 - **Database and auth:** Cloud Firestore through the REST API and a service account, plus Firebase Authentication.
 - **Object storage:** one private Cloudflare R2 bucket bound as `STORAGE`. The Worker serves `school-assets/`, `exports/`, `imports/`, `students/` for uploaded photos, and `backups/`. QR cards are not stored.
-- **Frontend and UI:** React 19, Vite 8, TanStack Router, TanStack Query, TanStack Table, Tailwind CSS v4, shadcn/ui, Radix UI, Hugeicons, React Hook Form, and Sonner.
+- **Frontend and UI:** React 19, Vite 8, TanStack Router, TanStack Query, TanStack Table, Carbon (`@carbon/react`, `@carbon/icons-react`), Tailwind CSS v4 for layout, React Hook Form, and Sonner. See [DESIGN.md](DESIGN.md).
 - **QR and export:** `barcode-detector` (`zxing-wasm`), `qrcode`, lazy `exceljs`, `jspdf` plus `jspdf-autotable`, and canvas JPEG.
 - **Repository tooling:** `pnpm`, Biome, Vitest, and GitHub Actions. Node.js `>=26.0.0`.
 
