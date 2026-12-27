@@ -23,6 +23,7 @@
     "visuals": "node scripts/visuals-cli.ts",
     "visuals:index": "node scripts/visuals-cli.ts index",
     "visuals:prompt": "node scripts/visuals-cli.ts prompt",
+    "docs:check": "node scripts/doc-sync-cli.ts",
     "secrets:sync": "node scripts/sync-cf-secrets.mjs",
     "cf:deploy": "node scripts/deploy-cf.mjs"
   },
