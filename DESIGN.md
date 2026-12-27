@@ -6,14 +6,15 @@ Use Carbon first, plain HTML second, and a component of our own last. Do not add
 
 ## Where things are
 
-| File                                 | Holds                                                                                                                                                              |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/web/carbon.scss`                | The Carbon parts we load, the white theme, attendance colours, and the `type-*` classes                                                                            |
-| `src/web/styles.css`                 | Fonts and the Tailwind names that point at Carbon tokens                                                                                                           |
-| `src/web/components/`                | The few shared parts: `PageHeader`, `Notice`, `AppModal`, `AttendanceStatus`, `EmptyState`, `Facts`, `SortHeader`, `CursorPagination`, `BrandMark`, `StudentPhoto` |
-| `src/web/__tests__/screens.test.tsx` | Opens every screen with fictional data and checks the rules marked "tested" below                                                                                  |
+| File                                     | Holds                                                                                                                                                              |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/web/carbon.scss`                    | The Carbon parts we load, the white theme, attendance colours, and the `type-*` classes                                                                            |
+| `src/web/styles.css`                     | Fonts and the Tailwind names that point at Carbon tokens                                                                                                           |
+| `src/web/components/`                    | The few shared parts: `PageHeader`, `Notice`, `AppModal`, `AttendanceStatus`, `EmptyState`, `Facts`, `SortHeader`, `CursorPagination`, `BrandMark`, `StudentPhoto` |
+| `src/web/__tests__/screens.test.tsx`     | Opens every screen with fictional data and checks the rules marked "tested" below                                                                                  |
+| `src/web/__tests__/scan-camera.test.tsx` | Tests the Carbon `/scan` camera lifecycle, QR decode, camera switching, denied permission, holiday lockout, and single-primary-button network retry                |
 
-A Carbon part needs its styles in `carbon.scss` before it can be used. Load only the parts a screen uses.
+A Carbon part needs its styles in `carbon.scss` before it can be used (including sub-modules such as `data-table/sort` and `data-table/skeleton`, which `data-table` does not bundle). Load only the parts a screen uses.
 
 ## Layout
 

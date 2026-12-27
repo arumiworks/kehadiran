@@ -70,6 +70,7 @@ These 13 secrets are stored in GitHub repository secrets for `akubapakmu/kehadir
 ## Documents
 
 - [Attendance design](docs/absensi/rancangan.md)
+- [Feature plans](docs/absensi/plans/README.md)
 - [Session context](docs/agent/CONTEXT.md)
 - [Decisions](docs/agent/DECISIONS.md)
 - [Task list and remaining work](docs/agent/TASKS.md)
@@ -79,6 +80,7 @@ These 13 secrets are stored in GitHub repository secrets for `akubapakmu/kehadir
 - [Design](DESIGN.md)
 - [Impeccable skill](.agents/skills/impeccable/SKILL.md)
 - [Plain Indonesian UI copy](.agents/skills/bahasa-indonesia-plain/SKILL.md)
+- [Screen cleaning (deslop-ui)](.agents/skills/deslop-ui/SKILL.md)
 - [Visual pipeline](visuals/README.md)
 - [Gerbang pagi release note](changelog/gerbang-pagi.mdx)
 - [Attendance, recap, and download release note](changelog/absensi-rekap-ekspor.mdx)
