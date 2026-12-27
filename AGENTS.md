@@ -19,7 +19,7 @@ Write repository documents, pull request titles and bodies, and agent prompts in
 
 Keep attendance rules, roles, QR cards, PDF and flyer output, Firebase, and official logos in `public/brand/`. Do not copy Pusat IFP content, the clay cast, 3D, or video. Do not create videos as part of a task unless the user explicitly asks for one (D-54).
 
-The user restores live school data themselves. An agent must not run restore against live school data. Preview uses fictional data only and never falls back to production Firebase, production R2, or a live snapshot (D-65, D-70).
+The user restores live school data themselves. An agent must not run restore against live school data. Never use production Firebase, production R2, or a live snapshot for development or tests (D-65, D-72).
 
 When you learn something the next agent needs, add it to [progress](docs/agent/PROGRESS.md) or [context](docs/agent/CONTEXT.md) in the same pull request.
 
@@ -35,4 +35,4 @@ When you learn something the next agent needs, add it to [progress](docs/agent/P
 
 ## Pull requests
 
-Branch from `main`, keep one subject per pull request, and wait for the Test check. The Preview check puts the change on a real address, printed as a notice in the run ([setup](docs/deployment.md)). Look at the change there on a wide and a narrow screen. A merge to `main` deploys by itself. Do not auto-merge pull requests.
+Branch from `main`, keep one subject per pull request, and wait for the Test check. There is no pull-request preview (D-72). A merge to `main` [deploys by itself](docs/deployment.md). Do not auto-merge pull requests.
