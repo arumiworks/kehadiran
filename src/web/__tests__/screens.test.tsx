@@ -160,6 +160,33 @@ describe("staff screens", () => {
     expectCleanScreen();
   });
 
+  it("hides the student filter bar when there are no classes", async () => {
+    const baseFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const raw = input instanceof Request ? input.url : String(input);
+      const path = new URL(raw, "http://localhost").pathname;
+      if (path === "/api/classes") {
+        return Response.json({ classes: [], academicYear: "2026/2027" });
+      }
+      if (path === "/api/students") {
+        return Response.json({
+          students: [],
+          nextCursor: null,
+          totalCount: 0,
+          filteredCount: 0,
+          academicYear: "2026/2027",
+        });
+      }
+      return baseFetch(input, init);
+    });
+
+    await openScreen("/students", "Data siswa");
+    await screen.findByRole("heading", { name: "Belum ada kelas" });
+    expect(document.querySelector('search[aria-label="Filter data siswa"]')).toBeNull();
+    expect(primaryButtons()).toEqual(["Tambah kelas"]);
+    expectCleanScreen();
+  });
+
   it.each([
     ["/og/login", "Masuk untuk mencatat kedatangan siswa"],
     ["/cover/gerbang-pagi", "Pindai QR"],

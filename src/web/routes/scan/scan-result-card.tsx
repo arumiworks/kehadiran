@@ -123,6 +123,7 @@ export function ScanResultCard({ feedback, isRetrying, onRetry }: ScanResultCard
           <h2 className="type-section tabular-nums">NISN {feedback.submission.nisn}</h2>
           <p className="type-body">{feedback.detail}</p>
           <Button
+            kind="tertiary"
             renderIcon={Renew}
             disabled={isRetrying}
             onClick={() => onRetry(feedback.submission)}

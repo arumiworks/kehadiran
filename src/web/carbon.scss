@@ -29,6 +29,8 @@
   @include meta.load-css("@carbon/react/scss/components/button");
   @include meta.load-css("@carbon/react/scss/components/checkbox");
   @include meta.load-css("@carbon/react/scss/components/data-table");
+  @include meta.load-css("@carbon/react/scss/components/data-table/skeleton");
+  @include meta.load-css("@carbon/react/scss/components/data-table/sort");
   @include meta.load-css("@carbon/react/scss/components/file-uploader");
   @include meta.load-css("@carbon/react/scss/components/form");
   @include meta.load-css("@carbon/react/scss/components/inline-loading");
