@@ -1,0 +1,17 @@
+{
+  "id": "holiday",
+  "kind": "image",
+  "slot": "scan",
+  "surface": "Scanning on a holiday",
+  "priority": 1,
+  "size": [1280, 720],
+  "install": true,
+  "scene": "A quiet school yard in the morning. The gate is closed. No people and no writing.",
+  "show": [
+    "The school gate is closed",
+    "The yard is empty of people",
+    "No letters or numbers appear"
+  ],
+  "avoid": ["A holiday greeting, a calendar date, or a crowd", "The school emblem on the gate"],
+  "alt": "Halaman sekolah yang sepi dengan gerbang tertutup."
+}

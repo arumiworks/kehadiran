@@ -9,7 +9,7 @@ Follow the [agent workflow](docs/agent/README.md) to start work, coordinate suba
 1. [Session context](docs/agent/CONTEXT.md): what the owner wants and has decided.
 2. [Decisions](docs/agent/DECISIONS.md), [progress](docs/agent/PROGRESS.md), and the [task list](docs/agent/TASKS.md): what is agreed, what is done, and what is next.
 3. The [attendance design](docs/absensi/rancangan.md) for feature rules.
-4. The skill for the job in `.agents/skills/`. Staff copy uses `bahasa-indonesia-plain`. Screen cleaning uses `deslop-ui`. Interface work also uses Impeccable. Visual requests use `request-visual` and `install-visual` once those skills are in the repository.
+4. The skill for the job in `.agents/skills/`. Staff copy uses `bahasa-indonesia-plain`. Screen cleaning uses `deslop-ui`. Interface work also uses Impeccable. Visual requests use `request-visual` and `install-visual`.
 5. Before any change to a staff screen: [`DESIGN.md`](DESIGN.md). Carbon `DESIGN.md` wins when Impeccable conflicts (D-67).
 6. Before any picture: [`visuals/MASTER.md`](visuals/MASTER.md). Agents that only make visuals start at [`visuals/AGENTS.md`](visuals/AGENTS.md) (D-71).
 
@@ -25,13 +25,13 @@ When you learn something the next agent needs, add it to [progress](docs/agent/P
 
 ## Commands
 
-| Command                    | Use                                                                                |
-| -------------------------- | ---------------------------------------------------------------------------------- |
-| `pnpm install`             | Install. Node 26 or newer, pnpm from `package.json`.                               |
-| `pnpm verify`              | Everything the Test check runs. Run it before you push.                            |
-| `pnpm visuals`             | Check visual tasks and deliveries, once the visuals pipeline is in the repository. |
-| `pnpm visuals:index`       | Rewrite `visuals/INDEX.md` after a change in `visuals/`.                           |
-| `pnpm visuals:prompt <id>` | Print one complete visual prompt.                                                  |
+| Command                    | Use                                                      |
+| -------------------------- | -------------------------------------------------------- |
+| `pnpm install`             | Install. Node 26 or newer, pnpm from `package.json`.     |
+| `pnpm verify`              | Everything the Test check runs. Run it before you push.  |
+| `pnpm visuals`             | Check visual tasks and deliveries.                       |
+| `pnpm visuals:index`       | Rewrite `visuals/INDEX.md` after a change in `visuals/`. |
+| `pnpm visuals:prompt <id>` | Print one complete visual prompt.                        |
 
 ## Pull requests
 

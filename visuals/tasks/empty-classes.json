@@ -1,0 +1,13 @@
+{
+  "id": "empty-classes",
+  "kind": "image",
+  "slot": "empty",
+  "surface": "/students when there are no classes",
+  "priority": 1,
+  "size": [1152, 864],
+  "install": true,
+  "scene": "An empty class name board on a light classroom wall. The board has no writing. No people.",
+  "show": ["The board is blank", "No letters or numbers appear", "No person is in the frame"],
+  "avoid": ["Class names, schedules, or chalk writing", "Students at desks"],
+  "alt": "Papan nama kelas yang masih kosong."
+}

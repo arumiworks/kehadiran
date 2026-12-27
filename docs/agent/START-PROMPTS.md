@@ -23,12 +23,12 @@ When you finish, report in English: what changed, what you could not check, and 
 ```text
 Work in the GitHub repo for PRIMA Absensi. Your job is to make still illustrations that go into the staff work tool. Do not make video, 3D, or a generated emblem, QR code, student photo, or attendance number.
 
-1. Read visuals/MASTER.md (mandatory), then visuals/AGENTS.md, then visuals/INDEX.md. Until those files exist, read .agents/illustration/SKILL.md and its catalog.
+1. Read visuals/MASTER.md (mandatory), then visuals/AGENTS.md, then visuals/INDEX.md.
 2. Look at the open pull requests, so you do not repeat a task someone else has taken.
 3. Pick open tasks of a kind you can really make. Use the task prompt as it is. Do not change the staff job, the prohibitions, or the catalog limits. Make at least three versions and keep the best one.
 4. Look at each result yourself. Reject a candidate that contains letters, a child's face, a fake logo, a fake QR, a student photo, attendance numbers, or a style that does not match DESIGN.md and MASTER.md.
 5. Save the files as visuals/AGENTS.md says. A coding agent installs reviewed files into public/illustrations/ with provenance, using the install-visual skill.
-6. Run pnpm install, pnpm visuals, and pnpm visuals:index once those commands exist. Fix everything they report.
+6. Run pnpm install, pnpm visuals, and pnpm visuals:index. Fix everything they report.
 7. Open one pull request from a new branch. List the tasks, the tool you used, and anything you are unsure about. Wait until the Test check is green. Leave the merge to the owner.
 
 If you cannot make a file, say so and skip it. Do not deliver placeholders, stock pictures, student faces, or a generated school emblem. Do not restore live school data. Do not edit attendance rules or production data.

@@ -1,0 +1,13 @@
+{
+  "id": "changelog-cover",
+  "kind": "image",
+  "slot": "layer",
+  "surface": "Release-note cover supporting object",
+  "priority": 3,
+  "size": [1280, 720],
+  "install": false,
+  "scene": "One supporting school object that can sit beside a real UI crop on a release-note cover. No interface, no writing.",
+  "show": ["One supporting object is visible", "The image does not replace the interface crop"],
+  "avoid": ["A fake changelog screenshot", "A title, logo, QR code, or attendance number"],
+  "alt": "Objek pendukung untuk sampul catatan rilis, tanpa tulisan."
+}

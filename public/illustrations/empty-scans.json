@@ -1,0 +1,10 @@
+{
+  "id": "empty-scans",
+  "promptFile": "visuals/out/empty-scans/notes.json",
+  "prompt": "Calm flat illustration for a staff work tool, 4:3. A blank white student card with no photo, no QR pattern, and no writing, sitting beside a quiet morning school gate in Carbon blue #0f62fe. Light Gray 10 and white surfaces. No people, no faces, no emblem, no NISN, no attendance numbers. Soft daylight, empty margins, quiet Carbon framing.",
+  "tool": "Grok Image",
+  "date": "2026-12-26",
+  "aspectRatio": "4:3",
+  "acceptedDraft": "visuals/out/empty-scans/image.png",
+  "surfaces": ["/scan when there are no arrivals"]
+}
