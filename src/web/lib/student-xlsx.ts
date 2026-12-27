@@ -162,12 +162,20 @@ export async function buildStudentImportTemplateBuffer(): Promise<ArrayBuffer> {
     views: [{ state: "frozen", ySplit: 1 }],
   });
 
-  worksheet.columns = STUDENT_IMPORT_COLUMNS.map((col) => ({
-    header: col.header,
-    key: col.key,
-    width: COLUMN_WIDTHS[col.key],
-    style: col.textFormat || col.key === "birthDate" ? { numFmt: "@" } : {},
-  }));
+  worksheet.columns = [
+    {
+      header: "No.",
+      key: "rowNo",
+      width: 7,
+      style: { numFmt: "0", alignment: { horizontal: "right" } },
+    },
+    ...STUDENT_IMPORT_COLUMNS.map((col) => ({
+      header: col.header,
+      key: col.key,
+      width: COLUMN_WIDTHS[col.key],
+      style: col.textFormat || col.key === "birthDate" ? { numFmt: "@" } : {},
+    })),
+  ];
 
   for (const col of STUDENT_IMPORT_COLUMNS) {
     if (col.textFormat || col.key === "birthDate") {
@@ -176,6 +184,7 @@ export async function buildStudentImportTemplateBuffer(): Promise<ArrayBuffer> {
   }
 
   const headerRow = worksheet.getRow(1);
+  headerRow.getCell(1).alignment = { horizontal: "right" };
   headerRow.font = { bold: true, color: { argb: "FF102432" } };
   headerRow.fill = {
     type: "pattern",
@@ -184,8 +193,13 @@ export async function buildStudentImportTemplateBuffer(): Promise<ArrayBuffer> {
   };
   headerRow.commit();
 
-  for (const sample of STUDENT_IMPORT_SAMPLE_ROWS) {
-    const added = worksheet.addRow(sample);
+  STUDENT_IMPORT_SAMPLE_ROWS.forEach((sample, index) => {
+    const added = worksheet.addRow({
+      rowNo: { formula: "ROW()-1", result: index + 1 },
+      ...sample,
+    });
+    added.getCell("rowNo").numFmt = "0";
+    added.getCell("rowNo").alignment = { horizontal: "right" };
     added.getCell("nisn").value = String(sample.nisn);
     added.getCell("nisn").numFmt = "@";
     added.getCell("nis").value = String(sample.nis);
@@ -193,7 +207,7 @@ export async function buildStudentImportTemplateBuffer(): Promise<ArrayBuffer> {
     added.getCell("birthDate").value = String(sample.birthDate);
     added.getCell("birthDate").numFmt = "@";
     added.commit();
-  }
+  });
 
   const rawBuffer = await workbook.xlsx.writeBuffer();
   return toExactArrayBuffer(new Uint8Array(rawBuffer));

@@ -533,6 +533,7 @@ describe("Exports API ABS-09 (limit=all dan arsip R2)", () => {
   });
 
   it("mengembalikan seluruh baris terfilter dengan limit=all, lebih dari satu halaman", async () => {
+    vi.setSystemTime(new Date("2026-08-18T00:00:00.000Z"));
     seedMondayRecords();
     const tuesdayAisyah = {
       id: "stu-aisyah",

@@ -321,13 +321,14 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
                         )
                       }
                     />
+                    <TableHeader className="w-12 text-right">No.</TableHeader>
                     <TableHeader>Siswa</TableHeader>
                     <TableHeader>Sebelum</TableHeader>
                     <TableHeader>Sesudah</TableHeader>
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {updateRows.map((row) => {
+                  {updateRows.map((row, index) => {
                     const nisn = row.normalized?.nisn ?? "";
                     return (
                       <TableRow key={row.rowNumber}>
@@ -346,6 +347,7 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
                             })
                           }
                         />
+                        <TableCell className="w-12 text-right tabular-nums">{index + 1}</TableCell>
                         <TableCell>
                           <div className="py-2">
                             <p className="text-foreground">{row.normalized?.name}</p>

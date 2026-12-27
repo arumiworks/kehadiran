@@ -14,8 +14,10 @@ export function formatSchoolDateKey(date: Date, timeZone: string): string {
   return format(tzDate, "yyyy-MM-dd");
 }
 
-export async function loadSchoolSettings(firestore: FirestoreClient): Promise<SchoolSettings> {
-  const snap = await firestore.getDocument<Partial<SchoolSettings>>("settings/school");
+export function hydrateSchoolSettings(snap: {
+  exists: boolean;
+  data: Partial<SchoolSettings> | null;
+}): SchoolSettings {
   if (!snap.exists || !snap.data) {
     return { ...DEFAULT_SCHOOL_SETTINGS };
   }
@@ -35,6 +37,11 @@ export async function loadSchoolSettings(firestore: FirestoreClient): Promise<Sc
 
   const parsed = SchoolSettingsSchema.safeParse(merged);
   return parsed.success ? parsed.data : { ...DEFAULT_SCHOOL_SETTINGS };
+}
+
+export async function loadSchoolSettings(firestore: FirestoreClient): Promise<SchoolSettings> {
+  const snap = await firestore.getDocument<Partial<SchoolSettings>>("settings/school");
+  return hydrateSchoolSettings(snap);
 }
 
 export async function loadActiveHomeroomAssignments(

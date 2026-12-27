@@ -35,6 +35,12 @@ function matchesFilter(data: Record<string, unknown>, where?: StructuredQuery["w
     if (where.fieldFilter.op === "EQUAL") {
       return fieldValue === target;
     }
+    if (where.fieldFilter.op === "GREATER_THAN_OR_EQUAL") {
+      return String(fieldValue ?? "") >= String(target ?? "");
+    }
+    if (where.fieldFilter.op === "LESS_THAN_OR_EQUAL") {
+      return String(fieldValue ?? "") <= String(target ?? "");
+    }
     return false;
   }
   if (where.compositeFilter) {
@@ -801,7 +807,14 @@ describe("Reports API (/api/reports/attendance) rekap kehadiran", () => {
     expect(filteredBody.filteredCount).toBe(1);
     expect(filteredBody.totals.recordedCount).toBe(2);
 
-    const ranged = await getReport(headers, "fromDate=2026-08-16&toDate=2026-08-18");
+    vi.setSystemTime(new Date("2026-08-18T00:00:00.000Z"));
+    const headersDay2 = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "rina.admin",
+      roles: ["admin"],
+    });
+    const ranged = await getReport(headersDay2, "fromDate=2026-08-16&toDate=2026-08-18");
     expect(ranged.status).toBe(200);
     const rangedBody = ranged.body as AttendanceReportResponse;
     expect(rangedBody.rows.map((row) => `${row.dateKey}:${row.className}`)).toEqual([
@@ -812,7 +825,7 @@ describe("Reports API (/api/reports/attendance) rekap kehadiran", () => {
     ]);
     expect(rangedBody.rows.some((row) => row.dateKey === "2026-08-16")).toBe(false);
 
-    const tooLong = await getReport(headers, "fromDate=2026-08-01&toDate=2026-09-01");
+    const tooLong = await getReport(headersDay2, "fromDate=2026-08-01&toDate=2026-09-01");
     expect(tooLong.status).toBe(400);
     expect((tooLong.body as { message: string }).message).toContain("31 hari");
   });
@@ -822,6 +835,9 @@ describe("Reports API (/api/reports/attendance) rekap kehadiran", () => {
       date: "2026-08-17",
       name: "Hari Kemerdekaan",
       type: "holiday",
+      kind: "national",
+      source: "manual",
+      groupId: null,
       updatedAt: "2026-08-01T00:00:00.000Z",
       updatedBy: "staff-admin-rina",
     };
@@ -842,9 +858,11 @@ describe("Reports API (/api/reports/attendance) rekap kehadiran", () => {
     const included = await getReport(headers, "dateKey=2026-08-17");
     expect(included.status).toBe(200);
     expect((included.body as AttendanceReportResponse).rows.length).toBeGreaterThan(0);
+    expect((included.body as AttendanceReportResponse).totals.unrecorded).toBe(0);
   });
 
   it("mengurutkan dan membagi halaman secara stabil, dengan total dari seluruh baris terfilter", async () => {
+    vi.setSystemTime(new Date("2026-08-18T00:00:00.000Z"));
     seedMondayRecords();
     const tuesdayAisyah = makeEntry({
       studentId: "stu-aisyah",
@@ -896,5 +914,44 @@ describe("Reports API (/api/reports/attendance) rekap kehadiran", () => {
 
     const invalidCursor = await getReport(headers, "dateKey=2026-08-17&cursor=bukan-cursor");
     expect(invalidCursor.status).toBe(400);
+  });
+
+  it("mengecualikan hari libur lintas tahun (21 Des 2026 - 5 Jan 2027) dan tanggal masa depan sehingga belum tercatat bernilai 0 (ABS-23)", async () => {
+    vi.setSystemTime(new Date("2027-01-10T00:00:00.000Z"));
+    // Seed a continuous holiday break covering Dec 21, 2026 through Jan 5, 2027
+    const startMs = Date.parse("2026-12-21T00:00:00.000Z");
+    for (let offset = 0; offset < 16; offset += 1) {
+      const dateKey = new Date(startMs + offset * 86_400_000).toISOString().slice(0, 10);
+      putDoc(`schoolDays/${dateKey}`, {
+        date: dateKey,
+        name: dateKey === "2026-12-25" ? "Hari Raya Natal" : "Libur semester ganjil",
+        type: "holiday",
+        kind: dateKey === "2026-12-25" ? "national" : "school",
+        source: "kalender",
+        groupId: dateKey === "2026-12-25" ? null : "kalender-school-2026-12-21-2027-01-05",
+        updatedAt: "2026-12-01T00:00:00.000Z",
+        updatedBy: "staff-admin-rina",
+      });
+    }
+
+    const headers = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "rina.admin",
+      roles: ["admin"],
+    });
+
+    const recap = await getReport(headers, "fromDate=2026-12-21&toDate=2027-01-05");
+    expect(recap.status).toBe(200);
+    const body = recap.body as AttendanceReportResponse;
+    expect(body.rows).toEqual([]);
+    expect(body.totals.unrecorded).toBe(0);
+    expect(body.closedDays).toHaveLength(16);
+
+    // Future date after 2027-01-10 returns empty rows and 0 unrecorded
+    const future = await getReport(headers, "dateKey=2027-01-15");
+    expect(future.status).toBe(200);
+    expect((future.body as AttendanceReportResponse).rows).toEqual([]);
+    expect((future.body as AttendanceReportResponse).totals.unrecorded).toBe(0);
   });
 });

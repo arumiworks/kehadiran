@@ -19,6 +19,7 @@ import {
   TableSelectRow,
 } from "@carbon/react";
 import { LIST_LIMIT_ALL } from "@shared/exports";
+import { rowNumberForIndex } from "@shared/row-numbers";
 import type {
   ClassSummary,
   SortDirection,
@@ -53,6 +54,7 @@ import {
 import { formatAttendanceDate } from "./attendance/format";
 import { completeStaffDownload } from "./reports/complete-staff-download";
 import { formatGeneratedAtLabel } from "./reports/format";
+import { BulkPhotoDialog } from "./students/bulk-photo-dialog";
 import { ClassesDialog } from "./students/classes-dialog";
 import { ImportXlsxDialog } from "./students/import-xlsx-dialog";
 import { DeleteStudentDialog, MoveStudentsDialog, QrCardsDialog } from "./students/student-dialogs";
@@ -147,6 +149,7 @@ export function StudentsPage({ session }: { session: MePayload }) {
   const [deletingStudent, setDeletingStudent] = useState<StudentRecord | null>(null);
   const [moveDialogOpen, setMoveDialogOpen] = useState(false);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [bulkPhotoOpen, setBulkPhotoOpen] = useState(false);
   const [qrDialogOpen, setQrDialogOpen] = useState(false);
   const [bulkQrBusy, setBulkQrBusy] = useState<"pdf" | "png" | null>(null);
   const [listExportBusy, setListExportBusy] = useState<"students" | "classes" | null>(null);
@@ -465,9 +468,16 @@ export function StudentsPage({ session }: { session: MePayload }) {
     }
   };
 
+  const currentPage = cursorStack.length + 1;
+  const currentPageSize = Number(pageSize);
+
   const columns = useMemo(
     () =>
       columnHelper.columns([
+        columnHelper.display({
+          id: "rowNo",
+          header: "No.",
+        }),
         columnHelper.accessor("name", {
           id: "name",
           header: "Nama siswa",
@@ -598,6 +608,7 @@ export function StudentsPage({ session }: { session: MePayload }) {
               disabled={listExportBusy !== null}
             >
               <MenuItem label="Kelola kelas" onClick={() => setClassesDialogOpen(true)} />
+              <MenuItem label="Unggah foto sekaligus" onClick={() => setBulkPhotoOpen(true)} />
               <MenuItem
                 label="Cetak kartu QR"
                 disabled={classes.length === 0 && selectedStudents.length === 0}
@@ -722,7 +733,7 @@ export function StudentsPage({ session }: { session: MePayload }) {
 
       {studentsQuery.isPending ? (
         <DataTableSkeleton
-          columnCount={6}
+          columnCount={7}
           rowCount={8}
           showHeader={false}
           showToolbar={false}
@@ -800,6 +811,13 @@ export function StudentsPage({ session }: { session: MePayload }) {
                     onSelect={handleToggleAllOnPage}
                   />
                   {group.headers.map((header) => {
+                    if (header.column.id === "rowNo") {
+                      return (
+                        <TableHeader key={header.id} className="w-12 text-right">
+                          <table.FlexRender header={header} />
+                        </TableHeader>
+                      );
+                    }
                     const field = sortFieldFromColumnId(header.column.id);
                     return field ? (
                       <SortHeader
@@ -821,7 +839,7 @@ export function StudentsPage({ session }: { session: MePayload }) {
               ))}
             </TableHead>
             <TableBody>
-              {table.getRowModel().rows.map((row) => {
+              {table.getRowModel().rows.map((row, visibleIndex) => {
                 const student = row.original;
                 const selected = selectedById.has(student.id);
                 return (
@@ -836,11 +854,17 @@ export function StudentsPage({ session }: { session: MePayload }) {
                       checked={selected}
                       onSelect={() => handleToggleRow(student)}
                     />
-                    {row.getAllCells().map((cell) => (
-                      <TableCell key={cell.id}>
-                        <table.FlexRender cell={cell} />
-                      </TableCell>
-                    ))}
+                    {row.getAllCells().map((cell) =>
+                      cell.column.id === "rowNo" ? (
+                        <TableCell key={cell.id} className="w-12 text-right tabular-nums">
+                          {rowNumberForIndex(visibleIndex, currentPage, currentPageSize)}
+                        </TableCell>
+                      ) : (
+                        <TableCell key={cell.id}>
+                          <table.FlexRender cell={cell} />
+                        </TableCell>
+                      ),
+                    )}
                   </TableRow>
                 );
               })}
@@ -914,6 +938,8 @@ export function StudentsPage({ session }: { session: MePayload }) {
         onClose={() => setImportDialogOpen(false)}
         academicYear={academicYear}
       />
+
+      <BulkPhotoDialog open={bulkPhotoOpen} onClose={() => setBulkPhotoOpen(false)} />
 
       <QrCardsDialog
         open={qrDialogOpen}

@@ -5,6 +5,7 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeader,
   TableRow,
 } from "@carbon/react";
 import type {
@@ -12,6 +13,7 @@ import type {
   AttendanceReportSortField,
   AttendanceReportTotals,
 } from "@shared/reports";
+import { rowNumberForIndex } from "@shared/row-numbers";
 import type { SortDirection } from "@shared/students";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import { CursorPagination } from "@/components/cursor-pagination";
@@ -36,6 +38,10 @@ const SORT_FIELDS = Object.keys(REPORT_SORT_LABELS) as AttendanceReportSortField
 const COUNT_FIELDS = ["present", "late", "excused", "sick", "absent", "unrecorded"] as const;
 
 const columns = columnHelper.columns([
+  columnHelper.display({
+    id: "rowNo",
+    header: "No.",
+  }),
   columnHelper.accessor("dateKey", {
     id: "dateKey",
     header: REPORT_SORT_LABELS.dateKey,
@@ -75,6 +81,7 @@ interface ReportResultsProps {
   rows: AttendanceReportRow[];
   totals: AttendanceReportTotals;
   pageNumber: number;
+  pageSize: number;
   sortField: AttendanceReportSortField;
   sortDir: SortDirection;
   hasActiveFilters: boolean;
@@ -90,6 +97,7 @@ export function ReportResults({
   rows,
   totals,
   pageNumber,
+  pageSize,
   sortField,
   sortDir,
   hasActiveFilters,
@@ -140,10 +148,11 @@ export function ReportResults({
           </Select>
         </div>
         <ul className="divide-y divide-border border-y border-border">
-          {rows.map((row) => (
+          {rows.map((row, index) => (
             <li key={`${row.dateKey}:${row.classId}`} className="space-y-2 py-4">
-              <p className="type-item">
-                Kelas {row.className}, {formatReportDate(row.dateKey)}
+              <p className="type-item tabular-nums">
+                {rowNumberForIndex(index, pageNumber, pageSize)}. Kelas {row.className},{" "}
+                {formatReportDate(row.dateKey)}
               </p>
               <CountList counts={row} />
             </li>
@@ -161,6 +170,13 @@ export function ReportResults({
             {table.getHeaderGroups().map((group) => (
               <TableRow key={group.id}>
                 {group.headers.map((header) => {
+                  if (header.column.id === "rowNo") {
+                    return (
+                      <TableHeader key={header.id} className="w-12 text-right">
+                        <table.FlexRender header={header} />
+                      </TableHeader>
+                    );
+                  }
                   const field = header.column.id as AttendanceReportSortField;
                   const active = sortField === field;
                   return (
@@ -179,19 +195,25 @@ export function ReportResults({
             ))}
           </TableHead>
           <TableBody>
-            {table.getRowModel().rows.map((row) => (
+            {table.getRowModel().rows.map((row, visibleIndex) => (
               <TableRow key={row.id}>
-                {row.getAllCells().map((cell) => (
-                  <TableCell key={cell.id}>
-                    <table.FlexRender cell={cell} />
-                  </TableCell>
-                ))}
+                {row.getAllCells().map((cell) =>
+                  cell.column.id === "rowNo" ? (
+                    <TableCell key={cell.id} className="w-12 text-right tabular-nums">
+                      {rowNumberForIndex(visibleIndex, pageNumber, pageSize)}
+                    </TableCell>
+                  ) : (
+                    <TableCell key={cell.id}>
+                      <table.FlexRender cell={cell} />
+                    </TableCell>
+                  ),
+                )}
               </TableRow>
             ))}
           </TableBody>
           <tfoot>
             <TableRow>
-              <th scope="row" colSpan={2} className="px-4 py-3">
+              <th scope="row" colSpan={3} className="px-4 py-3">
                 Jumlah
               </th>
               {COUNT_FIELDS.map((field) => (

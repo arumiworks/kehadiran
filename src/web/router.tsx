@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/page-header";
 import { hasAnyRole, type MePayload, meQueryOptions } from "@/lib/auth";
 import { AdminPage } from "@/routes/admin-page";
 import { AttendancePage } from "@/routes/attendance-page";
+import { CalendarPage } from "@/routes/calendar-page";
 import {
   AbsensiRekapCoverPage,
   CadanganPemulihanCoverPage,
@@ -180,6 +181,16 @@ const reportsRoute = createRoute({
   ),
 });
 
+const calendarRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/calendar",
+  component: () => (
+    <ProtectedLayout allowedRoles={["admin"]}>
+      {(session) => <CalendarPage session={session} />}
+    </ProtectedLayout>
+  ),
+});
+
 const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin",
@@ -202,6 +213,7 @@ export const routeTree = rootRoute.addChildren([
   attendanceRoute,
   studentsRoute,
   reportsRoute,
+  calendarRoute,
   adminRoute,
 ]);
 

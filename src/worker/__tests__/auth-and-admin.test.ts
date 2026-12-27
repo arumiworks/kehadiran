@@ -5,6 +5,7 @@ import { clearFirebaseJwksCache } from "../lib/firebase-auth.ts";
 import {
   clearGoogleTokenCache,
   decodeFirestoreFields,
+  encodeFirestoreFields,
   type FirestoreValue,
   type FirestoreWrite,
   type StructuredQuery,
@@ -82,6 +83,12 @@ function matchesFilter(data: Record<string, unknown>, where?: StructuredQuery["w
     const target = decodeFirestoreFields({ v: where.fieldFilter.value }).v;
     if (where.fieldFilter.op === "EQUAL") {
       return fieldValue === target;
+    }
+    if (where.fieldFilter.op === "GREATER_THAN_OR_EQUAL") {
+      return String(fieldValue ?? "") >= String(target ?? "");
+    }
+    if (where.fieldFilter.op === "LESS_THAN_OR_EQUAL") {
+      return String(fieldValue ?? "") <= String(target ?? "");
     }
     return false;
   }
@@ -281,12 +288,25 @@ describe("Auth, RBAC, Admin API & R2 Assets integration", () => {
             return new Response("{}", { status: 200 });
           }
 
-          if (decodedPath.endsWith(":runQuery")) {
-            const { structuredQuery } = JSON.parse(String(init?.body ?? "{}")) as {
-              structuredQuery: StructuredQuery;
+          if (decodedPath.endsWith(":runQuery") || decodedPath.endsWith(":runAggregationQuery")) {
+            const isAggregation = decodedPath.endsWith(":runAggregationQuery");
+            const suffix = isAggregation ? ":runAggregationQuery" : ":runQuery";
+            const targetWithoutSuffix = decodedPath.slice(0, -suffix.length);
+            const parentRel = targetWithoutSuffix.startsWith(dbPrefix)
+              ? targetWithoutSuffix.slice(dbPrefix.length)
+              : "";
+            const parsedBody = JSON.parse(String(init?.body ?? "{}")) as {
+              structuredQuery?: StructuredQuery;
+              structuredAggregationQuery?: {
+                structuredQuery: StructuredQuery;
+                aggregations: Array<{ alias: string; count?: Record<string, never> }>;
+              };
             };
-            const collectionId = structuredQuery.from[0]?.collectionId ?? "";
-            const prefix = `${collectionId}/`;
+            const structuredQuery = isAggregation
+              ? parsedBody.structuredAggregationQuery?.structuredQuery
+              : parsedBody.structuredQuery;
+            const collectionId = structuredQuery?.from[0]?.collectionId ?? "";
+            const prefix = parentRel ? `${parentRel}/${collectionId}/` : `${collectionId}/`;
             const results: Array<{
               document: { name: string; fields: Record<string, FirestoreValue> };
             }> = [];
@@ -300,14 +320,35 @@ describe("Auth, RBAC, Admin API & R2 Assets integration", () => {
                 continue;
               }
               const decoded = decodeFirestoreFields(doc.fields);
-              if (matchesFilter(decoded, structuredQuery.where)) {
+              if (matchesFilter(decoded, structuredQuery?.where)) {
                 results.push({
                   document: { name: `${dbPrefix}${docPath}`, fields: doc.fields },
                 });
               }
-              if (structuredQuery.limit && results.length >= structuredQuery.limit) {
+              if (
+                !isAggregation &&
+                structuredQuery?.limit &&
+                results.length >= structuredQuery.limit
+              ) {
                 break;
               }
+            }
+
+            if (isAggregation) {
+              const alias =
+                parsedBody.structuredAggregationQuery?.aggregations[0]?.alias ?? "total";
+              return new Response(
+                JSON.stringify([
+                  {
+                    result: {
+                      aggregateFields: {
+                        [alias]: { integerValue: String(results.length) },
+                      },
+                    },
+                  },
+                ]),
+                { status: 200 },
+              );
             }
 
             if (results.length === 0) {
@@ -823,5 +864,243 @@ describe("Auth, RBAC, Admin API & R2 Assets integration", () => {
       env,
     );
     expect(blockedRes.status).toBe(429);
+  });
+
+  it("mendukung rentang hari libur hingga 62 hari, hitung catatan lama, impor idempoten, hapus grup, dokumen lama, dan Minggu tetap masuk (ABS-23)", async () => {
+    const admin = await bootstrapAdmin();
+    const adminCookie = formatCookieHeader(admin.cookies);
+    const adminHeaders = {
+      "Content-Type": "application/json",
+      Cookie: adminCookie,
+      "x-csrf-token": admin.body.csrfToken,
+      Origin: ORIGIN,
+    };
+
+    // 1. Existing attendance record stays intact & gets counted when adding holiday over that date
+    const existingEntryPath = "attendanceDays/2026-08-18/entries/stu-1";
+    docs.set(existingEntryPath, {
+      fields: encodeFirestoreFields({
+        id: "stu-1",
+        dateKey: "2026-08-18",
+        studentId: "stu-1",
+        status: "present",
+      }),
+    });
+
+    const tooWide = await app.request(
+      `${ORIGIN}/api/admin/holidays`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          startDate: "2026-08-01",
+          endDate: "2026-10-05",
+          name: "Terlalu panjang",
+          type: "holiday",
+          kind: "school",
+        }),
+      },
+      env,
+    );
+    expect(tooWide.status).toBe(400);
+
+    const rangeRes = await app.request(
+      `${ORIGIN}/api/admin/holidays`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          startDate: "2026-08-18",
+          endDate: "2026-08-20",
+          name: "Kegiatan khusus sekolah",
+          type: "holiday",
+          kind: "school",
+        }),
+      },
+      env,
+    );
+    expect(rangeRes.status).toBe(201);
+    const rangeBody = (await rangeRes.json()) as {
+      holidays: Array<{ date: string; groupId: string | null }>;
+      existingAttendanceCount: number;
+      affectedAttendanceDates: string[];
+    };
+    expect(rangeBody.holidays).toHaveLength(3);
+    expect(rangeBody.existingAttendanceCount).toBe(1);
+    expect(rangeBody.affectedAttendanceDates).toEqual(["2026-08-18"]);
+    expect(docs.has(existingEntryPath)).toBe(true);
+
+    // 2. Group delete removes all 3 days sharing groupId
+    const delGroupRes = await app.request(
+      `${ORIGIN}/api/admin/holidays/2026-08-18?group=true`,
+      { method: "DELETE", headers: adminHeaders },
+      env,
+    );
+    expect(delGroupRes.status).toBe(200);
+    const delGroupBody = (await delGroupRes.json()) as { deletedCount: number };
+    expect(delGroupBody.deletedCount).toBe(3);
+
+    // 3. Legacy document without kind/source/groupId stays visible and normalized
+    docs.set("schoolDays/2026-09-01", {
+      fields: encodeFirestoreFields({
+        date: "2026-09-01",
+        name: "Libur lama",
+        updatedAt: "2026-07-01T00:00:00.000Z",
+        updatedBy: "legacy-admin",
+      }),
+    });
+
+    // 4. Mark a Sunday as open (tetap masuk)
+    const sundayOpenRes = await app.request(
+      `${ORIGIN}/api/admin/holidays`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          startDate: "2026-08-16",
+          endDate: "2026-08-16",
+          name: "Upacara Minggu",
+          type: "open",
+          kind: "school",
+        }),
+      },
+      env,
+    );
+    expect(sundayOpenRes.status).toBe(201);
+
+    // 5. Preview and import national holidays twice (idempotent), then confirm admin-modified day survives re-import
+    const preview1 = await app.request(
+      `${ORIGIN}/api/admin/holidays/import`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ academicYear: "2026/2027", preview: true }),
+      },
+      env,
+    );
+    expect(preview1.status).toBe(200);
+    const preview1Body = (await preview1.json()) as {
+      toAdd: Array<{ date: string; name: string; kind: string }>;
+    };
+    expect(preview1Body.toAdd.length).toBeGreaterThan(10);
+
+    const save1 = await app.request(
+      `${ORIGIN}/api/admin/holidays/import`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ academicYear: "2026/2027", preview: false }),
+      },
+      env,
+    );
+    expect(save1.status).toBe(200);
+    const save1Body = (await save1.json()) as { addedCount: number };
+    expect(save1Body.addedCount).toBe(preview1Body.toAdd.length);
+
+    // Re-import immediately adds 0
+    const save2 = await app.request(
+      `${ORIGIN}/api/admin/holidays/import`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ academicYear: "2026/2027", preview: false }),
+      },
+      env,
+    );
+    expect(save2.status).toBe(200);
+    const save2Body = (await save2.json()) as { addedCount: number; skippedExistingCount: number };
+    expect(save2Body.addedCount).toBe(0);
+    expect(save2Body.skippedExistingCount).toBe(preview1Body.toAdd.length);
+
+    // Admin overrides 2026-12-24 (cuti bersama) to open and renames 2026-12-25
+    await app.request(
+      `${ORIGIN}/api/admin/holidays`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          startDate: "2026-12-24",
+          endDate: "2026-12-24",
+          name: "Masuk ujian susulan",
+          type: "open",
+          kind: "joint_leave",
+        }),
+      },
+      env,
+    );
+    await app.request(
+      `${ORIGIN}/api/admin/holidays`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          startDate: "2026-12-25",
+          endDate: "2026-12-25",
+          name: "Natal (catatan sekolah)",
+          type: "holiday",
+          kind: "national",
+        }),
+      },
+      env,
+    );
+
+    const previewAfterOverride = await app.request(
+      `${ORIGIN}/api/admin/holidays/import`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ academicYear: "2026/2027", preview: true }),
+      },
+      env,
+    );
+    const afterOverrideBody = (await previewAfterOverride.json()) as {
+      adminModified: Array<{ date: string; existingName: string; existingType: string }>;
+    };
+    expect(
+      afterOverrideBody.adminModified.some(
+        (d) => d.date === "2026-12-24" && d.existingType === "open",
+      ),
+    ).toBe(true);
+    expect(
+      afterOverrideBody.adminModified.some(
+        (d) => d.date === "2026-12-25" && d.existingName === "Natal (catatan sekolah)",
+      ),
+    ).toBe(true);
+
+    // Re-importing never overwrites admin overrides
+    const save3 = await app.request(
+      `${ORIGIN}/api/admin/holidays/import`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          academicYear: "2026/2027",
+          preview: false,
+          includeDates: ["2026-12-24", "2026-12-25"],
+        }),
+      },
+      env,
+    );
+    const save3Body = (await save3.json()) as {
+      addedCount: number;
+      skippedAdminModifiedCount: number;
+    };
+    expect(save3Body.addedCount).toBe(0);
+    expect(save3Body.skippedAdminModifiedCount).toBe(2);
+
+    const listAll = await app.request(
+      `${ORIGIN}/api/admin/holidays`,
+      { headers: { Cookie: adminCookie } },
+      env,
+    );
+    const listAllBody = (await listAll.json()) as {
+      holidays: Array<{ date: string; type: string; kind: string; name: string }>;
+    };
+    expect(listAllBody.holidays.find((d) => d.date === "2026-09-01")?.kind).toBe("school");
+    expect(listAllBody.holidays.find((d) => d.date === "2026-08-16")?.type).toBe("open");
+    expect(listAllBody.holidays.find((d) => d.date === "2026-12-24")?.type).toBe("open");
+    expect(listAllBody.holidays.find((d) => d.date === "2026-12-25")?.name).toBe(
+      "Natal (catatan sekolah)",
+    );
   });
 });

@@ -440,6 +440,7 @@ export interface FirestoreClient {
     structuredQuery: StructuredQuery,
     parentPath?: string,
   ) => Promise<FirestoreQueryRow<T>[]>;
+  countQuery: (structuredQuery: StructuredQuery, parentPath?: string) => Promise<number>;
   beginTransaction: () => Promise<string>;
   commitTransaction: (transaction: string, writes: FirestoreWrite[]) => Promise<void>;
   runTransaction: <T>(fn: (tx: FirestoreTransactionContext) => Promise<T>) => Promise<T>;
@@ -690,6 +691,49 @@ export function createFirestoreClient(options: FirestoreClientOptions): Firestor
     return rows;
   };
 
+  const countQuery = async (
+    structuredQuery: StructuredQuery,
+    parentPath?: string,
+  ): Promise<number> => {
+    const response = await executeWithDbDiscovery(async () => {
+      const targetRoot = parentPath ? docName(parentPath) : getDatabaseRoot();
+      return fetchFn(`${baseUrl}/${targetRoot}:runAggregationQuery`, {
+        method: "POST",
+        headers: await authHeaders(),
+        body: JSON.stringify({
+          structuredAggregationQuery: {
+            structuredQuery,
+            aggregations: [{ alias: "total", count: {} }],
+          },
+        }),
+      });
+    });
+
+    if (!response.ok) {
+      throw await parseFirestoreError(response);
+    }
+
+    const payload = (await response.json()) as Array<{
+      result?: {
+        aggregateFields?: Record<string, FirestoreValue>;
+      };
+    }>;
+
+    const totalField = payload[0]?.result?.aggregateFields?.total;
+    if (!totalField) {
+      return 0;
+    }
+    if ("integerValue" in totalField) {
+      const parsed = Number.parseInt(totalField.integerValue, 10);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    }
+    if ("doubleValue" in totalField) {
+      const parsed = Math.trunc(totalField.doubleValue);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    }
+    return 0;
+  };
+
   const beginTransaction = async (): Promise<string> => {
     const response = await executeWithDbDiscovery(async () =>
       fetchFn(`${baseUrl}/${getDatabaseRoot()}:beginTransaction`, {
@@ -808,6 +852,7 @@ export function createFirestoreClient(options: FirestoreClientOptions): Firestor
     patchDocument,
     deleteDocument,
     runQuery,
+    countQuery,
     beginTransaction,
     commitTransaction,
     runTransaction,

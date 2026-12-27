@@ -289,7 +289,7 @@ export function ReportsPage({ session }: { session: MePayload }) {
 
       {reportQuery.isPending && queryInput !== null ? (
         <DataTableSkeleton
-          columnCount={8}
+          columnCount={9}
           rowCount={6}
           showHeader={false}
           showToolbar={false}
@@ -307,6 +307,21 @@ export function ReportsPage({ session }: { session: MePayload }) {
         </Notice>
       ) : null}
 
+      {reportQuery.isSuccess && (reportQuery.data.closedDays?.length ?? 0) > 0 ? (
+        <Notice
+          kind="info"
+          title={`${reportQuery.data.closedDays?.length ?? 0} hari libur tidak dihitung dalam rekap`}
+        >
+          {(reportQuery.data.closedDays ?? [])
+            .slice(0, 6)
+            .map((day) => `${formatReportPeriod(day.dateKey, day.dateKey)} (${day.name})`)
+            .join(", ")}
+          {(reportQuery.data.closedDays?.length ?? 0) > 6
+            ? `, dan ${(reportQuery.data.closedDays?.length ?? 0) - 6} hari lainnya.`
+            : "."}
+        </Notice>
+      ) : null}
+
       {reportQuery.isSuccess && totals ? (
         visibleClasses.length === 0 && rows.length === 0 && classFilter === "all" ? (
           <EmptyState title="Belum ada kelas yang bisa Anda lihat">
@@ -318,6 +333,7 @@ export function ReportsPage({ session }: { session: MePayload }) {
             rows={rows}
             totals={totals}
             pageNumber={cursorStack.length + 1}
+            pageSize={Number(pageSize)}
             sortField={sortField}
             sortDir={sortDir}
             hasActiveFilters={hasActiveFilters}

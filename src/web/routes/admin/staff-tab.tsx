@@ -348,6 +348,10 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
   const columns = useMemo(
     () =>
       columnHelper.columns([
+        columnHelper.display({
+          id: "rowNo",
+          header: "No.",
+        }),
         columnHelper.accessor("name", {
           header: "Staf",
           enableSorting: true,
@@ -515,7 +519,7 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
 
       {staffQuery.isPending ? (
         <DataTableSkeleton
-          columnCount={5}
+          columnCount={6}
           rowCount={6}
           showHeader={false}
           showToolbar={false}
@@ -547,6 +551,13 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
             {table.getHeaderGroups().map((group) => (
               <TableRow key={group.id}>
                 {group.headers.map((header) => {
+                  if (header.column.id === "rowNo") {
+                    return (
+                      <TableHeader key={header.id} className="w-12 text-right">
+                        <table.FlexRender header={header} />
+                      </TableHeader>
+                    );
+                  }
                   const sorted = header.column.getIsSorted();
                   return header.column.getCanSort() ? (
                     <SortHeader
@@ -568,13 +579,19 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
             ))}
           </TableHead>
           <TableBody>
-            {table.getRowModel().rows.map((row) => (
+            {table.getRowModel().rows.map((row, visibleIndex) => (
               <TableRow key={row.id}>
-                {row.getAllCells().map((cell) => (
-                  <TableCell key={cell.id}>
-                    <table.FlexRender cell={cell} />
-                  </TableCell>
-                ))}
+                {row.getAllCells().map((cell) =>
+                  cell.column.id === "rowNo" ? (
+                    <TableCell key={cell.id} className="w-12 text-right tabular-nums">
+                      {visibleIndex + 1}
+                    </TableCell>
+                  ) : (
+                    <TableCell key={cell.id}>
+                      <table.FlexRender cell={cell} />
+                    </TableCell>
+                  ),
+                )}
               </TableRow>
             ))}
           </TableBody>

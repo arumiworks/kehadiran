@@ -1,4 +1,5 @@
 import type { CarbonIconType } from "@carbon/icons-react";
+import Calendar from "@carbon/icons-react/es/Calendar";
 import ChartBar from "@carbon/icons-react/es/ChartBar";
 import Education from "@carbon/icons-react/es/Education";
 import Home from "@carbon/icons-react/es/Home";
@@ -50,6 +51,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: ChartBar,
     roles: ["headmaster", "tu", "homeroom_teacher", "admin"],
   },
+  { to: "/calendar", label: "Kalender sekolah", icon: Calendar, roles: ["admin"] },
   { to: "/admin", label: "Administrasi", icon: Settings, roles: ["admin"] },
 ];
 

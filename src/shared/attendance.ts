@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DayStatusSummarySchema } from "./calendar.ts";
 import {
   type AttendanceSource,
   AttendanceSourceSchema,
@@ -195,6 +196,7 @@ export const AttendanceListResponseSchema = z.object({
   unrecordedCount: z.number().int().nonnegative(),
   visibleClasses: z.array(AttendanceVisibleClassSchema),
   canCorrectAny: z.boolean(),
+  dayStatus: DayStatusSummarySchema.optional(),
 });
 export type AttendanceListResponse = z.infer<typeof AttendanceListResponseSchema>;
 

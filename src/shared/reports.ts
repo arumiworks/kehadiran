@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AttendanceVisibleClassSchema } from "./attendance.ts";
+import { ClosedDaySummarySchema } from "./calendar.ts";
 import { ListLimitQuerySchema } from "./exports.ts";
 import { AcademicYearSchema, DateKeySchema } from "./schemas.ts";
 import { SortDirectionSchema } from "./students.ts";
@@ -69,5 +70,6 @@ export const AttendanceReportResponseSchema = z.object({
   filteredCount: z.number().int().nonnegative(),
   totals: AttendanceReportTotalsSchema,
   visibleClasses: z.array(AttendanceVisibleClassSchema),
+  closedDays: z.array(ClosedDaySummarySchema).optional(),
 });
 export type AttendanceReportResponse = z.infer<typeof AttendanceReportResponseSchema>;

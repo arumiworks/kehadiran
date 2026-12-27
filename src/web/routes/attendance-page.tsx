@@ -20,6 +20,9 @@ import {
   type AttendanceListStatusFilter,
   type AttendanceVisibleClass,
 } from "@shared/attendance";
+import { dateKeyToWeekday } from "@shared/calendar";
+import { WEEKDAY_LABELS } from "@shared/domain";
+import { rowNumberForIndex } from "@shared/row-numbers";
 import type { SortDirection } from "@shared/students";
 import { useQuery } from "@tanstack/react-query";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
@@ -134,6 +137,9 @@ export function AttendancePage({ session }: { session: MePayload }) {
   const unrecordedCount = listQuery.data?.unrecordedCount ?? 0;
   const nextCursor = listQuery.data?.nextCursor ?? null;
   const canCorrectAny = listQuery.data?.canCorrectAny ?? false;
+  const dayStatus = listQuery.data?.dayStatus;
+  const isClosedDay = Boolean(dayStatus && !dayStatus.isSchoolDay);
+  const isFutureDay = Boolean(dayStatus?.isFuture);
 
   useEffect(() => {
     if (classFilter === "all" || visibleClasses.length === 0) {
@@ -168,9 +174,16 @@ export function AttendancePage({ session }: { session: MePayload }) {
     setCursorStack([]);
   };
 
+  const currentPage = cursorStack.length + 1;
+  const currentPageSize = Number(pageSize);
+
   const columns = useMemo(
     () =>
       columnHelper.columns([
+        columnHelper.display({
+          id: "rowNo",
+          header: "No.",
+        }),
         columnHelper.accessor("studentName", {
           id: "studentName",
           header: "Nama siswa",
@@ -273,7 +286,7 @@ export function AttendancePage({ session }: { session: MePayload }) {
         }
       >
         {formatAttendanceDate(resolvedDateKey)}
-        {listQuery.isSuccess && unrecordedCount > 0
+        {listQuery.isSuccess && !isClosedDay && !isFutureDay && unrecordedCount > 0
           ? `. ${unrecordedCount} dari ${filteredCount} siswa belum ada catatan.`
           : null}
       </PageHeader>
@@ -349,7 +362,7 @@ export function AttendancePage({ session }: { session: MePayload }) {
 
       {listQuery.isPending ? (
         <DataTableSkeleton
-          columnCount={5}
+          columnCount={6}
           rowCount={8}
           showHeader={false}
           showToolbar={false}
@@ -367,7 +380,28 @@ export function AttendancePage({ session }: { session: MePayload }) {
         </Notice>
       ) : null}
 
-      {listQuery.isSuccess && pageRows.length === 0 ? (
+      {listQuery.isSuccess && isFutureDay ? (
+        <Notice kind="info" title="Tanggal ini belum tiba">
+          Belum ada siswa yang dihitung belum tercatat pada tanggal ini.
+        </Notice>
+      ) : null}
+
+      {listQuery.isSuccess && !isFutureDay && isClosedDay ? (
+        <Notice
+          kind="info"
+          title={
+            dayStatus?.holidayName
+              ? `Hari libur: ${dayStatus.holidayName}`
+              : `Hari ${WEEKDAY_LABELS[dateKeyToWeekday(resolvedDateKey)]} bukan hari sekolah`
+          }
+        >
+          {pageRows.length > 0
+            ? "Tidak ada siswa yang dihitung belum tercatat. Hanya catatan yang sudah tersimpan yang ditampilkan."
+            : "Tidak ada siswa yang dihitung belum tercatat pada tanggal ini."}
+        </Notice>
+      ) : null}
+
+      {listQuery.isSuccess && pageRows.length === 0 && !isClosedDay && !isFutureDay ? (
         <p className="type-body max-w-[65ch] py-8 text-muted-foreground">{emptyMessage}</p>
       ) : null}
 
@@ -390,11 +424,13 @@ export function AttendancePage({ session }: { session: MePayload }) {
               ))}
             </Select>
             <ul className="divide-y divide-border border-y border-border">
-              {pageRows.map((item) => (
+              {pageRows.map((item, index) => (
                 <li key={item.id} className="space-y-2 py-4">
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
-                      <p className="type-item">{item.studentName}</p>
+                      <p className="type-item tabular-nums">
+                        {rowNumberForIndex(index, currentPage, currentPageSize)}. {item.studentName}
+                      </p>
                       <p className="type-body text-muted-foreground">Kelas {item.className}</p>
                     </div>
                     <div className="type-body flex shrink-0 flex-col items-end">
@@ -423,6 +459,13 @@ export function AttendancePage({ session }: { session: MePayload }) {
                     {group.headers
                       .filter((header) => showColumn(header.column.id))
                       .map((header) => {
+                        if (header.column.id === "rowNo") {
+                          return (
+                            <TableHeader key={header.id} className="w-12 text-right">
+                              <table.FlexRender header={header} />
+                            </TableHeader>
+                          );
+                        }
                         const field = sortFieldFromColumnId(header.column.id);
                         return field ? (
                           <SortHeader
@@ -444,16 +487,22 @@ export function AttendancePage({ session }: { session: MePayload }) {
                 ))}
               </TableHead>
               <TableBody>
-                {table.getRowModel().rows.map((row) => (
+                {table.getRowModel().rows.map((row, visibleIndex) => (
                   <TableRow key={row.id}>
                     {row
                       .getAllCells()
                       .filter((cell) => showColumn(cell.column.id))
-                      .map((cell) => (
-                        <TableCell key={cell.id}>
-                          <table.FlexRender cell={cell} />
-                        </TableCell>
-                      ))}
+                      .map((cell) =>
+                        cell.column.id === "rowNo" ? (
+                          <TableCell key={cell.id} className="w-12 text-right tabular-nums">
+                            {rowNumberForIndex(visibleIndex, currentPage, currentPageSize)}
+                          </TableCell>
+                        ) : (
+                          <TableCell key={cell.id}>
+                            <table.FlexRender cell={cell} />
+                          </TableCell>
+                        ),
+                      )}
                   </TableRow>
                 ))}
               </TableBody>

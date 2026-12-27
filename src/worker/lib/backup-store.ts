@@ -16,6 +16,7 @@ import {
   BackupIdSchema,
   type BackupManifest,
   BackupManifestSchema,
+  type BackupPhotoRef,
   type BackupSummary,
   type BackupTrigger,
   manualBackupId,
@@ -31,6 +32,11 @@ import type { WorkerEnvInput } from "./env.ts";
 import type { FirestoreClient } from "./firestore.ts";
 import { buildR2Key, deleteR2Keys, getCacheControlForPrefix, listR2Keys } from "./r2.ts";
 import { formatSchoolDateKey, loadSchoolSettings } from "./school-data.ts";
+import {
+  BACKUP_PHOTO_STORE_PREFIX,
+  backupPhotoStoreKey,
+  sanitizePhotoVersion,
+} from "./student-photo.ts";
 import { hydrateClassRecord } from "./student-store.ts";
 import { hydrateStudentRecord } from "./students.ts";
 
@@ -508,12 +514,33 @@ function studentIdFromPhotoKey(key: string, prefix: string): string | null {
   return studentId;
 }
 
+async function hashPhotoVersion(bytes: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const view = new Uint8Array(digest).subarray(0, 8);
+  let hex = "";
+  for (const byte of view) {
+    hex += byte.toString(16).padStart(2, "0");
+  }
+  return `sha${hex}`;
+}
+
 async function copyStudentPhotosToBackup(
   storage: BackupStorage,
-  backupId: string,
-): Promise<number> {
-  const liveKeys = await listObjectKeys(storage, STUDENT_PHOTO_PREFIX);
-  let copied = 0;
+  students: readonly SnapshotDoc[],
+): Promise<BackupPhotoRef[]> {
+  const [liveKeys, existingStoreKeysList] = await Promise.all([
+    listObjectKeys(storage, STUDENT_PHOTO_PREFIX),
+    listObjectKeys(storage, BACKUP_PHOTO_STORE_PREFIX),
+  ]);
+  const existingStoreKeys = new Set(existingStoreKeysList);
+  const photoUpdatedAtByStudentId = new Map<string, string>();
+  for (const student of students) {
+    if (typeof student.photoUpdatedAt === "string" && student.photoUpdatedAt.trim().length > 0) {
+      photoUpdatedAtByStudentId.set(student.id, student.photoUpdatedAt.trim());
+    }
+  }
+
+  const photoRefs: BackupPhotoRef[] = [];
 
   for (const liveKey of liveKeys) {
     const studentId = studentIdFromPhotoKey(liveKey, STUDENT_PHOTO_PREFIX);
@@ -521,22 +548,49 @@ async function copyStudentPhotosToBackup(
       continue;
     }
 
+    const photoUpdatedAt = photoUpdatedAtByStudentId.get(studentId) ?? null;
+    if (photoUpdatedAt) {
+      const storeKey = backupPhotoStoreKey(studentId, sanitizePhotoVersion(photoUpdatedAt));
+      if (!existingStoreKeys.has(storeKey)) {
+        const object = await storage.get(liveKey);
+        if (!object) {
+          continue;
+        }
+        const body = await object.arrayBuffer();
+        await storage.put(storeKey, body, {
+          httpMetadata: {
+            contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
+            cacheControl: getCacheControlForPrefix("backups"),
+          },
+        });
+        existingStoreKeys.add(storeKey);
+      }
+      photoRefs.push({ studentId, key: storeKey, version: photoUpdatedAt });
+      continue;
+    }
+
+    // Legacy fallback when an R2 photo exists without photoUpdatedAt in Firestore.
     const object = await storage.get(liveKey);
     if (!object) {
       continue;
     }
-
     const body = await object.arrayBuffer();
-    await storage.put(buildR2Key("backups", backupId, "photos", studentId), body, {
-      httpMetadata: {
-        contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
-        cacheControl: getCacheControlForPrefix("backups"),
-      },
-    });
-    copied += 1;
+    const versionToken = await hashPhotoVersion(body);
+    const storeKey = backupPhotoStoreKey(studentId, versionToken);
+    if (!existingStoreKeys.has(storeKey)) {
+      await storage.put(storeKey, body, {
+        httpMetadata: {
+          contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
+          cacheControl: getCacheControlForPrefix("backups"),
+        },
+      });
+      existingStoreKeys.add(storeKey);
+    }
+    photoRefs.push({ studentId, key: storeKey, version: versionToken });
   }
 
-  return copied;
+  photoRefs.sort((a, b) => a.studentId.localeCompare(b.studentId));
+  return photoRefs;
 }
 
 function backupIdsFromKeys(keys: readonly string[]): string[] {
@@ -666,16 +720,32 @@ export async function deleteBackupObjects(storage: BackupStorage, backupId: stri
 export async function pruneExpiredBackups(options: {
   storage: BackupStorage;
   todaySchoolDate: string;
+  protectedPhotoKeys?: ReadonlySet<string>;
 }): Promise<number> {
   const cutoff = subtractCalendarDays(options.todaySchoolDate, BACKUP_RETENTION_DAYS);
   const manifests = await listBackupManifests(options.storage);
+  const keptManifests: BackupManifest[] = [];
   let deleted = 0;
 
   for (const manifest of manifests) {
     if (manifest.schoolDate < cutoff) {
       await deleteBackupObjects(options.storage, manifest.id);
       deleted += 1;
+    } else {
+      keptManifests.push(manifest);
     }
+  }
+
+  if (deleted > 0) {
+    const referencedKeys = new Set<string>(options.protectedPhotoKeys ?? []);
+    for (const manifest of keptManifests) {
+      for (const ref of manifest.photoRefs ?? []) {
+        referencedKeys.add(ref.key);
+      }
+    }
+    const storeKeys = await listObjectKeys(options.storage, BACKUP_PHOTO_STORE_PREFIX);
+    const orphanKeys = storeKeys.filter((key) => !referencedKeys.has(key));
+    await deleteR2Keys(options.storage, orphanKeys);
   }
 
   return deleted;
@@ -690,8 +760,8 @@ async function writeBackup(options: {
   now: Date;
 }): Promise<BackupSummary> {
   const collected = await collectSchoolBackupSnapshot(options.firestore);
-  const photoCount = await copyStudentPhotosToBackup(options.storage, options.backupId);
-  collected.counts.photos = photoCount;
+  const photoRefs = await copyStudentPhotosToBackup(options.storage, collected.snapshot.students);
+  collected.counts.photos = photoRefs.length;
   const schoolDate = formatSchoolDateKey(options.now, collected.settings.timezone);
   const snapshotJson = `${JSON.stringify(collected.snapshot, null, 2)}\n`;
   const studentsCsv = buildStudentsCsv(collected.snapshot.students);
@@ -719,6 +789,7 @@ async function writeBackup(options: {
     schoolName: collected.settings.schoolName,
     counts: collected.counts,
     files: [],
+    photoRefs,
   };
 
   const manifestDraft: BackupManifest = {
@@ -752,6 +823,7 @@ async function writeBackup(options: {
   await pruneExpiredBackups({
     storage: options.storage,
     todaySchoolDate: schoolDate,
+    protectedPhotoKeys: new Set(photoRefs.map((ref) => ref.key)),
   });
   return parsedManifest;
 }

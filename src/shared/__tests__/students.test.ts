@@ -93,11 +93,14 @@ describe("Kontrak shared siswa, templat XLSX, dan tata letak kartu QR", () => {
     const sheet = workbook.getWorksheet("Data Siswa");
     expect(sheet).toBeDefined();
 
-    // Pastikan kolom NISN (kolom 1) dan NIS (kolom 2) memiliki numFmt teks "@"
+    // Kolom 1 adalah No. (rumus), kolom 2 NISN (@), dan kolom 3 NIS (@)
     expect(STUDENT_IMPORT_COLUMNS[0]?.key).toBe("nisn");
     expect(STUDENT_IMPORT_COLUMNS[1]?.key).toBe("nis");
-    expect(sheet?.getRow(2).getCell(1).numFmt).toBe("@");
+    expect(sheet?.getRow(1).getCell(1).value).toBe("No.");
+    expect(sheet?.getRow(2).getCell(1).numFmt).toBe("0");
+    expect(sheet?.getRow(2).getCell(1).value).toMatchObject({ formula: "ROW()-1", result: 1 });
     expect(sheet?.getRow(2).getCell(2).numFmt).toBe("@");
+    expect(sheet?.getRow(2).getCell(3).numFmt).toBe("@");
 
     const parsedRows = await parseStudentImportWorkbook(buffer);
     expect(parsedRows).toHaveLength(STUDENT_IMPORT_SAMPLE_ROWS.length);
@@ -112,6 +115,22 @@ describe("Kontrak shared siswa, templat XLSX, dan tata letak kartu QR", () => {
       status: "Aktif",
     });
     expect(parsedRows[1]?.nisn).toBe("0091234562");
+
+    // Baris kosong yang hanya berisi angka No. harus dilewati
+    sheet?.addRow([3]);
+    const withTrailingNumberOnly = await workbook.xlsx.writeBuffer();
+    const reparsed = await parseStudentImportWorkbook(new Uint8Array(withTrailingNumberOnly));
+    expect(reparsed).toHaveLength(STUDENT_IMPORT_SAMPLE_ROWS.length);
+
+    // Berkas lama tanpa kolom No. tetap terbaca
+    const legacyWb = new ExcelJS.Workbook();
+    const legacySheet = legacyWb.addWorksheet("Data Siswa");
+    legacySheet.addRow(["NISN", "Nama Lengkap", "Kelas", "Jenis Kelamin"]);
+    legacySheet.addRow(["0091234569", "Dewi Kartika", "7B", "P"]);
+    const legacyBuffer = await legacyWb.xlsx.writeBuffer();
+    const legacyParsed = await parseStudentImportWorkbook(new Uint8Array(legacyBuffer));
+    expect(legacyParsed).toHaveLength(1);
+    expect(legacyParsed[0]?.nisn).toBe("0091234569");
   });
 
   it("menjaga isi QR hanya string NISN 10 digit (D-06) dan slot cetak A4 ukuran KTP 85,6 x 54 mm (D-31)", () => {

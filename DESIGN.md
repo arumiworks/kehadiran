@@ -14,7 +14,7 @@ Use Carbon first, plain HTML second, and a component of our own last. Do not add
 | `src/web/__tests__/screens.test.tsx`     | Opens every screen with fictional data and checks the rules marked "tested" below                                                                                  |
 | `src/web/__tests__/scan-camera.test.tsx` | Tests the Carbon `/scan` camera lifecycle, QR decode, camera switching, denied permission, holiday lockout, and single-primary-button network retry                |
 
-A Carbon part needs its styles in `carbon.scss` before it can be used (including sub-modules such as `data-table/sort` and `data-table/skeleton`, which `data-table` does not bundle). Load only the parts a screen uses.
+A Carbon part needs its styles in `carbon.scss` before it can be used (including sub-modules such as `data-table/sort` and `data-table/skeleton`, which `data-table` does not bundle, and `progress-bar` for bulk photo upload). Load only the parts a screen uses.
 
 ## Layout
 
@@ -65,5 +65,5 @@ This is the screen that matters most (D-43). The student name, class, and status
 
 ## Brand
 
-- The square emblem `public/brand/logo-smp-1-dawe-square.jpg` is in the header. The PRIMA landscape logo `public/brand/logo-prima-landscape.png` is on the sign-in page. Both can be replaced by an Admin upload.
+- The transparent square emblem `public/brand/logo-smp-1-dawe-square.png` is in the header. The PRIMA landscape logo `public/brand/logo-prima-landscape.png` is on the sign-in page. Both can be replaced by an Admin upload.
 - Do not draw a new version of either logo.

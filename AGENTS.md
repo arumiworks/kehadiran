@@ -25,14 +25,15 @@ Whenever work in a branch or pull request finishes, automatically run the `sync-
 
 ## Commands
 
-| Command                    | Use                                                                 |
-| -------------------------- | ------------------------------------------------------------------- |
-| `pnpm install`             | Install. Node 26 or newer, pnpm from `package.json`.                |
-| `pnpm verify`              | Everything the Test check runs. Run it before you push.             |
-| `pnpm docs:check`          | List repository documents affected by branch or post-merge changes. |
-| `pnpm visuals`             | Check visual tasks and deliveries.                                  |
-| `pnpm visuals:index`       | Rewrite `visuals/INDEX.md` after a change in `visuals/`.            |
-| `pnpm visuals:prompt <id>` | Print one complete visual prompt.                                   |
+| Command                    | Use                                                                     |
+| -------------------------- | ----------------------------------------------------------------------- |
+| `pnpm install`             | Install. Node 26 or newer, pnpm from `package.json`.                    |
+| `pnpm verify`              | Everything the Test check runs. Run it before you push.                 |
+| `pnpm docs:check`          | List repository documents affected by branch or post-merge changes.     |
+| `pnpm calendar:pull`       | Refresh `src/shared/calendar/kalender.json` from `arumiworks/kalender`. |
+| `pnpm visuals`             | Check visual tasks and deliveries.                                      |
+| `pnpm visuals:index`       | Rewrite `visuals/INDEX.md` after a change in `visuals/`.                |
+| `pnpm visuals:prompt <id>` | Print one complete visual prompt.                                       |
 
 ## Pull requests
 

@@ -1,8 +1,12 @@
 import { createMiddleware } from "hono/factory";
-import type { StaffRole } from "../../shared/domain.ts";
-import type { StaffProfile } from "../../shared/schemas.ts";
+import type { StaffRole, Weekday } from "../../shared/domain.ts";
+import type { SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
 import { inspectWorkerEnv, isFirestoreBackendReady, type WorkerEnvInput } from "./env.ts";
-import { createFirestoreClient, type FirestoreClient } from "./firestore.ts";
+import {
+  createFirestoreClient,
+  type FirestoreClient,
+  type FirestoreDocumentResult,
+} from "./firestore.ts";
 import {
   CSRF_HEADER_NAME,
   clearAuthCookies,
@@ -35,9 +39,22 @@ export interface StoredClassAssignmentDoc {
   active: boolean;
 }
 
+export interface ScanPrefetchContext {
+  firestore: FirestoreClient;
+  settings: SchoolSettings;
+  clock: {
+    dateKey: string;
+    timeHHmm: string;
+    weekday: Weekday;
+    nowIso: string;
+  };
+  schoolDaySnap: FirestoreDocumentResult<Record<string, unknown>>;
+}
+
 export interface WorkerVariables {
   authStaff: StaffProfile;
   csrfToken: string;
+  scanPrefetch?: ScanPrefetchContext;
 }
 
 export interface WorkerAppEnv {
@@ -78,56 +95,76 @@ export function toStaffProfile(
   };
 }
 
-export const requireAuth = createMiddleware<WorkerAppEnv>(async (context, next) => {
+export type SessionCheckResult =
+  | { ok: true; uid: string; csrf: string; firestore: FirestoreClient }
+  | { ok: false; status: 401 | 403 | 503; message: string };
+
+export async function verifySessionAndCsrf(context: {
+  env: WorkerEnvInput;
+  req: { method: string; header: (name: string) => string | undefined };
+  header: (name: string, value: string, options?: { append?: boolean }) => void;
+}): Promise<SessionCheckResult> {
   const resolved = inspectWorkerEnv(context.env);
   if (!resolved.sessionSecret) {
-    return context.json(
-      { message: "Konfigurasi keamanan sesi server belum siap (SESSION_SECRET)." },
-      503,
-    );
+    return {
+      ok: false,
+      status: 503,
+      message: "Konfigurasi keamanan sesi server belum siap (SESSION_SECRET).",
+    };
   }
 
-  const sessionToken = getSessionCookie(context);
+  const sessionToken = getSessionCookie(context as never);
   if (!sessionToken) {
-    return context.json({ message: "Sesi masuk tidak ditemukan atau telah berakhir." }, 401);
+    return { ok: false, status: 401, message: "Sesi masuk tidak ditemukan atau telah berakhir." };
   }
 
   const session = await verifySessionToken(resolved.sessionSecret, sessionToken);
   if (!session) {
-    clearAuthCookies(context);
-    return context.json({ message: "Sesi masuk tidak valid atau telah kedaluwarsa." }, 401);
+    clearAuthCookies(context as never);
+    return { ok: false, status: 401, message: "Sesi masuk tidak valid atau telah kedaluwarsa." };
   }
 
   if (MUTATING_METHODS.has(context.req.method.toUpperCase())) {
-    if (!verifySameOriginRequest(context)) {
-      return context.json(
-        { message: "Permintaan ditolak karena berasal dari origin yang berbeda." },
-        403,
-      );
+    if (!verifySameOriginRequest(context as never)) {
+      return {
+        ok: false,
+        status: 403,
+        message: "Permintaan ditolak karena berasal dari origin yang berbeda.",
+      };
     }
 
     const csrfHeader = context.req.header(CSRF_HEADER_NAME) ?? "";
     if (!csrfHeader || !constantTimeEqual(csrfHeader, session.csrf)) {
-      return context.json(
-        { message: "Permintaan ditolak karena token keamanan (CSRF) tidak valid." },
-        403,
-      );
+      return {
+        ok: false,
+        status: 403,
+        message: "Permintaan ditolak karena token keamanan (CSRF) tidak valid.",
+      };
     }
   }
 
   const firestore = createWorkerFirestore(context.env);
   if (!firestore) {
-    return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+    return { ok: false, status: 503, message: "Koneksi database Firestore belum terkonfigurasi." };
   }
 
-  const staffSnap = await firestore.getDocument<StoredStaffDoc>(`staff/${session.uid}`);
+  return { ok: true, uid: session.uid, csrf: session.csrf, firestore };
+}
+
+export const requireAuth = createMiddleware<WorkerAppEnv>(async (context, next) => {
+  const check = await verifySessionAndCsrf(context);
+  if (!check.ok) {
+    return context.json({ message: check.message }, check.status);
+  }
+
+  const staffSnap = await check.firestore.getDocument<StoredStaffDoc>(`staff/${check.uid}`);
   if (!staffSnap.exists || !staffSnap.data?.active) {
     clearAuthCookies(context);
     return context.json({ message: "Akun staf tidak aktif atau akses telah dicabut." }, 403);
   }
 
   context.set("authStaff", toStaffProfile(staffSnap.data));
-  context.set("csrfToken", session.csrf);
+  context.set("csrfToken", check.csrf);
   await next();
 });
 

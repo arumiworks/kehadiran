@@ -157,6 +157,9 @@ describe("Backup API (/api/admin/backups) cadangan data sekolah", () => {
       date: "2026-08-17",
       name: "Hari Kemerdekaan",
       type: "holiday",
+      kind: "national",
+      source: "manual",
+      groupId: null,
       updatedAt: seededAt,
       updatedBy: "staff-admin-rina",
     };
@@ -614,5 +617,139 @@ describe("Backup API (/api/admin/backups) cadangan data sekolah", () => {
     );
     expect(attendanceCsv).toContain("Aisyah Putri Ramadhani");
     expect(attendanceCsv).toContain("0091234561");
+  });
+
+  it("mendeduplikasi 700 foto di backups/photo-store (0 salinan ulang pada backup ke-2) dan hanya menghapus foto yatim saat prune (ABS-29)", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    const tinyBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer;
+    const versionIso = "2026-08-01T00:00:00.000Z";
+    for (let i = 1; i <= 700; i += 1) {
+      const id = `stu-p-${String(i).padStart(3, "0")}`;
+      putDoc(`students/${id}`, {
+        id,
+        nisn: `0096${String(i).padStart(6, "0")}`,
+        nis: String(3000 + i),
+        name: `Siswa Foto ${String(i).padStart(3, "0")}`,
+        nameLower: `siswa foto ${String(i).padStart(3, "0")}`,
+        gender: i % 2 === 0 ? "L" : "P",
+        birthDate: "2013-01-01",
+        classId: "2026-2027_7a",
+        className: "7A",
+        academicYear: "2026/2027",
+        active: true,
+        lastAttendanceDate: null,
+        photoUpdatedAt: versionIso,
+        createdAt: versionIso,
+        updatedAt: versionIso,
+        createdBy: "staff-admin-rina",
+        updatedBy: "staff-admin-rina",
+      });
+      r2Objects.set(`students/${id}`, {
+        data: tinyBytes,
+        metadata: { contentType: "image/jpeg" },
+      });
+    }
+
+    const r2Bucket = env.STORAGE as R2Bucket;
+    const origGet = r2Bucket.get.bind(r2Bucket);
+    const origPut = r2Bucket.put.bind(r2Bucket);
+    let photoGets = 0;
+    let photoPuts = 0;
+    r2Bucket.get = async (key: string) => {
+      if (key.startsWith("students/") || key.startsWith("backups/photo-store/")) {
+        photoGets += 1;
+      }
+      return origGet(key);
+    };
+    r2Bucket.put = async (
+      key: string,
+      value: ArrayBuffer | ArrayBufferView | string,
+      opts?: R2PutOptions,
+    ) => {
+      if (key.startsWith("backups/photo-store/")) {
+        photoPuts += 1;
+      }
+      return origPut(key, value as ArrayBuffer, opts);
+    };
+
+    // Backup #1 copies all 700 photos into backups/photo-store/
+    const backup1 = await app.request(
+      `${ORIGIN}/api/admin/backups`,
+      { method: "POST", headers: adminHeaders },
+      env,
+    );
+    expect(backup1.status).toBe(201);
+    const b1Body = (await backup1.json()) as BackupCreateResponse;
+    expect(photoGets).toBe(700);
+    expect(photoPuts).toBe(700);
+    expect(b1Body.backup.counts.photos).toBe(700);
+
+    // Backup #2 performs ZERO photo gets or puts because photo-store already has all 700 versions
+    vi.setSystemTime(new Date(Date.now() + 60_000));
+    photoGets = 0;
+    photoPuts = 0;
+    const backup2 = await app.request(
+      `${ORIGIN}/api/admin/backups`,
+      { method: "POST", headers: adminHeaders },
+      env,
+    );
+    expect(backup2.status).toBe(201);
+    const b2Body = (await backup2.json()) as BackupCreateResponse;
+    expect(photoGets).toBe(0);
+    expect(photoPuts).toBe(0);
+    expect(b2Body.backup.counts.photos).toBe(700);
+
+    // Add an expired backup referencing a shared key and an orphan key; prune keeps shared and removes orphan
+    const b1Manifest = JSON.parse(
+      new TextDecoder().decode(r2Objects.get(`backups/${b1Body.backup.id}/manifest.json`)?.data),
+    ) as { photoRefs: Array<{ studentId: string; key: string; version: string }> };
+    const sharedKey = b1Manifest.photoRefs[0]?.key ?? "";
+    const orphanKey = "backups/photo-store/stu-orphan__2020-01-01T00-00-00-000Z";
+    r2Objects.set(orphanKey, { data: tinyBytes, metadata: { contentType: "image/jpeg" } });
+    const expiredManifest = {
+      id: "harian-2020-02-01",
+      createdAt: "2020-02-01T00:00:00.000Z",
+      schoolDate: "2020-02-01",
+      trigger: "scheduled",
+      actorUid: null,
+      actorName: null,
+      academicYear: "2019/2020",
+      schoolName: "SMP Negeri 1 Dawe Kudus",
+      counts: {
+        staff: 1,
+        students: 1,
+        classes: 1,
+        classAssignments: 0,
+        holidays: 0,
+        attendanceEntries: 0,
+        attendanceChanges: 0,
+        photos: 2,
+      },
+      files: [{ name: "manifest.json", contentType: "application/json; charset=utf-8", bytes: 1 }],
+      photoRefs: [
+        { studentId: "stu-p-001", key: sharedKey, version: versionIso },
+        { studentId: "stu-orphan", key: orphanKey, version: "2020-01-01T00:00:00.000Z" },
+      ],
+    };
+    r2Objects.set("backups/harian-2020-02-01/manifest.json", {
+      data: new TextEncoder().encode(`${JSON.stringify(expiredManifest)}\n`).buffer,
+    });
+
+    vi.setSystemTime(new Date(Date.now() + 60_000));
+    const backup3 = await app.request(
+      `${ORIGIN}/api/admin/backups`,
+      { method: "POST", headers: adminHeaders },
+      env,
+    );
+    expect(backup3.status).toBe(201);
+    expect(r2Objects.has("backups/harian-2020-02-01/manifest.json")).toBe(false);
+    expect(r2Objects.has(sharedKey)).toBe(true);
+    expect(r2Objects.has(orphanKey)).toBe(false);
   });
 });

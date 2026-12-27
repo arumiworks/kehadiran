@@ -7,6 +7,12 @@ import type {
   AttendanceListStatusFilter,
   AttendanceVisibleClass,
 } from "../../shared/attendance.ts";
+import {
+  type DayStatusSummary,
+  hydrateSchoolDayEntry,
+  resolveSchoolDayState,
+} from "../../shared/calendar.ts";
+import type { Weekday } from "../../shared/domain.ts";
 import type { HomeroomAssignment, StaffProfile } from "../../shared/schemas.ts";
 import type { ClassRecord, SortDirection, StudentRecord } from "../../shared/students.ts";
 import { normalizeStudentName } from "../../shared/students.ts";
@@ -96,7 +102,9 @@ export function buildAttendanceListRows(options: {
   assignments: readonly HomeroomAssignment[];
   students: readonly StudentRecord[];
   entries: readonly AttendanceEntryRecord[];
+  includeUnrecorded?: boolean;
 }): AttendanceListRow[] {
+  const includeUnrecorded = options.includeUnrecorded ?? true;
   const entriesByStudentId = new Map(options.entries.map((entry) => [entry.studentId, entry]));
   const rows: AttendanceListRow[] = [];
   const seenStudentIds = new Set<string>();
@@ -136,7 +144,7 @@ export function buildAttendanceListRows(options: {
       continue;
     }
 
-    if (!student.active) {
+    if (!includeUnrecorded || !student.active) {
       continue;
     }
 
@@ -211,6 +219,7 @@ export function filterSortAndPaginateAttendance(options: {
   dateKey: string;
   visibleClasses: AttendanceVisibleClass[];
   canCorrectAny: boolean;
+  dayStatus?: DayStatusSummary;
 }): { ok: true; response: AttendanceListResponse } | { ok: false; message: string } {
   const status: AttendanceListStatusFilter = options.query.status ?? "all";
   const sortField: AttendanceListSortField = options.query.sort ?? "studentName";
@@ -264,6 +273,7 @@ export function filterSortAndPaginateAttendance(options: {
         unrecordedCount,
         visibleClasses: options.visibleClasses,
         canCorrectAny: options.canCorrectAny,
+        ...(options.dayStatus ? { dayStatus: options.dayStatus } : {}),
       },
     };
   }
@@ -316,6 +326,7 @@ export function filterSortAndPaginateAttendance(options: {
       unrecordedCount,
       visibleClasses: options.visibleClasses,
       canCorrectAny: options.canCorrectAny,
+      ...(options.dayStatus ? { dayStatus: options.dayStatus } : {}),
     },
   };
 }
@@ -325,16 +336,38 @@ export async function listAttendanceForViewer(options: {
   staff: StaffProfile;
   assignments: readonly HomeroomAssignment[];
   academicYear: string;
+  effectiveDays: readonly Weekday[];
+  todayDateKey: string;
   dateKey: string;
   query: AttendanceListQuery;
 }): Promise<
   { ok: true; response: AttendanceListResponse } | { ok: false; status: 400 | 403; message: string }
 > {
-  const [classes, students, entries] = await Promise.all([
+  const [classes, students, entries, schoolDaySnap] = await Promise.all([
     loadClassesForAcademicYear(options.firestore, options.academicYear),
     loadStudentsForAcademicYear(options.firestore, options.academicYear),
     loadAttendanceEntriesForDate(options.firestore, options.dateKey),
+    options.firestore.getDocument<Record<string, unknown>>(`schoolDays/${options.dateKey}`),
   ]);
+
+  const hydratedDay =
+    schoolDaySnap.exists && schoolDaySnap.data
+      ? hydrateSchoolDayEntry(options.dateKey, schoolDaySnap.data)
+      : null;
+  const resolvedState = resolveSchoolDayState({
+    dateKey: options.dateKey,
+    effectiveDays: options.effectiveDays,
+    schoolDay: hydratedDay,
+  });
+  const isFuture = options.dateKey > options.todayDateKey;
+  const dayStatus: DayStatusSummary = {
+    isSchoolDay: resolvedState.isSchoolDay,
+    isFuture,
+    isForcedOpen: resolvedState.isForcedOpen,
+    closedReasonType: resolvedState.closedReasonType,
+    holidayName: resolvedState.holidayName,
+    holidayKind: resolvedState.holidayKind,
+  };
 
   const visibleClasses = resolveVisibleClasses({
     staff: options.staff,
@@ -378,6 +411,7 @@ export async function listAttendanceForViewer(options: {
     assignments: options.assignments,
     students,
     entries,
+    includeUnrecorded: dayStatus.isSchoolDay && !isFuture,
   });
 
   const canCorrectAny = visibleClasses.some((cls) =>
@@ -398,6 +432,7 @@ export async function listAttendanceForViewer(options: {
     dateKey: options.dateKey,
     visibleClasses,
     canCorrectAny,
+    dayStatus,
   });
 
   if (!paged.ok) {

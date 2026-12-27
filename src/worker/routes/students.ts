@@ -6,6 +6,7 @@ import {
   CreateStudentInputSchema,
   ImportCommitInputSchema,
   ImportPreviewInputSchema,
+  MatchStudentPhotosInputSchema,
   MoveStudentsInputSchema,
   normalizeStudentName,
   normalizeStudentNameLower,
@@ -22,6 +23,7 @@ import { commitStudentImport, createStudentImportPreview } from "../lib/student-
 import {
   deleteStudentPhoto,
   putStudentPhoto,
+  putStudentPhotoBackupCopy,
   studentPhotoKey,
   validateStudentPhotoUpload,
 } from "../lib/student-photo.ts";
@@ -262,6 +264,46 @@ export const studentsRoutes = new Hono<WorkerAppEnv>()
     },
   )
   .post(
+    "/photos/match",
+    zValidator("json", MatchStudentPhotosInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
+
+      const settings = await loadSchoolSettings(firestore);
+      const input = context.req.valid("json");
+      const allStudents = await loadStudentsForAcademicYear(firestore, settings.academicYear);
+      const byNisn = new Map<string, StudentRecord>();
+      for (const student of allStudents) {
+        byNisn.set(student.nisn, student);
+      }
+
+      const matches = Array.from(new Set(input.nisns)).flatMap((nisn) => {
+        const student = byNisn.get(nisn);
+        if (!student) {
+          return [];
+        }
+        return [
+          {
+            nisn: student.nisn,
+            studentId: student.id,
+            name: student.name,
+            className: student.className,
+            hasPhoto: Boolean(student.photoUpdatedAt),
+          },
+        ];
+      });
+
+      return context.json({ matches }, 200);
+    },
+  )
+  .post(
     "/",
     zValidator("json", CreateStudentInputSchema, (result, context) => {
       if (!result.success) {
@@ -405,10 +447,19 @@ export const studentsRoutes = new Hono<WorkerAppEnv>()
       return context.json({ message: validated.message }, validated.status);
     }
 
-    await putStudentPhoto(storage, existing.id, validated.bytes, validated.contentType);
-
     const authStaff = context.get("authStaff");
     const nowIso = new Date().toISOString();
+    await Promise.all([
+      putStudentPhoto(storage, existing.id, validated.bytes, validated.contentType),
+      putStudentPhotoBackupCopy(
+        storage,
+        existing.id,
+        nowIso,
+        validated.bytes,
+        validated.contentType,
+      ),
+    ]);
+
     const updatedStudent: StudentRecord = {
       ...existing,
       photoUpdatedAt: nowIso,

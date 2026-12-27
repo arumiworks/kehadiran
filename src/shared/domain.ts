@@ -183,6 +183,13 @@ export const BackupFileInfoSchema = z.object({
 });
 export type BackupFileInfo = z.infer<typeof BackupFileInfoSchema>;
 
+export const BackupPhotoRefSchema = z.object({
+  studentId: z.string().min(1),
+  key: z.string().min(1),
+  version: z.string().nullable().optional(),
+});
+export type BackupPhotoRef = z.infer<typeof BackupPhotoRefSchema>;
+
 export const BackupManifestSchema = z.object({
   id: BackupIdSchema,
   createdAt: z.string().min(1),
@@ -194,6 +201,7 @@ export const BackupManifestSchema = z.object({
   schoolName: z.string().min(1),
   counts: BackupCountsSchema,
   files: z.array(BackupFileInfoSchema),
+  photoRefs: z.array(BackupPhotoRefSchema).optional(),
 });
 export type BackupManifest = z.infer<typeof BackupManifestSchema>;
 

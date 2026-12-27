@@ -3,6 +3,7 @@ import {
   ATTENDANCE_STATUS_LABELS,
   type AttendanceListRow,
 } from "@shared/attendance";
+import type { ClosedDaySummary } from "@shared/calendar";
 import type { AttendanceReportRow, AttendanceReportTotals } from "@shared/reports";
 import { type ClassSummary, STUDENT_GENDER_LABELS, type StudentRecord } from "@shared/students";
 import { DEFAULT_LANDSCAPE_LOGO_SRC } from "@/lib/brand-assets";
@@ -213,6 +214,15 @@ const TABLE_STYLES = {
   },
 };
 
+function formatClosedDaysNote(closedDays: readonly ClosedDaySummary[]): string {
+  const preview = closedDays
+    .slice(0, 6)
+    .map((day) => `${formatExportDate(day.dateKey)} (${day.name})`)
+    .join(", ");
+  const more = closedDays.length > 6 ? `, dan ${closedDays.length - 6} hari lainnya` : "";
+  return `Hari libur tidak dihitung (${closedDays.length} hari): ${preview}${more}.`;
+}
+
 export async function buildRecapPdfBlob(input: {
   schoolName: string;
   academicYear: string;
@@ -223,14 +233,20 @@ export async function buildRecapPdfBlob(input: {
   logoDataUrl: string;
   totals: AttendanceReportTotals;
   rows: AttendanceReportRow[];
+  closedDays?: ClosedDaySummary[];
 }): Promise<Blob> {
   const { jsPDF, autoTable } = await loadPdfLibs();
   const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
+  const baseScope = `Tahun ajaran ${input.academicYear} · ${formatExportPeriod(input.fromDate, input.toDate)} · ${input.classLabel}`;
+  const scope =
+    input.closedDays && input.closedDays.length > 0
+      ? `${baseScope}\n${formatClosedDaysNote(input.closedDays)}`
+      : baseScope;
   const startY = drawPdfHeader(pdf, {
     logoDataUrl: input.logoDataUrl,
     schoolName: input.schoolName,
     title: "Rekap kehadiran",
-    scope: `Tahun ajaran ${input.academicYear} · ${formatExportPeriod(input.fromDate, input.toDate)} · ${input.classLabel}`,
+    scope,
     generatedAtLabel: input.generatedAtLabel,
   });
 
@@ -238,8 +254,12 @@ export async function buildRecapPdfBlob(input: {
     ...TABLE_STYLES,
     startY,
     margin: { top: 14, right: 14, bottom: 14, left: 14 },
+    columnStyles: {
+      0: { cellWidth: 12, halign: "right" },
+    },
     head: [
       [
+        "No.",
         "Tanggal",
         "Kelas",
         "Hadir",
@@ -251,7 +271,8 @@ export async function buildRecapPdfBlob(input: {
         "Total kedatangan",
       ],
     ],
-    body: input.rows.map((row) => [
+    body: input.rows.map((row, index) => [
+      String(index + 1),
       formatExportDate(row.dateKey),
       row.className,
       String(row.present),
@@ -264,6 +285,7 @@ export async function buildRecapPdfBlob(input: {
     ]),
     foot: [
       [
+        "",
         "Jumlah",
         "",
         String(input.totals.present),
@@ -319,8 +341,12 @@ export async function buildClassReportPdfBlob(input: {
     ...TABLE_STYLES,
     startY,
     margin: { top: 14, right: 14, bottom: 14, left: 14 },
-    head: [["Nama", "NISN", "Status", "Jam datang", "Sumber"]],
-    body: input.rows.map((row) => [
+    columnStyles: {
+      0: { cellWidth: 12, halign: "right" },
+    },
+    head: [["No.", "Nama", "NISN", "Status", "Jam datang", "Sumber"]],
+    body: input.rows.map((row, index) => [
+      String(index + 1),
       row.studentName,
       row.nisn,
       classReportStatusLabel(row),
@@ -357,8 +383,21 @@ export async function buildStudentsPdfBlob(input: {
     ...TABLE_STYLES,
     startY,
     margin: { top: 14, right: 14, bottom: 14, left: 14 },
-    head: [["NISN", "NIS", "Nama lengkap", "Kelas", "Jenis kelamin", "Tanggal lahir", "Status"]],
-    body: input.rows.map((row) => [
+    columnStyles: {
+      0: { cellWidth: 12, halign: "right" },
+      1: { cellWidth: 28 },
+      2: { cellWidth: 24 },
+      3: { cellWidth: 85 },
+      4: { cellWidth: 22 },
+      5: { cellWidth: 32 },
+      6: { cellWidth: 40 },
+      7: { cellWidth: 26 },
+    },
+    head: [
+      ["No.", "NISN", "NIS", "Nama lengkap", "Kelas", "Jenis kelamin", "Tanggal lahir", "Status"],
+    ],
+    body: input.rows.map((row, index) => [
+      String(index + 1),
       row.nisn,
       row.nis ?? "",
       row.name,
@@ -394,8 +433,12 @@ export async function buildClassesPdfBlob(input: {
     ...TABLE_STYLES,
     startY,
     margin: { top: 14, right: 14, bottom: 14, left: 14 },
-    head: [["Kelas", "Jumlah siswa", "Siswa aktif"]],
-    body: input.rows.map((row) => [
+    columnStyles: {
+      0: { cellWidth: 14, halign: "right" },
+    },
+    head: [["No.", "Kelas", "Jumlah siswa", "Siswa aktif"]],
+    body: input.rows.map((row, index) => [
+      String(index + 1),
       row.name,
       String(row.studentCount),
       String(row.activeStudentCount),
