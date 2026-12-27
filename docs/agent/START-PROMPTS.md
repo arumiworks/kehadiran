@@ -13,7 +13,7 @@ Work in the GitHub repo for PRIMA Absensi, the student arrival app for SMP Neger
 4. Follow the matching skill in .agents/skills/. Keep staff interface copy in plain Indonesian and address staff as "Anda". Keep code, docs, commits, and pull request text in English. Before any staff screen change, read DESIGN.md. Carbon DESIGN.md wins when Impeccable conflicts. Before any picture, read visuals/MASTER.md. If a visual is better made by an image agent, write a task with the request-visual skill.
 5. Keep attendance rules, roles, QR cards, PDF and flyer output, Firebase, and official logos. Use fictional student and staff data. Do not restore live school data. Do not copy Pusat IFP content, the clay cast, 3D, or video. Do not create a video unless the user explicitly asks for one. Never commit secrets.
 6. Run pnpm verify and fix everything it reports. Until that script exists, run pnpm lint, pnpm typecheck, pnpm test, and pnpm build.
-7. Update docs/agent/PROGRESS.md and docs/agent/TASKS.md in the same branch, then open one pull request with one subject. Wait until the Test and Preview checks are green, and look at the change on the preview address on a wide and a narrow screen. Leave the merge to the owner. Do not auto-merge.
+7. Update docs/agent/PROGRESS.md and docs/agent/TASKS.md in the same branch, then open one pull request with one subject. Wait until the Test check is green. Leave the merge to the owner. Do not auto-merge.
 
 When you finish, report in English: what changed, what you could not check, and the pull request link.
 ```
@@ -29,7 +29,7 @@ Work in the GitHub repo for PRIMA Absensi. Your job is to make still illustratio
 4. Look at each result yourself. Reject a candidate that contains letters, a child's face, a fake logo, a fake QR, a student photo, attendance numbers, or a style that does not match DESIGN.md and MASTER.md.
 5. Save the files as visuals/AGENTS.md says. A coding agent installs reviewed files into public/illustrations/ with provenance, using the install-visual skill.
 6. Run pnpm install, pnpm visuals, and pnpm visuals:index once those commands exist. Fix everything they report.
-7. Open one pull request from a new branch. List the tasks, the tool you used, and anything you are unsure about. Wait until the Test and Preview checks are green, and look at the work on the preview address on a wide and a narrow screen. Leave the merge to the owner.
+7. Open one pull request from a new branch. List the tasks, the tool you used, and anything you are unsure about. Wait until the Test check is green. Leave the merge to the owner.
 
 If you cannot make a file, say so and skip it. Do not deliver placeholders, stock pictures, student faces, or a generated school emblem. Do not restore live school data. Do not edit attendance rules or production data.
 

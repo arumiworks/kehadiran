@@ -65,7 +65,7 @@ These 13 secrets are stored in GitHub repository secrets for `akubapakmu/kehadir
 | `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` | GitHub secret, Vite build       | Firebase Web SDK config for Sign in with Google. `VITE_FIREBASE_PROJECT_ID` is also the `FIREBASE_PROJECT_ID` fallback |
 | `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`                                                | GitHub secret                   | S3-compatible R2 credentials for external tooling                                                                      |
 
-The preview needs six more secrets. [Test, preview, and deploy](docs/deployment.md) lists them.
+[Test and deploy](docs/deployment.md) explains when the checks and the deploy run.
 
 ## Documents
 
