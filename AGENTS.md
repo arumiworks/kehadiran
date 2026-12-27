@@ -25,14 +25,14 @@ When you learn something the next agent needs, add it to [progress](docs/agent/P
 
 ## Commands
 
-| Command                    | Use                                                                                                                                                 |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm install`             | Install. Node 26 or newer, pnpm from `package.json`.                                                                                                |
-| `pnpm verify`              | Everything the Test check runs. Run it before you push. Until that script exists, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build`. |
-| `pnpm visuals`             | Check visual tasks and deliveries, once the visuals pipeline is in the repository.                                                                  |
-| `pnpm visuals:index`       | Rewrite `visuals/INDEX.md` after a change in `visuals/`.                                                                                            |
-| `pnpm visuals:prompt <id>` | Print one complete visual prompt.                                                                                                                   |
+| Command                    | Use                                                                                |
+| -------------------------- | ---------------------------------------------------------------------------------- |
+| `pnpm install`             | Install. Node 26 or newer, pnpm from `package.json`.                               |
+| `pnpm verify`              | Everything the Test check runs. Run it before you push.                            |
+| `pnpm visuals`             | Check visual tasks and deliveries, once the visuals pipeline is in the repository. |
+| `pnpm visuals:index`       | Rewrite `visuals/INDEX.md` after a change in `visuals/`.                           |
+| `pnpm visuals:prompt <id>` | Print one complete visual prompt.                                                  |
 
 ## Pull requests
 
-Branch from `main`, keep one subject per pull request, and wait for the Test check. The Preview check puts the change on a real address, printed as a notice in the run. Look at the change there on a wide and a narrow screen. A merge to `main` deploys by itself. Do not auto-merge pull requests.
+Branch from `main`, keep one subject per pull request, and wait for the Test check. The Preview check puts the change on a real address, printed as a notice in the run ([setup](docs/deployment.md)). Look at the change there on a wide and a narrow screen. A merge to `main` deploys by itself. Do not auto-merge pull requests.

@@ -14,6 +14,7 @@
 - The archived UI overhaul prompt was deleted. Older session logs are summarized below.
 - Stack update checks on Node.js 26.15.1: `pnpm lint`, `pnpm typecheck`, Vitest 18 files 104/104, and `pnpm build`. ABS-17 and ABS-18 checks remain: restore preview photo counts 1 and 1, TU restore preview 403, and browser checks that did not submit restore. ABS-19 checks remain: Vitest 16 files 95/95 at that time, with the monthly backup sentence visible to fictional admin `uji.admin.abs10`.
 - ABS-20 and ABS-21 checks on Node.js 26.15.1: `pnpm lint`, `pnpm typecheck`, Vitest 18 files 104/104, `pnpm build`, Impeccable detect `[]` on the cover scenes, and recaptured covers at 2400×1260. Browser checks opened `/cover/cadangan-pemulihan` and `/cover/foto-siswa` without signing in and without restoring school data.
+- ABS-22 preview work: `pnpm verify`, Test, Preview, and Deploy workflows are ready. Preview fails until the owner adds the six `PREVIEW_*` secrets in [deployment](../deployment.md). `scripts/check-preview.mjs` also stops a preview that points at the production Firebase project or bucket. The preview Worker has never been deployed, so its address and `workers.dev` setting are not checked yet.
 
 ## History
 

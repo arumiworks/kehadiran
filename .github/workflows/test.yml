@@ -1,21 +1,26 @@
-name: CI
+name: Test
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: test-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
     name: Lint, Typecheck, Test, and Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
@@ -30,14 +35,5 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Lint and format check (Biome)
-        run: pnpm lint
-
-      - name: Typecheck (Cloudflare types + tsc)
-        run: pnpm typecheck
-
-      - name: Run unit tests (Vitest)
-        run: pnpm test
-
-      - name: Build application and Worker
-        run: pnpm build
+      - name: Lint, typecheck, test, check visuals, and build
+        run: pnpm verify

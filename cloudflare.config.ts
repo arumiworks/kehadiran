@@ -1,14 +1,20 @@
 import { bindings, defineConfig, triggers } from "cf/config";
 import * as entrypoint from "./src/worker/index.ts" with { type: "cf-worker" };
 
+/** Pull requests build the preview Worker, with its own bucket and no scheduled backup (D-70). */
+const isPreview = process.env.CF_PREVIEW === "true";
+if (isPreview && !process.env.R2_BUCKET_NAME?.trim()) {
+  throw new Error("CF_PREVIEW needs R2_BUCKET_NAME with the preview bucket name.");
+}
+
 const r2BucketName = process.env.R2_BUCKET_NAME?.trim() || "spensada-kehadiran-local";
 
 export default defineConfig(() => ({
   worker: {
-    name: "spensada-kehadiran",
+    name: isPreview ? "spensada-kehadiran-preview" : "spensada-kehadiran",
     compatibilityDate: "2026-12-20",
     entrypoint,
-    triggers: [triggers.scheduled({ schedule: "0 15 28-31 * *" })],
+    triggers: isPreview ? [] : [triggers.scheduled({ schedule: "0 15 28-31 * *" })],
     assets: {
       notFoundHandling: "single-page-application",
       runWorkerFirst: ["/api", "/api/*"],

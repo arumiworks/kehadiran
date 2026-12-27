@@ -16,7 +16,7 @@
 
 Use the progress document for actual check results. Use the decision document for the user's choices and their effect. Remaining work that waits on a school environment or a user decision is in the [task list](TASKS.md).
 
-Run `pnpm verify` before you push. Until that script exists, run `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build`. On a pull request, wait for Test and Preview to pass, then look at the preview on a wide and a narrow screen. Do not auto-merge.
+Run `pnpm verify` before you push. On a pull request, wait for Test and Preview to pass, then look at the preview on a wide and a narrow screen. Do not auto-merge.
 
 When designing or reviewing an interface, use Impeccable from the repository skill directory, then follow Carbon `DESIGN.md` when the two conflict. Write and review interface copy with `.agents/skills/bahasa-indonesia-plain/SKILL.md`, and address staff as "Anda". Clean screens with `.agents/skills/deslop-ui/SKILL.md`. Keep `deslopify-ui` installed; `deslop-ui` is the required cleaning skill (D-68). When an empty state, sign-in scene, or share-card layer needs an illustration, use the `visuals/` pipeline, `request-visual`, and `install-visual` (D-71). Until that pipeline is in the repository, the current illustration agent remains `.agents/illustration/`. For the camera feature, test permission, a device with no camera, a dropped connection, and a double scan.
 
