@@ -1,0 +1,7 @@
+{
+  "tool": "Grok Image",
+  "made": "2026-12-26",
+  "licence": "CC0-1.0",
+  "checked": ["The board is blank", "No letters or numbers appear", "No person is in the frame"],
+  "prompt": "Calm flat illustration. Empty classroom wall, one blank white class board with a thin gray frame and a Carbon blue #0f62fe clip. Absolutely no writing. No people, no desks, no logos. Light Gray 10 wall, soft daylight, empty space around the board."
+}

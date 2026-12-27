@@ -1,0 +1,17 @@
+{
+  "id": "empty-students",
+  "kind": "image",
+  "slot": "empty",
+  "surface": "/students when there are no students",
+  "priority": 1,
+  "size": [1152, 864],
+  "install": true,
+  "scene": "A tidy TU desk on a light Carbon surface. One closed class folder and two or three blank sheets of paper. No people.",
+  "show": [
+    "A class folder and blank sheets are visible",
+    "The desk is empty of student records",
+    "No person is in the frame"
+  ],
+  "avoid": ["Names, NISN, photos, or filled forms", "A busy office scene"],
+  "alt": "Map kelas dan lembar kertas kosong di meja TU."
+}

@@ -1,0 +1,11 @@
+{
+  "tool": "Grok Image",
+  "made": "2026-12-26",
+  "licence": "CC0-1.0",
+  "checked": [
+    "The image is one supporting object, not a screen",
+    "No letters or numbers appear",
+    "No photo, QR, logo, or attendance number"
+  ],
+  "prompt": "Calm flat illustration, 16:9. One supporting object only: a blank white student card on a light Carbon surface, no photo, no QR, no text. Quiet Gray 10 backdrop, Carbon blue #0f62fe accent. No people, no logos, no screenshot. Soft daylight, empty margins."
+}

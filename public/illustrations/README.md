@@ -1,8 +1,8 @@
 # App illustrations
 
-Files in this folder are images that passed review by the agent in `.agents/illustration/`.
+Files in this folder are images that passed review in the `visuals/` pipeline.
 
-Do not put drafts here. Drafts stay in `out/illustration/`.
+Do not put drafts here. Drafts stay in `visuals/out/`.
 
 Every image `<id>.png` must be accompanied by `<id>.json` that records the prompt, tool, date, and the surface that uses the image.
 

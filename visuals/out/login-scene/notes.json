@@ -1,0 +1,11 @@
+{
+  "tool": "Grok Image",
+  "made": "2026-12-26",
+  "licence": "CC0-1.0",
+  "checked": [
+    "A school gate and corridor are visible",
+    "No person is in the frame",
+    "No emblem or sign writing appears"
+  ],
+  "prompt": "Calm flat illustration. Open Carbon blue school gate leading into a bright empty corridor. No people, no plants with labels, no writing, no emblem, no logo. Light walls, morning light, quiet empty space."
+}

@@ -1,0 +1,10 @@
+{
+  "id": "og-support",
+  "promptFile": "visuals/out/og-support/notes.json",
+  "prompt": "Calm flat illustration, 16:9. One supporting object only: a blank white student card on a light Carbon surface, no photo, no QR, no text. Quiet Gray 10 backdrop, Carbon blue #0f62fe accent. No people, no logos, no screenshot. Soft daylight, empty margins.",
+  "tool": "Grok Image",
+  "date": "2026-12-26",
+  "aspectRatio": "16:9",
+  "acceptedDraft": "visuals/out/og-support/image.png",
+  "surfaces": ["Share card background or supporting object"]
+}

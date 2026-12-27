@@ -1,0 +1,11 @@
+{
+  "tool": "Grok Image",
+  "made": "2026-12-26",
+  "licence": "CC0-1.0",
+  "checked": [
+    "Class folder and blank sheets are visible",
+    "No person is in the frame",
+    "No letters, emblem, QR, or attendance number"
+  ],
+  "prompt": "Calm flat illustration. Light gray TU desk, one closed navy-free class folder with Carbon blue #0f62fe spine, three blank white sheets. No plant, no people, no writing, no logos, no QR. Soft daylight, empty margins, quiet Carbon work-tool look."
+}

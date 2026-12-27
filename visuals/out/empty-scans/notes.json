@@ -1,0 +1,12 @@
+{
+  "tool": "Grok Image",
+  "made": "2026-12-26",
+  "licence": "CC0-1.0",
+  "checked": [
+    "A blank card and a school gate are visible",
+    "The card has no photo and no QR code",
+    "No person is in the frame",
+    "No letters, emblem, or attendance number"
+  ],
+  "prompt": "Calm flat illustration for a staff work tool, 4:3. A blank white student card with no photo, no QR pattern, and no writing, sitting beside a quiet morning school gate in Carbon blue #0f62fe. Light Gray 10 and white surfaces. No people, no faces, no emblem, no NISN, no attendance numbers. Soft daylight, empty margins, quiet Carbon framing."
+}

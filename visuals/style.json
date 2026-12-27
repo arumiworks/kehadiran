@@ -1,0 +1,16 @@
+{
+  "common": "Calm flat illustration for a staff work tool. Light Carbon surfaces: white #ffffff or Gray 10 #f4f4f4. One clear subject, quiet backdrop, little shadow, square quiet framing. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.",
+  "palette": "White #ffffff, Gray 10 #f4f4f4, Gray 20 #e0e0e0, Gray 100 #161616, Carbon blue #0f62fe as the one accent. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.",
+  "never": [
+    "Letters, numbers, labels, captions, logos, watermarks, NISN, or attendance counts. The app adds real text",
+    "The SMP 1 Dawe emblem, the PRIMA landscape logo, or a look-alike mark",
+    "A QR code or any pattern that looks scannable",
+    "A student, teacher, or parent face, or a child who can be recognized",
+    "A student photo, an app screenshot, a table, a form, or a scan-result card",
+    "Purple gradients, neon glow, glass cards, emoji, clay, felt, or 3D toys",
+    "Known characters, brands, or the look of a named studio or artist"
+  ],
+  "kinds": {
+    "image": "Deliver one still image. Keep empty space at the edges. No writing inside the picture."
+  }
+}
