@@ -11,18 +11,26 @@ import type {
   AttendanceTodayContext,
 } from "../../shared/attendance.ts";
 import {
+  hydrateSchoolDayEntry,
+  resolveSchoolDayState,
+  type SchoolDayKind,
+} from "../../shared/calendar.ts";
+import {
   type AttendanceSource,
   type AttendanceStatus,
   evaluateArrivalStatus,
-  isEffectiveSchoolDay,
-  WEEKDAY_LABELS,
   type Weekday,
 } from "../../shared/domain.ts";
-import type { HolidayEntry, SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
+import type { SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
+import type { StudentNisnIndexDoc, StudentRecord } from "../../shared/students.ts";
 import { canCorrectAttendanceClass } from "./attendance-access.ts";
-import { type FirestoreClient, FirestoreConflictError } from "./firestore.ts";
+import {
+  type FirestoreClient,
+  FirestoreConflictError,
+  type FirestoreDocumentResult,
+} from "./firestore.ts";
 import { loadSchoolSettings, loadStaffHomeroomAssignments } from "./school-data.ts";
-import { findStudentByNisn } from "./students.ts";
+import { hydrateStudentRecord } from "./students.ts";
 
 const JS_DAY_TO_WEEKDAY: readonly Weekday[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const MAX_ATTENDANCE_TX_ATTEMPTS = 4;
@@ -38,7 +46,9 @@ export interface SchoolClockSnapshot {
 export interface SchoolDayStatus {
   isSchoolDay: boolean;
   isHoliday: boolean;
+  isForcedOpen: boolean;
   holidayName: string | null;
+  holidayKind: SchoolDayKind | null;
   closedReasonType: AttendanceClosedReasonType | null;
   closedReasonMessage: string | null;
 }
@@ -55,49 +65,33 @@ export function resolveSchoolClock(now: Date, timeZone: string): SchoolClockSnap
   };
 }
 
+export function resolveSchoolDayStatusFromSnap(
+  settings: SchoolSettings,
+  clock: SchoolClockSnapshot,
+  schoolDaySnap: FirestoreDocumentResult<Record<string, unknown>>,
+): SchoolDayStatus {
+  const hydrated =
+    schoolDaySnap.exists && schoolDaySnap.data
+      ? hydrateSchoolDayEntry(clock.dateKey, schoolDaySnap.data)
+      : null;
+
+  return resolveSchoolDayState({
+    dateKey: clock.dateKey,
+    weekday: clock.weekday,
+    effectiveDays: settings.effectiveDays,
+    schoolDay: hydrated,
+  });
+}
+
 export async function resolveSchoolDayStatus(
   firestore: FirestoreClient,
   settings: SchoolSettings,
   clock: SchoolClockSnapshot,
 ): Promise<SchoolDayStatus> {
-  const holidaySnap = await firestore.getDocument<Partial<HolidayEntry>>(
+  const holidaySnap = await firestore.getDocument<Record<string, unknown>>(
     `schoolDays/${clock.dateKey}`,
   );
-  const isHoliday = Boolean(holidaySnap.exists && holidaySnap.data?.type === "holiday");
-  const holidayName = isHoliday
-    ? holidaySnap.data?.name && holidaySnap.data.name.trim().length > 0
-      ? holidaySnap.data.name.trim()
-      : "Hari libur sekolah"
-    : null;
-
-  const isSchoolDay = isEffectiveSchoolDay(clock.weekday, settings.effectiveDays, isHoliday);
-  if (isSchoolDay) {
-    return {
-      isSchoolDay: true,
-      isHoliday: false,
-      holidayName: null,
-      closedReasonType: null,
-      closedReasonMessage: null,
-    };
-  }
-
-  if (isHoliday) {
-    return {
-      isSchoolDay: false,
-      isHoliday: true,
-      holidayName,
-      closedReasonType: "holiday",
-      closedReasonMessage: `Pencatatan kehadiran ditutup karena hari ini terdaftar sebagai hari libur sekolah (${holidayName}).`,
-    };
-  }
-
-  return {
-    isSchoolDay: false,
-    isHoliday: false,
-    holidayName: null,
-    closedReasonType: "non_effective_day",
-    closedReasonMessage: `Pencatatan kehadiran ditutup karena hari ${WEEKDAY_LABELS[clock.weekday]} bukan hari efektif sekolah.`,
-  };
+  return resolveSchoolDayStatusFromSnap(settings, clock, holidaySnap);
 }
 
 function normalizeAttendanceStatus(raw: unknown): AttendanceStatus {
@@ -152,37 +146,73 @@ export function hydrateAttendanceEntry(
 export async function getTodayAttendanceContext(
   firestore: FirestoreClient,
   now: Date = new Date(),
+  prefetched?: {
+    settings: SchoolSettings;
+    clock: SchoolClockSnapshot;
+    schoolDaySnap: FirestoreDocumentResult<Record<string, unknown>>;
+  },
 ): Promise<AttendanceTodayContext> {
-  const settings = await loadSchoolSettings(firestore);
-  const clock = resolveSchoolClock(now, settings.timezone);
-  const dayStatus = await resolveSchoolDayStatus(firestore, settings, clock);
+  let settings: SchoolSettings;
+  let clock: SchoolClockSnapshot;
+  let dayStatus: SchoolDayStatus;
 
-  const entryRows = await firestore.runQuery<Partial<AttendanceEntryRecord>>(
-    { from: [{ collectionId: "entries" }] },
-    `attendanceDays/${clock.dateKey}`,
-  );
-
-  let present = 0;
-  let late = 0;
-  const entries: AttendanceEntryRecord[] = [];
-
-  for (const row of entryRows) {
-    const entry = hydrateAttendanceEntry(row.id, row.data);
-    entries.push(entry);
-    if (entry.status === "present") {
-      present += 1;
-    } else if (entry.status === "late") {
-      late += 1;
-    }
+  if (prefetched) {
+    settings = prefetched.settings;
+    clock = prefetched.clock;
+    dayStatus = resolveSchoolDayStatusFromSnap(settings, clock, prefetched.schoolDaySnap);
+  } else {
+    settings = await loadSchoolSettings(firestore);
+    clock = resolveSchoolClock(now, settings.timezone);
+    dayStatus = await resolveSchoolDayStatus(firestore, settings, clock);
   }
 
-  entries.sort((a, b) => {
-    const byRecordedAt = b.recordedAt.localeCompare(a.recordedAt);
-    if (byRecordedAt !== 0) {
-      return byRecordedAt;
-    }
-    return a.studentName.localeCompare(b.studentName, "id");
-  });
+  const parentPath = `attendanceDays/${clock.dateKey}`;
+  const [present, late, entryRows] = await Promise.all([
+    firestore.countQuery(
+      {
+        from: [{ collectionId: "entries" }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: "status" },
+            op: "EQUAL",
+            value: { stringValue: "present" },
+          },
+        },
+      },
+      parentPath,
+    ),
+    firestore.countQuery(
+      {
+        from: [{ collectionId: "entries" }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: "status" },
+            op: "EQUAL",
+            value: { stringValue: "late" },
+          },
+        },
+      },
+      parentPath,
+    ),
+    firestore.runQuery<Partial<AttendanceEntryRecord>>(
+      {
+        from: [{ collectionId: "entries" }],
+        orderBy: [{ field: { fieldPath: "recordedAt" }, direction: "DESCENDING" }],
+        limit: RECENT_ENTRIES_LIMIT,
+      },
+      parentPath,
+    ),
+  ]);
+
+  const entries = entryRows
+    .map((row) => hydrateAttendanceEntry(row.id, row.data))
+    .sort((a, b) => {
+      const byRecordedAt = b.recordedAt.localeCompare(a.recordedAt);
+      if (byRecordedAt !== 0) {
+        return byRecordedAt;
+      }
+      return a.studentName.localeCompare(b.studentName, "id");
+    });
 
   return {
     dateKey: clock.dateKey,
@@ -212,6 +242,11 @@ export interface RecordDailyArrivalParams {
   source: "qr_scan" | "manual";
   reason: string | null;
   now?: Date;
+  prefetched?: {
+    settings: SchoolSettings;
+    clock: SchoolClockSnapshot;
+    schoolDaySnap: FirestoreDocumentResult<Record<string, unknown>>;
+  };
 }
 
 export type RecordDailyArrivalOutcome =
@@ -237,9 +272,19 @@ export async function recordDailyArrival(
   const { firestore, actor, nisn, source } = params;
   const trimmedReason = source === "manual" && params.reason !== null ? params.reason.trim() : null;
 
-  const settings = await loadSchoolSettings(firestore);
-  const clock = resolveSchoolClock(params.now ?? new Date(), settings.timezone);
-  const dayStatus = await resolveSchoolDayStatus(firestore, settings, clock);
+  let settings: SchoolSettings;
+  let clock: SchoolClockSnapshot;
+  let dayStatus: SchoolDayStatus;
+
+  if (params.prefetched) {
+    settings = params.prefetched.settings;
+    clock = params.prefetched.clock;
+    dayStatus = resolveSchoolDayStatusFromSnap(settings, clock, params.prefetched.schoolDaySnap);
+  } else {
+    settings = await loadSchoolSettings(firestore);
+    clock = resolveSchoolClock(params.now ?? new Date(), settings.timezone);
+    dayStatus = await resolveSchoolDayStatus(firestore, settings, clock);
+  }
 
   if (!dayStatus.isSchoolDay) {
     return {
@@ -257,8 +302,9 @@ export async function recordDailyArrival(
   for (let attempt = 1; attempt <= MAX_ATTENDANCE_TX_ATTEMPTS; attempt += 1) {
     try {
       return await firestore.runTransaction<RecordDailyArrivalOutcome>(async (tx) => {
-        const student = await findStudentByNisn(tx, nisn);
-        if (!student) {
+        // Wave 3: read NISN index first to discover studentId.
+        const indexSnap = await tx.get<Partial<StudentNisnIndexDoc>>(`studentNisns/${nisn}`);
+        if (!indexSnap.exists || !indexSnap.data?.studentId) {
           return {
             kind: "rejected",
             httpStatus: 404,
@@ -269,6 +315,27 @@ export async function recordDailyArrival(
           };
         }
 
+        const studentId = indexSnap.data.studentId;
+        const entryPath = `attendanceDays/${clock.dateKey}/entries/${studentId}`;
+
+        // Wave 4: read student profile and existing attendance entry in parallel.
+        const [studentSnap, existingSnap] = await Promise.all([
+          tx.get<Partial<StudentRecord>>(`students/${studentId}`),
+          tx.get<Partial<AttendanceEntryRecord>>(entryPath),
+        ]);
+
+        if (!studentSnap.exists || !studentSnap.data) {
+          return {
+            kind: "rejected",
+            httpStatus: 404,
+            error: {
+              code: "STUDENT_NOT_FOUND",
+              message: "NISN siswa tidak terdaftar.",
+            },
+          };
+        }
+
+        const student = hydrateStudentRecord(studentId, studentSnap.data);
         if (!student.active) {
           return {
             kind: "rejected",
@@ -280,8 +347,6 @@ export async function recordDailyArrival(
           };
         }
 
-        const entryPath = `attendanceDays/${clock.dateKey}/entries/${student.id}`;
-        const existingSnap = await tx.get<Partial<AttendanceEntryRecord>>(entryPath);
         if (existingSnap.exists && existingSnap.data) {
           return {
             kind: "already_recorded",

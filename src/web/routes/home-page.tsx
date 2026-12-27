@@ -41,9 +41,15 @@ const TASKS: readonly {
     roles: ["headmaster", "tu", "homeroom_teacher", "admin"],
   },
   {
+    to: "/calendar",
+    label: "Kalender sekolah",
+    description: "Atur hari libur nasional, cuti bersama, dan libur sekolah.",
+    roles: ["admin"],
+  },
+  {
     to: "/admin",
     label: "Administrasi",
-    description: "Atur jam batas, hari libur, akun staf, dan cadangan data.",
+    description: "Atur jam batas, hari sekolah, akun staf, dan cadangan data.",
     roles: ["admin"],
   },
 ];

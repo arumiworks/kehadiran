@@ -1,4 +1,10 @@
 import { z } from "zod";
+import {
+  type SchoolDayEntry,
+  SchoolDayEntrySchema,
+  type UpsertSchoolDayInput,
+  UpsertSchoolDayInputSchema,
+} from "./calendar.ts";
 import { isValidIanaTimezone, StaffRoleSchema, type Weekday, WeekdaySchema } from "./domain.ts";
 
 export const UsernameSchema = z
@@ -86,20 +92,11 @@ export const UpdateSchoolSettingsSchema = z.object({
 });
 export type UpdateSchoolSettingsInput = z.infer<typeof UpdateSchoolSettingsSchema>;
 
-export const HolidayEntrySchema = z.object({
-  date: DateKeySchema,
-  name: z.string().trim().min(2).max(120),
-  type: z.literal("holiday"),
-  updatedAt: z.string(),
-  updatedBy: z.string(),
-});
-export type HolidayEntry = z.infer<typeof HolidayEntrySchema>;
+export const HolidayEntrySchema = SchoolDayEntrySchema;
+export type HolidayEntry = SchoolDayEntry;
 
-export const UpsertHolidayInputSchema = z.object({
-  date: DateKeySchema,
-  name: z.string().trim().min(2, "Nama hari libur minimal 2 karakter.").max(120),
-});
-export type UpsertHolidayInput = z.infer<typeof UpsertHolidayInputSchema>;
+export const UpsertHolidayInputSchema = UpsertSchoolDayInputSchema;
+export type UpsertHolidayInput = UpsertSchoolDayInput;
 
 export const HomeroomAssignmentSchema = z.object({
   id: z.string().min(1),

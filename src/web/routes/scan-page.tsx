@@ -207,7 +207,6 @@ export function ScanPage(_props: { session: MePayload }) {
         queryClient.setQueryData<AttendanceTodayContext>(TODAY_QUERY_KEY, (prev) =>
           mergeRecordedEntryIntoTodayCache(prev, result),
         );
-        void queryClient.invalidateQueries({ queryKey: TODAY_QUERY_KEY });
 
         if (result.outcome === "already_recorded") {
           setFeedback({ kind: "already_recorded", entry: result.entry });

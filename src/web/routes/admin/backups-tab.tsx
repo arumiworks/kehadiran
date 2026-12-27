@@ -225,6 +225,7 @@ export function BackupsTab({ timeZone }: BackupsTabProps) {
         <Table size="lg" aria-label="Daftar cadangan" className="tabular-nums">
           <TableHead>
             <TableRow>
+              <TableHeader className="w-12 text-right">No.</TableHeader>
               <TableHeader>Waktu</TableHeader>
               <TableHeader>Dibuat</TableHeader>
               <TableHeader>Siswa</TableHeader>
@@ -234,11 +235,12 @@ export function BackupsTab({ timeZone }: BackupsTabProps) {
             </TableRow>
           </TableHead>
           <TableBody>
-            {backups.map((backup) => {
+            {backups.map((backup, index) => {
               const dateLabel = formatBackupDate(backup.schoolDate);
               const downloading = downloadingKey?.startsWith(`${backup.id}:`) ?? false;
               return (
                 <TableRow key={backup.id}>
+                  <TableCell className="w-12 text-right tabular-nums">{index + 1}</TableCell>
                   <TableCell className="whitespace-nowrap">
                     {formatBackupDateTime(backup.createdAt, timeZone)}
                   </TableCell>

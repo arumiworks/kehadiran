@@ -117,11 +117,18 @@ describe("Generator ekspor ABS-09", () => {
     expect(sheet).toBeDefined();
 
     const headerValues = (sheet?.getRow(6).values as Array<string | undefined>) ?? [];
+    expect(headerValues[1]).toBe("No.");
     expect(headerValues).toContain("Hadir");
     expect(headerValues).toContain("Terlambat");
     expect(headerValues).toContain("Belum ada catatan");
     expect(headerValues).toContain("Total kedatangan");
     expect(headerValues.join(" ")).not.toMatch(/NISN/i);
+
+    expect(sheet?.getRow(7).getCell(1).value).toMatchObject({ formula: "ROW()-6", result: 1 });
+    expect(sheet?.getRow(7).getCell(1).numFmt).toBe("0");
+    expect(sheet?.getRow(8).getCell(1).value).toMatchObject({ formula: "ROW()-6", result: 2 });
+    expect(sheet?.getRow(9).getCell(1).value).toBe("");
+    expect(sheet?.getRow(9).getCell(2).value).toBe("Jumlah");
 
     const allText: string[] = [];
     sheet?.eachRow((row) => {
@@ -137,6 +144,29 @@ describe("Generator ekspor ABS-09", () => {
     expect(joined.toLowerCase()).not.toContain("firestore");
     expect(joined.toLowerCase()).not.toContain("r2");
     expect(joined.toLowerCase()).not.toContain("hono");
+
+    const withClosedBlob = await buildRecapXlsxBlob({
+      schoolName: "SMP Negeri 1 Dawe",
+      academicYear: "2026/2027",
+      fromDate: "2026-08-16",
+      toDate: "2026-08-17",
+      classLabel: "Semua kelas",
+      generatedAtLabel: "17 Agustus 2026, 10.00",
+      totals: TOTALS,
+      rows: RECAP_ROWS,
+      closedDays: [
+        {
+          dateKey: "2026-08-16",
+          reasonType: "non_effective_day",
+          name: "Hari Minggu bukan hari sekolah",
+          kind: null,
+        },
+      ],
+    });
+    const closedWb = new ExcelJS.Workbook();
+    await closedWb.xlsx.load(await withClosedBlob.arrayBuffer());
+    const closedSheet = closedWb.getWorksheet("Rekap kehadiran");
+    expect(String(closedSheet?.getCell("A5").value ?? "")).toContain("Hari libur tidak dihitung");
   });
 
   it("menyusun teks flyer tanpa nama dan nomor induk siswa", () => {

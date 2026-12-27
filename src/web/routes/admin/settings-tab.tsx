@@ -1,4 +1,3 @@
-import Add from "@carbon/icons-react/es/Add";
 import {
   Button,
   Checkbox,
@@ -12,12 +11,9 @@ import {
 import { zodResolver } from "@hookform/resolvers/zod";
 import { WEEKDAY_LABELS, WEEKDAYS } from "@shared/domain";
 import {
-  type HolidayEntry,
   type SchoolSettings,
   type UpdateSchoolSettingsInput,
   UpdateSchoolSettingsSchema,
-  type UpsertHolidayInput,
-  UpsertHolidayInputSchema,
 } from "@shared/schemas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
@@ -26,7 +22,6 @@ import { BrandMark } from "@/components/brand-mark";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
 import { apiClient, readApiErrorMessage, readCsrfToken } from "@/lib/api";
-import { formatAttendanceDate } from "../attendance/format";
 
 const SCHOOL_TIMEZONES = [
   { value: "Asia/Jakarta", text: "WIB (Asia/Jakarta)" },
@@ -40,7 +35,6 @@ export function SettingsTab() {
   const queryClient = useQueryClient();
   const baseId = useId();
   const [settingsError, setSettingsError] = useState<string | null>(null);
-  const [holidayError, setHolidayError] = useState<string | null>(null);
   const [uploadingSlot, setUploadingSlot] = useState<"landscape" | "square" | null>(null);
 
   const settingsQuery = useQuery({
@@ -54,20 +48,6 @@ export function SettingsTab() {
       }
       const data = (await response.json()) as { settings: SchoolSettings };
       return data.settings;
-    },
-  });
-
-  const holidaysQuery = useQuery({
-    queryKey: ["admin", "holidays"],
-    queryFn: async () => {
-      const response = await apiClient.api.admin.holidays.$get();
-      if (!response.ok) {
-        throw new Error(
-          await readApiErrorMessage(response, "Daftar hari libur gagal dimuat. Coba lagi."),
-        );
-      }
-      const data = (await response.json()) as { holidays: HolidayEntry[] };
-      return data.holidays;
     },
   });
 
@@ -99,15 +79,6 @@ export function SettingsTab() {
     }
   }, [settingsQuery.data, settingsForm]);
 
-  const holidayForm = useForm<UpsertHolidayInput>({
-    resolver: zodResolver(UpsertHolidayInputSchema),
-    mode: "onTouched",
-    defaultValues: {
-      date: "",
-      name: "",
-    },
-  });
-
   const saveSettingsMutation = useMutation({
     mutationFn: async (values: UpdateSchoolSettingsInput) => {
       const response = await apiClient.api.admin.settings.$put({ json: values });
@@ -126,48 +97,6 @@ export function SettingsTab() {
     },
     onError: (error) => {
       setSettingsError(error.message);
-    },
-  });
-
-  const addHolidayMutation = useMutation({
-    mutationFn: async (values: UpsertHolidayInput) => {
-      const response = await apiClient.api.admin.holidays.$post({ json: values });
-      if (!response.ok) {
-        throw new Error(
-          await readApiErrorMessage(response, "Hari libur belum tersimpan. Coba lagi."),
-        );
-      }
-      return response.json();
-    },
-    onSuccess: async () => {
-      setHolidayError(null);
-      holidayForm.reset({ date: "", name: "" });
-      await queryClient.invalidateQueries({ queryKey: ["admin", "holidays"] });
-      toast.success("Hari libur sudah ditambahkan.");
-    },
-    onError: (error) => {
-      setHolidayError(error.message);
-    },
-  });
-
-  const deleteHolidayMutation = useMutation({
-    mutationFn: async (date: string) => {
-      const response = await apiClient.api.admin.holidays[":date"].$delete({
-        param: { date },
-      });
-      if (!response.ok) {
-        throw new Error(
-          await readApiErrorMessage(response, "Hari libur belum terhapus. Coba lagi."),
-        );
-      }
-      return response.json();
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["admin", "holidays"] });
-      toast.success("Hari libur sudah dihapus.");
-    },
-    onError: (error) => {
-      toast.error(error.message);
     },
   });
 
@@ -251,7 +180,6 @@ export function SettingsTab() {
 
   const { schoolName, logoLandscapeKey, logoSquareKey, timezone } = settingsQuery.data;
   const { errors } = settingsForm.formState;
-  const holidayErrors = holidayForm.formState.errors;
   const knownTimezone = SCHOOL_TIMEZONES.some((item) => item.value === timezone);
   const logoSlots = [
     {
@@ -347,128 +275,41 @@ export function SettingsTab() {
         </form>
       </section>
 
-      <div className="space-y-12">
-        <section aria-labelledby={`${baseId}-holiday-heading`} className="space-y-6">
-          <div className="space-y-2">
-            <h2 id={`${baseId}-holiday-heading`} className="type-section">
-              Hari libur
-            </h2>
-            <p className="type-body text-muted-foreground">
-              Kehadiran tidak bisa dicatat pada tanggal ini.
-            </p>
-          </div>
+      <section aria-labelledby={`${baseId}-assets-heading`} className="space-y-6">
+        <div className="space-y-2">
+          <h2 id={`${baseId}-assets-heading`} className="type-section">
+            Logo sekolah
+          </h2>
+          <p className="type-body text-muted-foreground">
+            PNG, JPEG, WebP, atau SVG. Ukuran paling besar 2 MB.
+          </p>
+        </div>
 
-          {holidayError ? <Notice kind="error" title={holidayError} /> : null}
-
-          <form
-            onSubmit={holidayForm.handleSubmit((values) => addHolidayMutation.mutate(values))}
-            className="space-y-6"
-            noValidate
-          >
-            <div className="grid gap-6 md:grid-cols-2">
-              <TextInput
-                id={`${baseId}-holiday-date`}
-                type="date"
-                labelText="Tanggal"
-                invalid={Boolean(holidayErrors.date)}
-                invalidText={holidayErrors.date?.message}
-                {...holidayForm.register("date")}
-              />
-              <TextInput
-                id={`${baseId}-holiday-name`}
-                labelText="Nama hari libur"
-                invalid={Boolean(holidayErrors.name)}
-                invalidText={holidayErrors.name?.message}
-                {...holidayForm.register("name")}
-              />
+        {logoSlots.map(({ slot, label, use }) => (
+          <div key={slot} className="space-y-3">
+            <div>
+              <p className="type-item">{label}</p>
+              <p className="type-body text-muted-foreground">{use}</p>
             </div>
-            <Button
-              type="submit"
-              kind="tertiary"
-              renderIcon={Add}
-              disabled={addHolidayMutation.isPending}
-            >
-              {addHolidayMutation.isPending ? "Menambahkan…" : "Tambah hari libur"}
-            </Button>
-          </form>
-
-          {holidaysQuery.isPending ? (
-            <SkeletonPlaceholder className="h-24 w-full" aria-label="Memuat hari libur" />
-          ) : null}
-          {holidaysQuery.isError ? (
-            <Notice
-              kind="error"
-              title={holidaysQuery.error.message}
-              retry={{
-                busy: holidaysQuery.isFetching,
-                onClick: () => void holidaysQuery.refetch(),
-              }}
+            <BrandMark
+              variant={slot === "landscape" ? "landscape" : "compact"}
+              schoolName={schoolName}
+              logoLandscapeKey={logoLandscapeKey}
+              logoSquareKey={logoSquareKey}
+              className={slot === "square" ? "size-16" : undefined}
             />
-          ) : null}
-          {holidaysQuery.isSuccess && holidaysQuery.data.length === 0 ? (
-            <p className="type-body text-muted-foreground">Belum ada hari libur.</p>
-          ) : null}
-          {holidaysQuery.isSuccess && holidaysQuery.data.length > 0 ? (
-            <ul className="divide-y divide-border border-y border-border">
-              {holidaysQuery.data.map((holiday) => (
-                <li key={holiday.date} className="flex items-center justify-between gap-4 py-2">
-                  <div className="min-w-0">
-                    <p className="type-item">{holiday.name}</p>
-                    <p className="type-body text-muted-foreground">
-                      {formatAttendanceDate(holiday.date)}
-                    </p>
-                  </div>
-                  <Button
-                    kind="danger--ghost"
-                    size="md"
-                    aria-label={`Hapus hari libur ${holiday.name}`}
-                    disabled={deleteHolidayMutation.isPending}
-                    onClick={() => deleteHolidayMutation.mutate(holiday.date)}
-                  >
-                    Hapus
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
-
-        <section aria-labelledby={`${baseId}-assets-heading`} className="space-y-6">
-          <div className="space-y-2">
-            <h2 id={`${baseId}-assets-heading`} className="type-section">
-              Logo sekolah
-            </h2>
-            <p className="type-body text-muted-foreground">
-              PNG, JPEG, WebP, atau SVG. Ukuran paling besar 2 MB.
-            </p>
+            <FileUploaderButton
+              accept={LOGO_ACCEPT}
+              buttonKind="tertiary"
+              size="md"
+              disableLabelChanges
+              labelText={uploadingSlot === slot ? "Mengunggah…" : `Ganti ${label.toLowerCase()}`}
+              disabled={uploadingSlot !== null}
+              onChange={(event) => void handleLogoUpload(slot, event.target.files?.[0])}
+            />
           </div>
-
-          {logoSlots.map(({ slot, label, use }) => (
-            <div key={slot} className="space-y-3">
-              <div>
-                <p className="type-item">{label}</p>
-                <p className="type-body text-muted-foreground">{use}</p>
-              </div>
-              <BrandMark
-                variant={slot === "landscape" ? "landscape" : "compact"}
-                schoolName={schoolName}
-                logoLandscapeKey={logoLandscapeKey}
-                logoSquareKey={logoSquareKey}
-                className={slot === "square" ? "size-16" : undefined}
-              />
-              <FileUploaderButton
-                accept={LOGO_ACCEPT}
-                buttonKind="tertiary"
-                size="md"
-                disableLabelChanges
-                labelText={uploadingSlot === slot ? "Mengunggah…" : `Ganti ${label.toLowerCase()}`}
-                disabled={uploadingSlot !== null}
-                onChange={(event) => void handleLogoUpload(slot, event.target.files?.[0])}
-              />
-            </div>
-          ))}
-        </section>
-      </div>
+        ))}
+      </section>
     </div>
   );
 }

@@ -373,31 +373,51 @@ function studentIdFromPhotoKey(key: string, prefix: string): string | null {
   return studentId;
 }
 
+async function resolveBackupPhotoRefs(options: {
+  storage: BackupStorage;
+  backupId: string;
+  manifest: BackupSummary;
+}): Promise<Array<{ studentId: string; key: string }>> {
+  if (options.manifest.photoRefs !== undefined) {
+    return options.manifest.photoRefs.map((ref) => ({
+      studentId: ref.studentId,
+      key: ref.key,
+    }));
+  }
+
+  const backupPrefix = `backups/${options.backupId}/photos/`;
+  const backupKeys = await listR2Keys(options.storage, backupPrefix);
+  const refs: Array<{ studentId: string; key: string }> = [];
+  for (const backupKey of backupKeys) {
+    const studentId = studentIdFromPhotoKey(backupKey, backupPrefix);
+    if (studentId) {
+      refs.push({ studentId, key: backupKey });
+    }
+  }
+  return refs;
+}
+
 async function restoreStudentPhotos(options: {
   storage: BackupStorage;
   backupId: string;
+  manifest: BackupSummary;
 }): Promise<number> {
-  const backupPrefix = `backups/${options.backupId}/photos/`;
-  const backupKeys = await listR2Keys(options.storage, backupPrefix);
+  const photoRefs = await resolveBackupPhotoRefs(options);
   const restoredIds = new Set<string>();
 
-  for (const backupKey of backupKeys) {
-    const studentId = studentIdFromPhotoKey(backupKey, backupPrefix);
-    if (!studentId) {
-      continue;
-    }
-    const object = await options.storage.get(backupKey);
+  for (const ref of photoRefs) {
+    const object = await options.storage.get(ref.key);
     if (!object) {
       continue;
     }
     const body = await object.arrayBuffer();
-    await options.storage.put(buildR2Key("students", studentId), body, {
+    await options.storage.put(buildR2Key("students", ref.studentId), body, {
       httpMetadata: {
         contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
         cacheControl: getCacheControlForPrefix("students"),
       },
     });
-    restoredIds.add(studentId);
+    restoredIds.add(ref.studentId);
   }
 
   const liveKeys = await listR2Keys(options.storage, STUDENT_PHOTO_PREFIX);
@@ -424,8 +444,10 @@ export async function previewBackupRestore(options: {
   const { manifest, snapshot } = await loadStoredBackup(options);
   const settings = await loadSchoolSettings(options.firestore);
   const current = await collectSchoolBackupSnapshot(options.firestore);
-  const backupPhotoKeys = await listR2Keys(options.storage, `backups/${options.backupId}/photos/`);
-  const livePhotoKeys = await listR2Keys(options.storage, STUDENT_PHOTO_PREFIX);
+  const [backupPhotoRefs, livePhotoKeys] = await Promise.all([
+    resolveBackupPhotoRefs({ storage: options.storage, backupId: options.backupId, manifest }),
+    listR2Keys(options.storage, STUDENT_PHOTO_PREFIX),
+  ]);
   const livePhotoCount = livePhotoKeys.filter((key) =>
     Boolean(studentIdFromPhotoKey(key, STUDENT_PHOTO_PREFIX)),
   ).length;
@@ -440,7 +462,7 @@ export async function previewBackupRestore(options: {
     },
     backupCounts: {
       ...manifest.counts,
-      ...countsFromSnapshot(snapshot, backupPhotoKeys.length),
+      ...countsFromSnapshot(snapshot, backupPhotoRefs.length),
     },
     warning:
       "Sistem membuat cadangan pengaman lebih dulu. Jika cadangan pengaman gagal, pemulihan dibatalkan.",
@@ -459,7 +481,7 @@ export async function restoreBackupSnapshot(options: {
     throw new RestoreError(BACKUP_STORAGE_UNAVAILABLE_MESSAGE, 503);
   }
 
-  const { snapshot } = await loadStoredBackup({
+  const { manifest, snapshot } = await loadStoredBackup({
     storage: options.storage,
     backupId: options.backupId,
   });
@@ -518,6 +540,7 @@ export async function restoreBackupSnapshot(options: {
     const photoCount = await restoreStudentPhotos({
       storage: options.storage,
       backupId: options.backupId,
+      manifest,
     });
 
     return {

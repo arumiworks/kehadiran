@@ -7,7 +7,11 @@ import {
   ManualAttendanceInputSchema,
   ScanAttendanceInputSchema,
 } from "../../shared/attendance.ts";
-import { DateKeySchema } from "../../shared/schemas.ts";
+import {
+  DateKeySchema,
+  DEFAULT_SCHOOL_SETTINGS,
+  type SchoolSettings,
+} from "../../shared/schemas.ts";
 import {
   canCorrectAttendanceRole,
   canListAttendance,
@@ -20,27 +24,102 @@ import {
   recordDailyArrival,
   resolveSchoolClock,
 } from "../lib/attendance-store.ts";
-import { createWorkerFirestore, requireAuth, type WorkerAppEnv } from "../lib/auth.ts";
-import { rejectWritesDuringRestore } from "../lib/restore-lock.ts";
-import { loadSchoolSettings, loadStaffHomeroomAssignments } from "../lib/school-data.ts";
+import {
+  createWorkerFirestore,
+  requireAuth,
+  type StoredStaffDoc,
+  toStaffProfile,
+  verifySessionAndCsrf,
+  type WorkerAppEnv,
+} from "../lib/auth.ts";
+import type { FirestoreDocumentResult } from "../lib/firestore.ts";
+import {
+  RESTORE_IN_PROGRESS_MESSAGE,
+  RESTORE_LOCK_PATH,
+  type RestoreLockDoc,
+  rejectWritesDuringRestore,
+} from "../lib/restore-lock.ts";
+import {
+  formatSchoolDateKey,
+  hydrateSchoolSettings,
+  loadSchoolSettings,
+  loadStaffHomeroomAssignments,
+} from "../lib/school-data.ts";
+import { clearAuthCookies } from "../lib/session.ts";
 
 function formatValidationMessage(issues: ReadonlyArray<{ message?: string }>): string {
   return issues[0]?.message || "Data kehadiran yang dikirim tidak valid.";
 }
 
-const requireAttendanceAccess = createMiddleware<WorkerAppEnv>(async (context, next) => {
-  const authStaff = context.get("authStaff");
-  if (!canScanAttendance(authStaff)) {
-    return context.json(
-      {
-        code: "FORBIDDEN" as const,
-        message: "Anda tidak memiliki izin untuk mencatat atau membuka pemindai kehadiran.",
-      },
-      403,
-    );
-  }
-  await next();
-});
+function createScanPrefetchMiddleware(options: { checkRestoreLock: boolean }) {
+  return createMiddleware<WorkerAppEnv>(async (context, next) => {
+    const sessionCheck = await verifySessionAndCsrf(context);
+    if (!sessionCheck.ok) {
+      return context.json({ message: sessionCheck.message }, sessionCheck.status);
+    }
+
+    const now = new Date();
+    const speculativeDateKey = formatSchoolDateKey(now, DEFAULT_SCHOOL_SETTINGS.timezone);
+
+    // Wave 1 (ABS-27): read staff profile, restore lock, school settings, and school day in parallel.
+    const [staffSnap, restoreLockSnap, settingsSnap, speculativeDaySnap] = await Promise.all([
+      sessionCheck.firestore.getDocument<StoredStaffDoc>(`staff/${sessionCheck.uid}`),
+      options.checkRestoreLock
+        ? sessionCheck.firestore.getDocument<Partial<RestoreLockDoc>>(RESTORE_LOCK_PATH)
+        : Promise.resolve<FirestoreDocumentResult<Partial<RestoreLockDoc>>>({
+            exists: false,
+            data: null,
+          }),
+      sessionCheck.firestore.getDocument<Partial<SchoolSettings>>("settings/school"),
+      sessionCheck.firestore.getDocument<Record<string, unknown>>(
+        `schoolDays/${speculativeDateKey}`,
+      ),
+    ]);
+
+    if (!staffSnap.exists || !staffSnap.data?.active) {
+      clearAuthCookies(context);
+      return context.json({ message: "Akun staf tidak aktif atau akses telah dicabut." }, 403);
+    }
+
+    const authStaff = toStaffProfile(staffSnap.data);
+    if (options.checkRestoreLock && restoreLockSnap.exists && restoreLockSnap.data?.active) {
+      return context.json({ message: RESTORE_IN_PROGRESS_MESSAGE }, 409);
+    }
+
+    if (!canScanAttendance(authStaff)) {
+      return context.json(
+        {
+          code: "FORBIDDEN" as const,
+          message: "Anda tidak memiliki izin untuk mencatat atau membuka pemindai kehadiran.",
+        },
+        403,
+      );
+    }
+
+    context.set("authStaff", authStaff);
+    context.set("csrfToken", sessionCheck.csrf);
+
+    const settings = hydrateSchoolSettings(settingsSnap);
+    const clock = resolveSchoolClock(now, settings.timezone);
+    const schoolDaySnap =
+      clock.dateKey === speculativeDateKey
+        ? speculativeDaySnap
+        : await sessionCheck.firestore.getDocument<Record<string, unknown>>(
+            `schoolDays/${clock.dateKey}`,
+          );
+
+    context.set("scanPrefetch", {
+      firestore: sessionCheck.firestore,
+      settings,
+      clock,
+      schoolDaySnap,
+    });
+    await next();
+  });
+}
+
+const requireTodayScanPrefetch = createScanPrefetchMiddleware({ checkRestoreLock: false });
+const requireWriteScanPrefetch = createScanPrefetchMiddleware({ checkRestoreLock: true });
 
 const requireAttendanceListAccess = createMiddleware<WorkerAppEnv>(async (context, next) => {
   const authStaff = context.get("authStaff");
@@ -71,20 +150,22 @@ const requireAttendanceCorrectionAccess = createMiddleware<WorkerAppEnv>(async (
 });
 
 export const attendanceRoutes = new Hono<WorkerAppEnv>()
-  .use("*", requireAuth)
-  .use("*", rejectWritesDuringRestore)
-  .get("/today", requireAttendanceAccess, async (context) => {
-    const firestore = createWorkerFirestore(context.env);
-    if (!firestore) {
-      return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+  .get("/today", requireTodayScanPrefetch, async (context) => {
+    const prefetched = context.get("scanPrefetch");
+    if (!prefetched) {
+      return context.json({ message: "Koneksi data sekolah belum siap." }, 503);
     }
 
-    const todayContext = await getTodayAttendanceContext(firestore, new Date());
+    const todayContext = await getTodayAttendanceContext(prefetched.firestore, new Date(), {
+      settings: prefetched.settings,
+      clock: prefetched.clock,
+      schoolDaySnap: prefetched.schoolDaySnap,
+    });
     return context.json(todayContext, 200);
   })
   .post(
     "/scans",
-    requireAttendanceAccess,
+    requireWriteScanPrefetch,
     zValidator("json", ScanAttendanceInputSchema, (result, context) => {
       if (!result.success) {
         return context.json(
@@ -97,20 +178,24 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
       }
     }),
     async (context) => {
-      const firestore = createWorkerFirestore(context.env);
-      if (!firestore) {
-        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      const prefetched = context.get("scanPrefetch");
+      if (!prefetched) {
+        return context.json({ message: "Koneksi data sekolah belum siap." }, 503);
       }
 
       const authStaff = context.get("authStaff");
       const input = context.req.valid("json");
       const outcome = await recordDailyArrival({
-        firestore,
+        firestore: prefetched.firestore,
         actor: authStaff,
         nisn: input.nisn,
         source: "qr_scan",
         reason: null,
-        now: new Date(),
+        prefetched: {
+          settings: prefetched.settings,
+          clock: prefetched.clock,
+          schoolDaySnap: prefetched.schoolDaySnap,
+        },
       });
 
       if (outcome.kind === "rejected") {
@@ -122,7 +207,7 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
   )
   .post(
     "/manual",
-    requireAttendanceAccess,
+    requireWriteScanPrefetch,
     zValidator("json", ManualAttendanceInputSchema, (result, context) => {
       if (!result.success) {
         const firstIssue = result.error.issues[0];
@@ -140,20 +225,24 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
       }
     }),
     async (context) => {
-      const firestore = createWorkerFirestore(context.env);
-      if (!firestore) {
-        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      const prefetched = context.get("scanPrefetch");
+      if (!prefetched) {
+        return context.json({ message: "Koneksi data sekolah belum siap." }, 503);
       }
 
       const authStaff = context.get("authStaff");
       const input = context.req.valid("json");
       const outcome = await recordDailyArrival({
-        firestore,
+        firestore: prefetched.firestore,
         actor: authStaff,
         nisn: input.nisn,
         source: "manual",
         reason: input.reason,
-        now: new Date(),
+        prefetched: {
+          settings: prefetched.settings,
+          clock: prefetched.clock,
+          schoolDaySnap: prefetched.schoolDaySnap,
+        },
       });
 
       if (outcome.kind === "rejected") {
@@ -165,6 +254,8 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
   )
   .get(
     "/",
+    requireAuth,
+    rejectWritesDuringRestore,
     requireAttendanceListAccess,
     zValidator("query", AttendanceListQuerySchema, (result, context) => {
       if (!result.success) {
@@ -191,6 +282,8 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
         staff: authStaff,
         assignments,
         academicYear: settings.academicYear,
+        effectiveDays: settings.effectiveDays,
+        todayDateKey: clock.dateKey,
         dateKey,
         query,
       });
@@ -213,6 +306,8 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
   )
   .patch(
     "/:date/:studentId",
+    requireAuth,
+    rejectWritesDuringRestore,
     requireAttendanceCorrectionAccess,
     zValidator("json", AttendanceCorrectionInputSchema, (result, context) => {
       if (!result.success) {

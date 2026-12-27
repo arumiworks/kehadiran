@@ -1,6 +1,12 @@
-import { TZDate } from "@date-fns/tz";
 import type { AttendanceEntryRecord, AttendanceVisibleClass } from "../../shared/attendance.ts";
-import type { StaffRole, Weekday } from "../../shared/domain.ts";
+import {
+  type ClosedDaySummary,
+  dateKeyToWeekday,
+  inclusiveDayCount,
+  listDateKeysInclusive,
+  resolveSchoolDayState,
+} from "../../shared/calendar.ts";
+import { type StaffRole, WEEKDAY_LABELS } from "../../shared/domain.ts";
 import {
   assignmentCoversAttendanceDate,
   assignmentMatchesClass,
@@ -15,13 +21,9 @@ import type {
 import { REPORT_MAX_RANGE_DAYS } from "../../shared/reports.ts";
 import type { HomeroomAssignment, SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
 import type { ClassRecord, SortDirection } from "../../shared/students.ts";
-import {
-  hydrateAttendanceEntry,
-  resolveSchoolClock,
-  resolveSchoolDayStatus,
-  type SchoolClockSnapshot,
-} from "./attendance-store.ts";
+import { hydrateAttendanceEntry, resolveSchoolClock } from "./attendance-store.ts";
 import type { FirestoreClient } from "./firestore.ts";
+import { loadSchoolDaysInRange } from "./school-calendar.ts";
 import { loadSchoolSettings, loadStaffHomeroomAssignments } from "./school-data.ts";
 import {
   idCollator,
@@ -32,7 +34,6 @@ import {
 
 const DEFAULT_REPORT_LIMIT = 25;
 const MAX_REPORT_LIMIT = 200;
-const JS_DAY_TO_WEEKDAY: readonly Weekday[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const SCHOOL_WIDE_REPORT_ROLES: readonly StaffRole[] = ["headmaster", "tu", "admin"];
 
 export interface AttendanceReportCursor {
@@ -73,51 +74,6 @@ function emptyTotals(): AttendanceReportTotals {
 
 function hasSchoolWideReportAccess(roles: readonly StaffRole[]): boolean {
   return roles.some((role) => SCHOOL_WIDE_REPORT_ROLES.includes(role));
-}
-
-function parseDateKeyParts(dateKey: string): { year: number; month: number; day: number } {
-  const [yearRaw, monthRaw, dayRaw] = dateKey.split("-");
-  return {
-    year: Number(yearRaw),
-    month: Number(monthRaw),
-    day: Number(dayRaw),
-  };
-}
-
-function addUtcDays(dateKey: string, days: number): string {
-  const parts = parseDateKeyParts(dateKey);
-  const next = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + days));
-  return next.toISOString().slice(0, 10);
-}
-
-function inclusiveDayCount(fromDate: string, toDate: string): number {
-  const from = parseDateKeyParts(fromDate);
-  const to = parseDateKeyParts(toDate);
-  const fromUtc = Date.UTC(from.year, from.month - 1, from.day);
-  const toUtc = Date.UTC(to.year, to.month - 1, to.day);
-  return Math.round((toUtc - fromUtc) / 86_400_000) + 1;
-}
-
-function listDateKeysInclusive(fromDate: string, toDate: string): string[] {
-  const keys: string[] = [];
-  let current = fromDate;
-  while (current <= toDate) {
-    keys.push(current);
-    current = addUtcDays(current, 1);
-  }
-  return keys;
-}
-
-function clockForDateKey(dateKey: string, timeZone: string): SchoolClockSnapshot {
-  const parts = parseDateKeyParts(dateKey);
-  const noon = new TZDate(parts.year, parts.month - 1, parts.day, 12, 0, 0, timeZone);
-  const weekday = JS_DAY_TO_WEEKDAY[noon.getDay()] ?? "mon";
-  return {
-    dateKey,
-    timeHHmm: "12:00",
-    weekday,
-    nowIso: new Date(noon.getTime()).toISOString(),
-  };
 }
 
 function encodeReportCursor(cursor: AttendanceReportCursor): string {
@@ -477,9 +433,10 @@ export async function buildAttendanceReport(options: {
     ? []
     : await loadStaffHomeroomAssignments(firestore, settings.academicYear, staff.uid);
 
-  const [classes, students] = await Promise.all([
+  const [classes, students, schoolDaysByDate] = await Promise.all([
     loadClassesForAcademicYear(firestore, settings.academicYear),
     loadStudentsForAcademicYear(firestore, settings.academicYear),
+    loadSchoolDaysInRange(firestore, range.fromDate, range.toDate),
   ]);
 
   const dateKeys = listDateKeysInclusive(range.fromDate, range.toDate);
@@ -524,10 +481,31 @@ export async function buildAttendanceReport(options: {
   }
 
   const buckets = new Map<string, ClassBucket>();
+  const closedDays: ClosedDaySummary[] = [];
+
   for (const dateKey of dateKeys) {
+    if (dateKey > todayClock.dateKey) {
+      continue;
+    }
+
+    const weekday = dateKeyToWeekday(dateKey);
+    const dayStatus = resolveSchoolDayState({
+      dateKey,
+      weekday,
+      effectiveDays: settings.effectiveDays,
+      schoolDay: schoolDaysByDate.get(dateKey) ?? null,
+    });
+
+    if (!dayStatus.isSchoolDay && dayStatus.closedReasonType) {
+      closedDays.push({
+        dateKey,
+        reasonType: dayStatus.closedReasonType,
+        name: dayStatus.holidayName ?? `Hari ${WEEKDAY_LABELS[weekday]} bukan hari sekolah`,
+        kind: dayStatus.holidayKind,
+      });
+    }
+
     const entries = await loadDayEntries(firestore, dateKey);
-    const clock = clockForDateKey(dateKey, settings.timezone);
-    const dayStatus = await resolveSchoolDayStatus(firestore, settings, clock);
     if (!dayStatus.isSchoolDay && entries.length === 0) {
       continue;
     }
@@ -563,29 +541,32 @@ export async function buildAttendanceReport(options: {
       }
     }
 
-    for (const student of students) {
-      if (!student.active) {
-        continue;
-      }
-      if (recordedStudentIds.has(student.id)) {
-        continue;
-      }
-      if (
-        !schoolWide &&
-        !assignmentCoversClassOnDate(
-          assignments,
-          student.classId,
-          student.className,
-          dateKey,
-          settings.academicYear,
-        )
-      ) {
-        continue;
-      }
+    if (dayStatus.isSchoolDay) {
+      for (const student of students) {
+        if (!student.active) {
+          continue;
+        }
+        if (recordedStudentIds.has(student.id)) {
+          continue;
+        }
+        if (
+          !schoolWide &&
+          !assignmentCoversClassOnDate(
+            assignments,
+            student.classId,
+            student.className,
+            dateKey,
+            settings.academicYear,
+          )
+        ) {
+          continue;
+        }
 
-      const existing = buckets.get(bucketKey(dateKey, student.classId));
-      const bucket = existing ?? ensureBucket(buckets, dateKey, student.classId, student.className);
-      bucket.unrecorded += 1;
+        const existing = buckets.get(bucketKey(dateKey, student.classId));
+        const bucket =
+          existing ?? ensureBucket(buckets, dateKey, student.classId, student.className);
+        bucket.unrecorded += 1;
+      }
     }
   }
 
@@ -622,6 +603,7 @@ export async function buildAttendanceReport(options: {
       filteredCount: filtered.length,
       totals,
       visibleClasses,
+      closedDays,
     },
   };
 }

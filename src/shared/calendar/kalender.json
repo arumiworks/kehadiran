@@ -1,0 +1,567 @@
+{
+  "sourceRepo": "arumiworks/kalender",
+  "commit": "9cdb9ab4b759e0030508e4c9ebdf2662e8ee24c7",
+  "pulledAt": "2026-12-27",
+  "regionCodes": ["33", "33.19"],
+  "provinceCode": "33",
+  "national": [
+    {
+      "date": "2026-01-01",
+      "name": "Tahun Baru 2026 Masehi",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-01-16",
+      "name": "Isra Mikraj Nabi Muhammad SAW",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-02-16",
+      "name": "Cuti Bersama Tahun Baru Imlek 2577 Kongzili",
+      "kind": "joint_leave",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-02-17",
+      "name": "Tahun Baru Imlek 2577 Kongzili",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-03-18",
+      "name": "Cuti Bersama Hari Suci Nyepi",
+      "kind": "joint_leave",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-03-19",
+      "name": "Hari Suci Nyepi (Tahun Baru Saka 1948)",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-03-20",
+      "name": "Cuti Bersama Hari Raya Idul Fitri 1447 H",
+      "kind": "joint_leave",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-03-21",
+      "name": "Hari Raya Idul Fitri 1447 H",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-03-22",
+      "name": "Hari Raya Idul Fitri 1447 H",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-03-23",
+      "name": "Cuti Bersama Hari Raya Idul Fitri 1447 H",
+      "kind": "joint_leave",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-03-24",
+      "name": "Cuti Bersama Hari Raya Idul Fitri 1447 H",
+      "kind": "joint_leave",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-04-03",
+      "name": "Wafat Yesus Kristus",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-04-05",
+      "name": "Hari Kebangkitan Yesus Kristus (Paskah)",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-05-01",
+      "name": "Hari Buruh Internasional",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-05-14",
+      "name": "Kenaikan Yesus Kristus",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-05-15",
+      "name": "Cuti Bersama Kenaikan Yesus Kristus",
+      "kind": "joint_leave",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-05-27",
+      "name": "Hari Raya Idul Adha 1447 H",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-05-28",
+      "name": "Cuti Bersama Hari Raya Idul Adha 1447 H",
+      "kind": "joint_leave",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-05-31",
+      "name": "Hari Raya Waisak 2570 BE",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-06-01",
+      "name": "Hari Lahir Pancasila",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-06-16",
+      "name": "Tahun Baru Islam 1448 H (1 Muharam)",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-08-17",
+      "name": "Hari Proklamasi Kemerdekaan RI",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-08-25",
+      "name": "Maulid Nabi Muhammad SAW",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-12-24",
+      "name": "Cuti Bersama Kelahiran Yesus Kristus",
+      "kind": "joint_leave",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2026-12-25",
+      "name": "Kelahiran Yesus Kristus",
+      "kind": "national",
+      "year": 2026,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1497 Tahun 2025, Nomor 2 Tahun 2025, dan Nomor 5 Tahun 2025"
+    },
+    {
+      "date": "2027-01-01",
+      "name": "Tahun Baru 2027 Masehi",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-01-05",
+      "name": "Isra Mikraj Nabi Muhammad SAW",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-02-05",
+      "name": "Tahun Baru Imlek 2578 Kongzili",
+      "kind": "joint_leave",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-02-06",
+      "name": "Tahun Baru Imlek 2578 Kongzili",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-03-08",
+      "name": "Hari Suci Nyepi (Tahun Baru Saka 1949)",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-03-09",
+      "name": "Idulfitri 1448 H",
+      "kind": "joint_leave",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-03-10",
+      "name": "Idulfitri 1448 H",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-03-11",
+      "name": "Idulfitri 1448 H",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-03-12",
+      "name": "Idulfitri 1448 H",
+      "kind": "joint_leave",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-03-15",
+      "name": "Idulfitri 1448 H",
+      "kind": "joint_leave",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-03-25",
+      "name": "Wafat Yesus Kristus",
+      "kind": "joint_leave",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-03-26",
+      "name": "Wafat Yesus Kristus",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-03-28",
+      "name": "Kebangkitan Yesus Kristus (Paskah)",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-05-01",
+      "name": "Hari Buruh Internasional",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-05-06",
+      "name": "Kenaikan Yesus Kristus",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-05-17",
+      "name": "Iduladha 1448 H",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-05-18",
+      "name": "Iduladha 1448 H",
+      "kind": "joint_leave",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-05-19",
+      "name": "Hari Raya Waisak 2571 BE",
+      "kind": "joint_leave",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-05-20",
+      "name": "Hari Raya Waisak 2571 BE",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-06-01",
+      "name": "Hari Lahir Pancasila",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-06-06",
+      "name": "1 Muharam Tahun Baru Islam 1449 H",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-08-15",
+      "name": "Maulid Nabi Muhammad SAW",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-08-17",
+      "name": "Proklamasi Kemerdekaan",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-12-24",
+      "name": "Kelahiran Yesus Kristus (Natal)",
+      "kind": "joint_leave",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-12-25",
+      "name": "Kelahiran Yesus Kristus (Natal)",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    },
+    {
+      "date": "2027-12-26",
+      "name": "Isra Mikraj Nabi Muhammad SAW",
+      "kind": "national",
+      "year": 2027,
+      "estimate": false,
+      "source": "SKB 3 Menteri",
+      "legal": "SKB 3 Menteri Nomor 1205 Tahun 2026, Nomor 3 Tahun 2026, dan Nomor 2 Tahun 2026"
+    }
+  ],
+  "regional": [],
+  "schoolCalendars": [
+    {
+      "code": "33",
+      "schoolYear": "2025/2026",
+      "from": "2026-01-01",
+      "until": "2026-07-12",
+      "applies": "Kalender ini berlaku untuk SMA, SMK, dan SLB. Kabupaten dan kota dapat memakainya sebagai rujukan untuk SD dan SMP.",
+      "note": "Data tahun ajaran ini mulai dari 1 Januari 2026.",
+      "periods": [
+        {
+          "from": "2026-01-01",
+          "until": "2026-01-02",
+          "name": "Libur akhir semester gasal",
+          "week": 5
+        },
+        {
+          "from": "2026-01-01",
+          "until": "2026-01-03",
+          "name": "Libur akhir semester gasal",
+          "week": 6
+        },
+        {
+          "from": "2026-03-16",
+          "until": "2026-03-20",
+          "name": "Libur Idul Fitri"
+        },
+        {
+          "from": "2026-03-23",
+          "until": "2026-03-28",
+          "name": "Libur Idul Fitri"
+        },
+        {
+          "from": "2026-06-22",
+          "until": "2026-07-10",
+          "name": "Libur akhir tahun ajaran",
+          "week": 5
+        },
+        {
+          "from": "2026-06-22",
+          "until": "2026-07-11",
+          "name": "Libur akhir tahun ajaran",
+          "week": 6
+        }
+      ]
+    },
+    {
+      "code": "33",
+      "schoolYear": "2026/2027",
+      "from": "2026-07-13",
+      "until": "2027-07-11",
+      "applies": "Kalender ini berlaku untuk SMA, SMK, dan SLB. Kabupaten dan kota dapat memakainya sebagai rujukan untuk SD dan SMP.",
+      "note": "Libur Ramadan dan Idul Fitri 2027 dapat berubah setelah pemerintah menetapkannya.",
+      "periods": [
+        {
+          "from": "2026-12-21",
+          "until": "2027-01-01",
+          "name": "Libur akhir semester gasal",
+          "week": 5
+        },
+        {
+          "from": "2026-12-21",
+          "until": "2027-01-02",
+          "name": "Libur akhir semester gasal",
+          "week": 6
+        },
+        {
+          "from": "2027-02-10",
+          "until": "2027-02-10",
+          "name": "Perkiraan libur awal Ramadan",
+          "estimate": true
+        },
+        {
+          "from": "2027-03-09",
+          "until": "2027-03-09",
+          "name": "Libur sebelum Idul Fitri",
+          "estimate": true
+        },
+        {
+          "from": "2027-03-12",
+          "until": "2027-03-13",
+          "name": "Libur sesudah Idul Fitri",
+          "estimate": true
+        },
+        {
+          "from": "2027-06-21",
+          "until": "2027-07-09",
+          "name": "Libur akhir tahun ajaran",
+          "week": 5
+        },
+        {
+          "from": "2027-06-21",
+          "until": "2027-07-10",
+          "name": "Libur akhir tahun ajaran",
+          "week": 6
+        }
+      ]
+    }
+  ]
+}

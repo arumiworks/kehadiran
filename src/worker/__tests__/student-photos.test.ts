@@ -709,4 +709,105 @@ describe("Student photo API", () => {
     expect(deleteBima.status).toBe(200);
     expect(r2Objects.has(`students/${bima.id}`)).toBe(false);
   });
+
+  it("mencocokkan NISN massal lewat POST /api/students/photos/match untuk TU/admin, menolak guru piket (403) dan >200 NISN (400), serta menulis salinan photo-store (ABS-29)", async () => {
+    const { tu, duty } = await seedSchoolAndStaff();
+
+    const aisyahRes = await createStudentAsTu(tu, {
+      nisn: "0091234561",
+      name: "Aisyah Putri Ramadhani",
+      gender: "P",
+      classId: "2026-2027_7a",
+      active: true,
+    });
+    const aisyah = ((await aisyahRes.json()) as { student: StudentRecord }).student;
+
+    const uploadRes = await app.request(
+      `${ORIGIN}/api/students/${aisyah.id}/photo`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "image/png",
+          Cookie: tu.cookie,
+          "x-csrf-token": tu.csrf,
+          Origin: ORIGIN,
+        },
+        body: TINY_PNG,
+      },
+      env,
+    );
+    expect(uploadRes.status).toBe(200);
+    const hasBackupStoreCopy = [...r2Objects.keys()].some((k) =>
+      k.startsWith(`backups/photo-store/${aisyah.id}__`),
+    );
+    expect(hasBackupStoreCopy).toBe(true);
+
+    const matchRes = await app.request(
+      `${ORIGIN}/api/students/photos/match`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: tu.cookie,
+          "x-csrf-token": tu.csrf,
+          Origin: ORIGIN,
+        },
+        body: JSON.stringify({ nisns: ["0091234561", "0099999999"] }),
+      },
+      env,
+    );
+    expect(matchRes.status).toBe(200);
+    const matchBody = (await matchRes.json()) as {
+      matches: Array<{
+        nisn: string;
+        studentId: string;
+        name: string;
+        className: string;
+        hasPhoto: boolean;
+      }>;
+    };
+    expect(matchBody.matches).toEqual([
+      {
+        nisn: "0091234561",
+        studentId: aisyah.id,
+        name: "Aisyah Putri Ramadhani",
+        className: "7A",
+        hasPhoto: true,
+      },
+    ]);
+
+    const dutyMatch = await app.request(
+      `${ORIGIN}/api/students/photos/match`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: duty.cookie,
+          "x-csrf-token": duty.csrf,
+          Origin: ORIGIN,
+        },
+        body: JSON.stringify({ nisns: ["0091234561"] }),
+      },
+      env,
+    );
+    expect(dutyMatch.status).toBe(403);
+
+    const tooMany = await app.request(
+      `${ORIGIN}/api/students/photos/match`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: tu.cookie,
+          "x-csrf-token": tu.csrf,
+          Origin: ORIGIN,
+        },
+        body: JSON.stringify({
+          nisns: Array.from({ length: 201 }, (_, idx) => `0091000${String(idx).padStart(3, "0")}`),
+        }),
+      },
+      env,
+    );
+    expect(tooMany.status).toBe(400);
+  });
 });

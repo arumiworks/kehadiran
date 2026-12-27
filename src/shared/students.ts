@@ -300,3 +300,25 @@ export const ImportCommitResultSchema = z.object({
   conflicts: z.array(ImportCommitConflictSchema),
 });
 export type ImportCommitResult = z.infer<typeof ImportCommitResultSchema>;
+
+export const MatchStudentPhotosInputSchema = z.object({
+  nisns: z
+    .array(NisnSchema)
+    .min(1, "Pilih minimal satu berkas foto dengan NISN 10 digit.")
+    .max(200, "Maksimal 200 NISN dalam satu kali pemeriksaan."),
+});
+export type MatchStudentPhotosInput = z.infer<typeof MatchStudentPhotosInputSchema>;
+
+export const MatchedStudentPhotoItemSchema = z.object({
+  nisn: NisnSchema,
+  studentId: z.string().min(1),
+  name: z.string().min(1),
+  className: z.string().min(1),
+  hasPhoto: z.boolean(),
+});
+export type MatchedStudentPhotoItem = z.infer<typeof MatchedStudentPhotoItemSchema>;
+
+export const MatchStudentPhotosResponseSchema = z.object({
+  matches: z.array(MatchedStudentPhotoItemSchema),
+});
+export type MatchStudentPhotosResponse = z.infer<typeof MatchStudentPhotosResponseSchema>;

@@ -197,6 +197,9 @@ describe("Carbon /scan camera lifecycle on a school day", () => {
         body: JSON.stringify({ nisn: "0091234562" }),
       }),
     );
+    expect(
+      requests.filter((r) => r.path === "/api/attendance/today" && r.method === "GET"),
+    ).toHaveLength(1);
 
     const cameraSelect = await screen.findByLabelText("Kamera yang dipakai");
     fireEvent.change(cameraSelect, { target: { value: "cam-front" } });

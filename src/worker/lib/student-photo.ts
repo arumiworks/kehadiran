@@ -1,6 +1,7 @@
 import { buildR2Key, getCacheControlForPrefix } from "./r2.ts";
 
 export const STUDENT_PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+export const BACKUP_PHOTO_STORE_PREFIX = "backups/photo-store/";
 
 export const STUDENT_PHOTO_CONTENT_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 export type StudentPhotoContentType = (typeof STUDENT_PHOTO_CONTENT_TYPES)[number];
@@ -15,6 +16,22 @@ export interface StudentPhotoObject {
 
 export function studentPhotoKey(studentId: string): string {
   return buildR2Key("students", studentId);
+}
+
+export function sanitizePhotoVersion(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/[^a-zA-Z0-9]+/g, "")
+    .slice(0, 48);
+  return cleaned || "v0";
+}
+
+export function backupPhotoStoreKey(studentId: string, versionToken: string): string {
+  return buildR2Key(
+    "backups",
+    "photo-store",
+    `${studentId}__${sanitizePhotoVersion(versionToken)}`,
+  );
 }
 
 export function normalizeStudentPhotoContentType(raw: string): string {
@@ -142,6 +159,23 @@ export async function putStudentPhoto(
     httpMetadata: {
       contentType,
       cacheControl: getCacheControlForPrefix("students"),
+    },
+  });
+  return key;
+}
+
+export async function putStudentPhotoBackupCopy(
+  storage: Pick<R2Bucket, "put">,
+  studentId: string,
+  versionToken: string,
+  bytes: ArrayBuffer,
+  contentType: StudentPhotoContentType | string,
+): Promise<string> {
+  const key = backupPhotoStoreKey(studentId, versionToken);
+  await storage.put(key, bytes, {
+    httpMetadata: {
+      contentType,
+      cacheControl: getCacheControlForPrefix("backups"),
     },
   });
   return key;

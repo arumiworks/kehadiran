@@ -132,7 +132,8 @@ describe("staff screens", () => {
     ["/attendance", "Absensi kelas", "Bima Adi Nugraha"],
     ["/students", "Data siswa", "Bima Adi Nugraha"],
     ["/reports", "Rekap kehadiran", "Jumlah"],
-    ["/admin", "Administrasi", "Hari Kemerdekaan"],
+    ["/calendar", "Kalender sekolah", "Hari Kemerdekaan"],
+    ["/admin", "Administrasi", "Batas datang tepat waktu"],
   ])("%s shows its data, one primary button, and no English", async (path, heading, text) => {
     await openScreen(path, heading);
     expect((await screen.findAllByText(new RegExp(text))).length).toBeGreaterThan(0);
@@ -250,6 +251,57 @@ describe("dialogs", () => {
     fireEvent.change(field, { target: { value: "SMP Negeri 1 Dawe Kudus" } });
     expect(submit).toHaveProperty("disabled", false);
     expect(requests.filter((request) => request.method === "POST")).toEqual([]);
+    expect(within(dialog).queryByRole("columnheader", { name: "No." })).toBeNull();
+    expectCleanScreen();
+  });
+
+  it("shows No. columns on staff tables, renumbers staff after sorting, and leaves Restore without No.", async () => {
+    await openScreen("/students", "Data siswa");
+    await screen.findAllByText("Bima Adi Nugraha");
+    expect(screen.getByRole("columnheader", { name: "No." })).toBeTruthy();
+
+    await openScreen("/attendance", "Absensi kelas");
+    await screen.findAllByText("Bima Adi Nugraha");
+    expect(screen.getAllByRole("columnheader", { name: "No." }).length).toBeGreaterThan(0);
+
+    await openScreen("/reports", "Rekap kehadiran");
+    await screen.findAllByText("Jumlah");
+    expect(screen.getAllByRole("columnheader", { name: "No." }).length).toBeGreaterThan(0);
+
+    await openScreen("/admin", "Administrasi");
+    fireEvent.click(await screen.findByRole("tab", { name: "Akun staf" }));
+    const staffTable = await screen.findByRole("table", { name: "Daftar akun staf" });
+    expect(within(staffTable).getByRole("columnheader", { name: "No." })).toBeTruthy();
+    const firstRowBefore = within(staffTable).getAllByRole("row")[1];
+    expect(firstRowBefore?.querySelector("td")?.textContent).toBe("1");
+    fireEvent.click(within(staffTable).getByRole("button", { name: /Staf/ }));
+    const firstRowAfter = within(staffTable).getAllByRole("row")[1];
+    expect(firstRowAfter?.querySelector("td")?.textContent).toBe("1");
+
+    fireEvent.click(await screen.findByRole("tab", { name: "Cadangan data" }));
+    const backupTable = await screen.findByRole("table", { name: "Daftar cadangan" });
+    expect(within(backupTable).getByRole("columnheader", { name: "No." })).toBeTruthy();
+  });
+
+  it("opens calendar add dialog and bulk photo dialog with clean Indonesian copy", async () => {
+    await openScreen("/calendar", "Kalender sekolah");
+    await screen.findByText("Hari Kemerdekaan");
+    const addDialog = await openDialog("Tambah hari libur", "Tambah hari libur");
+    expect(primaryButtons(addDialog).length).toBeLessThanOrEqual(1);
+    expectCleanScreen();
+  });
+
+  it("opens Unggah foto sekaligus dialog from Data siswa menu with clean copy", async () => {
+    await openScreen("/students", "Data siswa");
+    await screen.findAllByText("Bima Adi Nugraha");
+    fireEvent.click(screen.getByRole("button", { name: "Lainnya" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Unggah foto sekaligus" }));
+    const heading = await screen.findByRole("heading", { name: "Unggah foto siswa sekaligus" });
+    const dialog = heading.closest<HTMLElement>(".cds--modal");
+    expect(dialog).not.toBeNull();
+    if (dialog) {
+      expect(primaryButtons(dialog).length).toBeLessThanOrEqual(1);
+    }
     expectCleanScreen();
   });
 });

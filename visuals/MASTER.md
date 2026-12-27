@@ -52,7 +52,7 @@ Make an image only for a task whose catalog status is Allowed. Other needs use c
 | `login-scene`      | `/login`                               | One calm school arrival scene                         | `4:3`  | Allowed                                                              |
 | `og-support`       | Share card                             | Background or supporting object behind a real UI crop | `16:9` | Allowed as a layer, not a UI replacement                             |
 | `changelog-cover`  | Release-note cover                     | Supporting object beside a real UI crop               | `16:9` | Allowed as a layer                                                   |
-| `school-mark`      | Navigation, favicon, QR card           | SMP 1 Dawe emblem                                     | —      | Forbidden. Use `public/brand/logo-smp-1-dawe-square.jpg`             |
+| `school-mark`      | Navigation, favicon, QR card           | SMP 1 Dawe emblem                                     | —      | Forbidden. Use `public/brand/logo-smp-1-dawe-square.png`             |
 | `prima-landscape`  | Sign-in, PDF header, flyer             | PRIMA landscape logo                                  | —      | Forbidden. Use `public/brand/logo-prima-landscape.png`               |
 | `student-photo`    | Student data                           | Profile photo                                         | —      | Forbidden for image models. Uploaded school photos are allowed       |
 | `qr-code`          | Student card                           | NISN QR code                                          | —      | Forbidden. Created by the `qrcode` library                           |
@@ -80,7 +80,7 @@ Empty states that already exist in code and may receive an image: no students, n
 ## 5. Privacy, brand, and honesty
 
 - Do not use a real student's name, NISN, photo, or face. Sample data in screenshots stays fictional and is captured from the app, not drawn by a model.
-- The only valid square emblem is `public/brand/logo-smp-1-dawe-square.jpg`, or an Admin upload in R2.
+- The only valid square emblem is `public/brand/logo-smp-1-dawe-square.png`, or an Admin upload in R2.
 - The only valid PRIMA landscape logo is `public/brand/logo-prima-landscape.png`, or an Admin upload in R2.
 - An image must not show a feature that does not exist.
 - Model output that contains writing is usually misspelled. Reject an image that contains text.

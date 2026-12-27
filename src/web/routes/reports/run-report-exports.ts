@@ -93,6 +93,7 @@ export async function downloadRecapXlsx(options: {
     generatedAtLabel: formatGeneratedAtLabel(options.session.school.timezone),
     totals: report.totals,
     rows: report.rows,
+    closedDays: report.closedDays,
   });
   const filename = recapFilename(report, options.filters, "xlsx");
   await completeStaffDownload({
@@ -127,6 +128,7 @@ export async function downloadRecapPdf(options: {
     logoDataUrl,
     totals: report.totals,
     rows: report.rows,
+    closedDays: report.closedDays,
   });
   const filename = recapFilename(report, options.filters, "pdf");
   await completeStaffDownload({

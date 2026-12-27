@@ -1,3 +1,4 @@
+import type { ClosedDaySummary } from "@shared/calendar";
 import type { AttendanceReportRow, AttendanceReportTotals } from "@shared/reports";
 
 const INDONESIAN_MONTHS = [
@@ -16,6 +17,7 @@ const INDONESIAN_MONTHS = [
 ] as const;
 
 const RECAP_COLUMNS = [
+  "No.",
   "Tanggal",
   "Kelas",
   "Hadir",
@@ -60,6 +62,15 @@ function formatExportPeriod(fromDate: string, toDate: string): string {
   return `${formatExportDate(fromDate)} sampai ${formatExportDate(toDate)}`;
 }
 
+function formatClosedDaysNote(closedDays: readonly ClosedDaySummary[]): string {
+  const preview = closedDays
+    .slice(0, 6)
+    .map((day) => `${formatExportDate(day.dateKey)} (${day.name})`)
+    .join(", ");
+  const more = closedDays.length > 6 ? `, dan ${closedDays.length - 6} hari lainnya` : "";
+  return `Hari libur tidak dihitung (${closedDays.length} hari): ${preview}${more}.`;
+}
+
 /**
  * Membuat berkas Excel rekap kehadiran. Kolom nomor induk siswa tidak disertakan.
  */
@@ -72,6 +83,7 @@ export async function buildRecapXlsxBlob(input: {
   generatedAtLabel: string;
   totals: AttendanceReportTotals;
   rows: AttendanceReportRow[];
+  closedDays?: ClosedDaySummary[];
 }): Promise<Blob> {
   const ExcelJS = await loadExcelJs();
   const workbook = new ExcelJS.Workbook();
@@ -83,6 +95,7 @@ export async function buildRecapXlsxBlob(input: {
   });
 
   worksheet.columns = [
+    { width: 7 },
     { width: 22 },
     { width: 16 },
     { width: 12 },
@@ -94,25 +107,35 @@ export async function buildRecapXlsxBlob(input: {
     { width: 18 },
   ];
 
-  worksheet.mergeCells("A1:I1");
+  worksheet.mergeCells("A1:J1");
   worksheet.getCell("A1").value = input.schoolName;
   worksheet.getCell("A1").font = { bold: true, size: 14, color: { argb: "FF102432" } };
 
-  worksheet.mergeCells("A2:I2");
+  worksheet.mergeCells("A2:J2");
   worksheet.getCell("A2").value = "Rekap kehadiran";
   worksheet.getCell("A2").font = { bold: true, size: 12, color: { argb: "FF14496B" } };
 
-  worksheet.mergeCells("A3:I3");
+  worksheet.mergeCells("A3:J3");
   worksheet.getCell("A3").value =
     `Tahun ajaran ${input.academicYear} · ${formatExportPeriod(input.fromDate, input.toDate)} · ${input.classLabel}`;
 
-  worksheet.mergeCells("A4:I4");
+  worksheet.mergeCells("A4:J4");
   worksheet.getCell("A4").value = `Dibuat ${input.generatedAtLabel}`;
   worksheet.getCell("A4").font = { color: { argb: "FF3D5566" } };
 
+  if (input.closedDays && input.closedDays.length > 0) {
+    worksheet.mergeCells("A5:J5");
+    worksheet.getCell("A5").value = formatClosedDaysNote(input.closedDays);
+    worksheet.getCell("A5").font = { color: { argb: "FF3D5566" } };
+  }
+
   const headerRow = worksheet.getRow(6);
   RECAP_COLUMNS.forEach((label, index) => {
-    headerRow.getCell(index + 1).value = label;
+    const cell = headerRow.getCell(index + 1);
+    cell.value = label;
+    if (index === 0) {
+      cell.alignment = { horizontal: "right" };
+    }
   });
   headerRow.font = { bold: true, color: { argb: "FF102432" } };
   headerRow.fill = {
@@ -122,8 +145,9 @@ export async function buildRecapXlsxBlob(input: {
   };
   headerRow.commit();
 
-  for (const row of input.rows) {
-    worksheet.addRow([
+  input.rows.forEach((row, index) => {
+    const added = worksheet.addRow([
+      { formula: "ROW()-6", result: index + 1 },
       formatExportDate(row.dateKey),
       row.className,
       row.present,
@@ -134,9 +158,14 @@ export async function buildRecapXlsxBlob(input: {
       row.unrecorded,
       row.totalArrivals,
     ]);
-  }
+    const noCell = added.getCell(1);
+    noCell.numFmt = "0";
+    noCell.alignment = { horizontal: "right" };
+    added.commit();
+  });
 
   const totalsRow = worksheet.addRow([
+    "",
     "Jumlah",
     "",
     input.totals.present,

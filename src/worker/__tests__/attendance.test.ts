@@ -35,6 +35,12 @@ function matchesFilter(data: Record<string, unknown>, where?: StructuredQuery["w
     if (where.fieldFilter.op === "EQUAL") {
       return fieldValue === target;
     }
+    if (where.fieldFilter.op === "GREATER_THAN_OR_EQUAL") {
+      return String(fieldValue ?? "") >= String(target ?? "");
+    }
+    if (where.fieldFilter.op === "LESS_THAN_OR_EQUAL") {
+      return String(fieldValue ?? "") <= String(target ?? "");
+    }
     return false;
   }
   if (where.compositeFilter) {
@@ -317,8 +323,10 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
             return new Response("{}", { status: 200 });
           }
 
-          if (decodedPath.endsWith(":runQuery")) {
-            const targetWithoutSuffix = decodedPath.slice(0, -":runQuery".length);
+          if (decodedPath.endsWith(":runQuery") || decodedPath.endsWith(":runAggregationQuery")) {
+            const isAggregation = decodedPath.endsWith(":runAggregationQuery");
+            const suffix = isAggregation ? ":runAggregationQuery" : ":runQuery";
+            const targetWithoutSuffix = decodedPath.slice(0, -suffix.length);
             const parentRel =
               targetWithoutSuffix === dbRoot
                 ? ""
@@ -326,14 +334,23 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
                   ? targetWithoutSuffix.slice(dbPrefix.length)
                   : "";
 
-            const { structuredQuery } = JSON.parse(String(init?.body ?? "{}")) as {
-              structuredQuery: StructuredQuery;
+            const parsedBody = JSON.parse(String(init?.body ?? "{}")) as {
+              structuredQuery?: StructuredQuery;
+              structuredAggregationQuery?: {
+                structuredQuery: StructuredQuery;
+                aggregations: Array<{ alias: string; count?: Record<string, never> }>;
+              };
             };
-            const collectionId = structuredQuery.from[0]?.collectionId ?? "";
+            const structuredQuery = isAggregation
+              ? parsedBody.structuredAggregationQuery?.structuredQuery
+              : parsedBody.structuredQuery;
+            const collectionId = structuredQuery?.from[0]?.collectionId ?? "";
             const prefix = parentRel ? `${parentRel}/${collectionId}/` : `${collectionId}/`;
 
-            const results: Array<{
-              document: { name: string; fields: Record<string, FirestoreValue> };
+            const matched: Array<{
+              docPath: string;
+              fields: Record<string, FirestoreValue>;
+              decoded: Record<string, unknown>;
             }> = [];
 
             for (const [docPath, doc] of docs.entries()) {
@@ -345,22 +362,61 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
                 continue;
               }
               const decoded = decodeFirestoreFields(doc.fields);
-              if (matchesFilter(decoded, structuredQuery.where)) {
-                results.push({
-                  document: { name: `${dbPrefix}${docPath}`, fields: doc.fields },
-                });
-              }
-              if (structuredQuery.limit && results.length >= structuredQuery.limit) {
-                break;
+              if (matchesFilter(decoded, structuredQuery?.where)) {
+                matched.push({ docPath, fields: doc.fields, decoded });
               }
             }
 
-            if (results.length === 0) {
+            if (isAggregation) {
+              const alias =
+                parsedBody.structuredAggregationQuery?.aggregations[0]?.alias ?? "total";
+              return new Response(
+                JSON.stringify([
+                  {
+                    result: {
+                      aggregateFields: {
+                        [alias]: { integerValue: String(matched.length) },
+                      },
+                    },
+                  },
+                ]),
+                { status: 200 },
+              );
+            }
+
+            if (structuredQuery?.orderBy && structuredQuery.orderBy.length > 0) {
+              matched.sort((left, right) => {
+                for (const order of structuredQuery.orderBy ?? []) {
+                  const key = order.field.fieldPath;
+                  const a = String(left.decoded[key] ?? "");
+                  const b = String(right.decoded[key] ?? "");
+                  const cmp = a.localeCompare(b);
+                  if (cmp !== 0) {
+                    return order.direction === "DESCENDING" ? -cmp : cmp;
+                  }
+                }
+                return 0;
+              });
+            }
+
+            const limited =
+              structuredQuery?.limit !== undefined
+                ? matched.slice(0, structuredQuery.limit)
+                : matched;
+
+            if (limited.length === 0) {
               return new Response(JSON.stringify([{ readTime: new Date().toISOString() }]), {
                 status: 200,
               });
             }
-            return new Response(JSON.stringify(results), { status: 200 });
+            return new Response(
+              JSON.stringify(
+                limited.map((item) => ({
+                  document: { name: `${dbPrefix}${item.docPath}`, fields: item.fields },
+                })),
+              ),
+              { status: 200 },
+            );
           }
 
           const relPath = decodedPath.slice(dbPrefix.length);
@@ -557,6 +613,9 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
       date: "2026-08-17",
       name: "Hari Kemerdekaan Republik Indonesia",
       type: "holiday",
+      kind: "national",
+      source: "manual",
+      groupId: null,
       updatedAt: "2026-08-01T00:00:00.000Z",
       updatedBy: "staff-admin-rina",
     };
@@ -958,5 +1017,125 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
     expect(todayBody.recentEntries).toHaveLength(20);
     expect(todayBody.recentEntries[0]?.studentName).toBe("Siswa Contoh 25");
     expect(todayBody.recentEntries[19]?.studentName).toBe("Siswa Contoh 06");
+  });
+
+  it("menjalankan pindai dalam 5 gelombang paralel (~200ms pada latensi 40ms) dan /today 700 siswa dengan agregasi count + limit 20 (ABS-27)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-08-16T23:50:00.000Z"));
+
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "rina.admin",
+      roles: ["admin"],
+    });
+
+    // 700 entries seeded for today (550 present, 150 late)
+    for (let i = 1; i <= 700; i += 1) {
+      const id = `stu-bulk-${String(i).padStart(3, "0")}`;
+      const isLate = i > 550;
+      const entry: AttendanceEntryRecord = {
+        id,
+        dateKey: "2026-08-17",
+        studentId: id,
+        nisn: `0097${String(i).padStart(6, "0")}`,
+        studentName: `Siswa Uji ${String(i).padStart(3, "0")}`,
+        classId: "2026-2027_7a",
+        className: "7A",
+        academicYear: "2026/2027",
+        status: isLate ? "late" : "present",
+        arrivalTime: isLate ? "07:05" : "06:45",
+        lateThresholdTime: "07:00",
+        source: "qr_scan",
+        reason: null,
+        recordedAt: `2026-08-16T23:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`,
+        recordedBy: "staff-admin-rina",
+        recordedByName: "Rina Kusuma, S.Pd.",
+        updatedAt: `2026-08-16T23:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`,
+        updatedBy: "staff-admin-rina",
+      };
+      putDoc(
+        `attendanceDays/2026-08-17/entries/${id}`,
+        entry as unknown as Record<string, unknown>,
+      );
+    }
+
+    const baseFetch = globalThis.fetch;
+    let aggregationCalls = 0;
+    let entryRunQueryLimit: number | undefined;
+    let firestoreCallsOnScan = 0;
+    let measuringScan = false;
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+        );
+        if (url.hostname === "firestore.googleapis.com") {
+          const decodedPath = decodeURIComponent(url.pathname.replace(/^\/v1\//, ""));
+          if (decodedPath.endsWith(":runAggregationQuery")) {
+            aggregationCalls += 1;
+          }
+          if (decodedPath.endsWith(":runQuery")) {
+            const parsed = JSON.parse(String(init?.body ?? "{}")) as {
+              structuredQuery?: StructuredQuery;
+            };
+            if (parsed.structuredQuery?.from[0]?.collectionId === "entries") {
+              entryRunQueryLimit = parsed.structuredQuery.limit;
+            }
+          }
+          if (measuringScan) {
+            firestoreCallsOnScan += 1;
+            await sleep(40);
+          }
+        }
+        return baseFetch(input, init);
+      }),
+    );
+
+    const todayRes = await app.request(
+      `${ORIGIN}/api/attendance/today`,
+      { method: "GET", headers: { Cookie: adminHeaders.Cookie ?? "" } },
+      env,
+    );
+    expect(todayRes.status).toBe(200);
+    const todayBody = (await todayRes.json()) as AttendanceTodayContext;
+    expect(todayBody.counts).toEqual({
+      present: 550,
+      late: 150,
+      totalArrivals: 700,
+    });
+    expect(todayBody.recentEntries).toHaveLength(20);
+    expect(aggregationCalls).toBe(2);
+    expect(entryRunQueryLimit).toBe(20);
+
+    // Measure scan POST latency with 40ms per Firestore call (expected 5 waves ~ 200ms vs 9 sequential ~ 360ms).
+    // Wave 1 (parallel): staff, restoreLock, settings, schoolDay
+    // Wave 2: beginTransaction
+    // Wave 3: studentNisns/{nisn}
+    // Wave 4 (parallel): students/{id}, entries/{id}
+    // Wave 5: commit
+    measuringScan = true;
+    const t0 = performance.now();
+    const scanRes = await app.request(
+      `${ORIGIN}/api/attendance/scans`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ nisn: "0091234561" }),
+      },
+      env,
+    );
+    const elapsedMs = Math.round(performance.now() - t0);
+    measuringScan = false;
+    expect(scanRes.status).toBe(201);
+    expect(firestoreCallsOnScan).toBe(9);
+    expect(elapsedMs).toBeGreaterThanOrEqual(180);
+    expect(elapsedMs).toBeLessThan(320);
+    console.info(
+      `[ABS-27] scan elapsed=${elapsedMs}ms (9 Firestore calls at 40ms simulated latency, 5 waves); /today aggregationCalls=${aggregationCalls}, limit=${entryRunQueryLimit}`,
+    );
   });
 });

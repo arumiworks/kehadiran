@@ -174,6 +174,9 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
       date: "2026-08-17",
       name: "Hari Kemerdekaan",
       type: "holiday",
+      kind: "national",
+      source: "manual",
+      groupId: null,
       updatedAt: seededAt,
       updatedBy: "staff-admin-rina",
     };
@@ -566,7 +569,12 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
     });
 
     const created = await createBackup(adminHeaders);
-    expect(r2Objects.has(`backups/${created.backup.id}/photos/stu-aisyah`)).toBe(true);
+    const manifestJson = JSON.parse(
+      new TextDecoder().decode(r2Objects.get(`backups/${created.backup.id}/manifest.json`)?.data),
+    ) as { photoRefs?: Array<{ studentId: string; key: string }> };
+    const aisyahRef = manifestJson.photoRefs?.find((ref) => ref.studentId === "stu-aisyah");
+    expect(aisyahRef?.key.startsWith("backups/photo-store/stu-aisyah__")).toBe(true);
+    expect(aisyahRef ? r2Objects.has(aisyahRef.key) : false).toBe(true);
 
     const preview = await app.request(
       `${ORIGIN}/api/admin/backups/${created.backup.id}/restore-preview`,
@@ -738,5 +746,56 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
     const body = (await blocked.json()) as { message: string };
     expect(body.message).toContain("Pemulihan data sekolah sedang berjalan");
     expect(body.message).toContain("Anda");
+  });
+
+  it("memulihkan cadangan lama tanpa photoRefs dari backups/{id}/photos/ (ABS-29)", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    const created = await createBackup(adminHeaders);
+    const manifestKey = `backups/${created.backup.id}/manifest.json`;
+    const parsedManifest = JSON.parse(
+      new TextDecoder().decode(r2Objects.get(manifestKey)?.data),
+    ) as Record<string, unknown>;
+    delete parsedManifest.photoRefs;
+    r2Objects.set(manifestKey, {
+      data: new TextEncoder().encode(`${JSON.stringify(parsedManifest)}\n`).buffer,
+      metadata: { contentType: "application/json; charset=utf-8" },
+    });
+
+    const legacyPhotoBytes = new TextEncoder().encode("foto-legacy-aisyah").buffer;
+    r2Objects.set(`backups/${created.backup.id}/photos/stu-aisyah`, {
+      data: legacyPhotoBytes,
+      metadata: { contentType: "image/jpeg" },
+    });
+    r2Objects.delete("students/stu-aisyah");
+
+    const previewRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore-preview`,
+      { method: "GET", headers: { Cookie: adminHeaders.Cookie ?? "" } },
+      env,
+    );
+    expect(previewRes.status).toBe(200);
+    const previewBody = (await previewRes.json()) as BackupRestorePreview;
+    expect(previewBody.backupCounts.photos).toBe(1);
+
+    const restoreRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restoreRes.status).toBe(200);
+    expect(r2Objects.has("students/stu-aisyah")).toBe(true);
+    expect(new TextDecoder().decode(r2Objects.get("students/stu-aisyah")?.data)).toBe(
+      "foto-legacy-aisyah",
+    );
   });
 });

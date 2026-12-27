@@ -1,10 +1,16 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import {
+  hydrateSchoolDayEntry,
+  ImportHolidaysInputSchema,
+  listDateKeysInclusive,
+  resolveAcademicYearDateRange,
+  type SchoolDayEntry,
+} from "../../shared/calendar.ts";
 import { normalizeClassId, normalizeEmail, normalizeUsername } from "../../shared/domain.ts";
 import {
   CreateStaffInputSchema,
   DateKeySchema,
-  type HolidayEntry,
   UpdateSchoolSettingsSchema,
   UpdateStaffInputSchema,
   UpsertHolidayInputSchema,
@@ -22,6 +28,13 @@ import { internalStaffAuthEmail, upsertIdentityToolkitUser } from "../lib/fireba
 import { FirestoreConflictError } from "../lib/firestore.ts";
 import { buildR2Key, getCacheControlForPrefix } from "../lib/r2.ts";
 import { rejectWritesDuringRestore } from "../lib/restore-lock.ts";
+import {
+  buildKalenderImportPlan,
+  countExistingAttendanceInDates,
+  loadAllSchoolDays,
+  loadSchoolDaysByGroupId,
+  loadSchoolDaysInRange,
+} from "../lib/school-calendar.ts";
 import {
   formatSchoolDateKey,
   loadActiveHomeroomAssignments,
@@ -95,28 +108,33 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
       return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
     }
 
-    const rows = await firestore.runQuery<HolidayEntry>({
-      from: [{ collectionId: "schoolDays" }],
-      where: {
-        fieldFilter: {
-          field: { fieldPath: "type" },
-          op: "EQUAL",
-          value: { stringValue: "holiday" },
-        },
-      },
-    });
+    const academicYearParam = context.req.query("academicYear")?.trim();
+    const kindParam = context.req.query("kind")?.trim();
+    const settings = await loadSchoolSettings(firestore);
+    const activeAcademicYear = academicYearParam || settings.academicYear;
+    const range = resolveAcademicYearDateRange(activeAcademicYear);
+
+    const rows = academicYearParam
+      ? Array.from((await loadSchoolDaysInRange(firestore, range.fromDate, range.toDate)).values())
+      : await loadAllSchoolDays(firestore);
 
     const holidays = rows
-      .map((row) => ({
-        date: row.data.date ?? row.id,
-        name: row.data.name,
-        type: "holiday" as const,
-        updatedAt: row.data.updatedAt,
-        updatedBy: row.data.updatedBy,
-      }))
+      .filter((entry) => {
+        if (!kindParam || kindParam === "all") {
+          return true;
+        }
+        if (kindParam === "open") {
+          return entry.type === "open";
+        }
+        return entry.type === "holiday" && entry.kind === kindParam;
+      })
       .sort((a, b) => a.date.localeCompare(b.date));
 
-    return context.json({ holidays });
+    return context.json({
+      holidays,
+      academicYear: activeAcademicYear,
+      range,
+    });
   })
   .post(
     "/holidays",
@@ -133,20 +151,163 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
 
       const authStaff = context.get("authStaff");
       const input = context.req.valid("json");
-      const holiday: HolidayEntry = {
-        date: input.date,
-        name: input.name,
-        type: "holiday",
-        updatedAt: new Date().toISOString(),
-        updatedBy: authStaff.uid,
-      };
+      const startDate = input.startDate ?? input.date;
+      const endDate = input.endDate ?? startDate;
+      if (!startDate || !endDate) {
+        return context.json({ message: "Pilih tanggal mulai." }, 400);
+      }
 
-      await firestore.setDocument(
-        `schoolDays/${input.date}`,
-        holiday as unknown as Record<string, unknown>,
+      const dates = listDateKeysInclusive(startDate, endDate);
+      const entryType = input.type ?? "holiday";
+      const entryKind = input.kind ?? "school";
+      const groupId = dates.length > 1 ? `manual-${crypto.randomUUID().slice(0, 8)}` : null;
+      const nowIso = new Date().toISOString();
+
+      const saved: SchoolDayEntry[] = [];
+      for (const date of dates) {
+        const holiday: SchoolDayEntry = {
+          date,
+          name: input.name,
+          type: entryType,
+          kind: entryKind,
+          source: "manual",
+          groupId,
+          customized: true,
+          updatedAt: nowIso,
+          updatedBy: authStaff.uid,
+        };
+        saved.push(holiday);
+      }
+
+      await Promise.all(
+        saved.map((holiday) =>
+          firestore.setDocument(
+            `schoolDays/${holiday.date}`,
+            holiday as unknown as Record<string, unknown>,
+          ),
+        ),
       );
 
-      return context.json({ holiday }, 201);
+      let existingAttendanceCount = 0;
+      let affectedAttendanceDates: string[] = [];
+      if (entryType === "holiday") {
+        const counted = await countExistingAttendanceInDates(firestore, dates);
+        existingAttendanceCount = counted.total;
+        affectedAttendanceDates = counted.affectedDates;
+      }
+
+      const firstHoliday = saved[0];
+      if (!firstHoliday) {
+        return context.json({ message: "Pilih tanggal mulai." }, 400);
+      }
+
+      return context.json(
+        {
+          holiday: firstHoliday,
+          holidays: saved,
+          existingAttendanceCount,
+          affectedAttendanceDates,
+        },
+        201,
+      );
+    },
+  )
+  .post(
+    "/holidays/import",
+    zValidator("json", ImportHolidaysInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
+
+      const authStaff = context.get("authStaff");
+      const input = context.req.valid("json");
+      const settings = await loadSchoolSettings(firestore);
+      const academicYear = input.academicYear ?? settings.academicYear;
+      const existingList = await loadAllSchoolDays(firestore);
+      const existingDays = new Map(existingList.map((entry) => [entry.date, entry]));
+
+      const plan = buildKalenderImportPlan({
+        academicYear,
+        effectiveDays: settings.effectiveDays,
+        existingDays,
+      });
+
+      if (input.preview !== false) {
+        return context.json(plan.preview, 200);
+      }
+
+      const requestedDates = input.includeDates
+        ? Array.from(new Set(input.includeDates))
+        : [
+            ...plan.preview.toAdd,
+            ...plan.preview.alreadyPresent,
+            ...plan.preview.adminModified,
+          ].map((item) => item.date);
+
+      const nowIso = new Date().toISOString();
+      const toWrite: SchoolDayEntry[] = [];
+      let skippedExistingCount = 0;
+      let skippedAdminModifiedCount = 0;
+
+      for (const date of requestedDates.sort()) {
+        if (plan.adminModifiedDates.has(date)) {
+          skippedAdminModifiedCount += 1;
+          continue;
+        }
+        if (plan.alreadyPresentDates.has(date)) {
+          skippedExistingCount += 1;
+          continue;
+        }
+        const candidate = plan.allNewCandidatesByDate.get(date);
+        if (!candidate) {
+          continue;
+        }
+        toWrite.push({
+          date,
+          name: candidate.name,
+          type: "holiday",
+          kind: candidate.kind,
+          source: "kalender",
+          groupId: candidate.groupKey,
+          updatedAt: nowIso,
+          updatedBy: authStaff.uid,
+        });
+      }
+
+      await Promise.all(
+        toWrite.map((entry) =>
+          firestore.setDocument(
+            `schoolDays/${entry.date}`,
+            entry as unknown as Record<string, unknown>,
+          ),
+        ),
+      );
+
+      const counted =
+        toWrite.length > 0
+          ? await countExistingAttendanceInDates(
+              firestore,
+              toWrite.map((entry) => entry.date),
+            )
+          : { total: 0, affectedDates: [] };
+
+      return context.json(
+        {
+          addedCount: toWrite.length,
+          skippedExistingCount,
+          skippedAdminModifiedCount,
+          existingAttendanceCount: counted.total,
+          affectedAttendanceDates: counted.affectedDates,
+          holidays: toWrite,
+        },
+        200,
+      );
     },
   )
   .delete("/holidays/:date", async (context) => {
@@ -161,8 +322,31 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
       return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
     }
 
-    await firestore.deleteDocument(`schoolDays/${parsedDate.data}`);
-    return context.json({ ok: true as const, date: parsedDate.data });
+    const deleteGroup = context.req.query("group") === "true";
+    let deletedDates: string[] = [parsedDate.data];
+
+    if (deleteGroup) {
+      const targetSnap = await firestore.getDocument<Record<string, unknown>>(
+        `schoolDays/${parsedDate.data}`,
+      );
+      if (targetSnap.exists && targetSnap.data) {
+        const hydrated = hydrateSchoolDayEntry(parsedDate.data, targetSnap.data);
+        if (hydrated.groupId) {
+          const groupEntries = await loadSchoolDaysByGroupId(firestore, hydrated.groupId);
+          if (groupEntries.length > 0) {
+            deletedDates = groupEntries.map((item) => item.date);
+          }
+        }
+      }
+    }
+
+    await Promise.all(deletedDates.map((date) => firestore.deleteDocument(`schoolDays/${date}`)));
+    return context.json({
+      ok: true as const,
+      date: parsedDate.data,
+      deletedDates,
+      deletedCount: deletedDates.length,
+    });
   })
   .get("/staff", async (context) => {
     const firestore = createWorkerFirestore(context.env);
