@@ -4,7 +4,7 @@ The first version serves one school. The duty teacher scans a student QR code on
 
 Students carry a QR code that contains only the NISN. Students have no accounts and do not open the app. Five staff roles use the same sign-in page with a username and password, or a Google account allowed by admin.
 
-Binding decisions are in [Decisions](../agent/DECISIONS.md). Remaining work is in the [task list](../agent/TASKS.md).
+Binding decisions are in [Decisions](../agent/DECISIONS.md). Remaining work is in the [task list](../agent/TASKS.md). Planned features are in the [feature plans](plans/README.md).
 
 ## App logos
 
