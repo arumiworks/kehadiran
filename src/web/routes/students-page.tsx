@@ -647,72 +647,74 @@ export function StudentsPage({ session }: { session: MePayload }) {
         </EmptyState>
       ) : null}
 
-      <search
-        aria-label="Filter data siswa"
-        className="grid grid-cols-2 items-end gap-4 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]"
-      >
-        <div className="col-span-2 lg:col-span-1">
-          <Search
-            id={`${baseId}-search`}
-            labelText="Cari siswa"
-            placeholder="Cari nama, NISN, atau NIS"
-            closeButtonLabelText="Hapus pencarian"
-            autoCorrect="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-          />
-        </div>
-        <Select
-          id={`${baseId}-class`}
-          name="classId"
-          labelText="Kelas"
-          value={classFilter}
-          onChange={(event) => {
-            setClassFilter(event.target.value);
-            setCursorStack([]);
-          }}
+      {noClasses || (studentsQuery.isSuccess && totalCount === 0 && !hasActiveFilters) ? null : (
+        <search
+          aria-label="Filter data siswa"
+          className="grid grid-cols-2 items-end gap-4 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]"
         >
-          <SelectItem value="all" text="Semua kelas" />
-          {classes.map((cls) => (
-            <SelectItem key={cls.id} value={cls.id} text={`${cls.name} (${cls.studentCount})`} />
-          ))}
-        </Select>
-        <Select
-          id={`${baseId}-active`}
-          name="active"
-          labelText="Status"
-          value={activeFilter}
-          onChange={(event) => {
-            setActiveFilter(event.target.value as StudentActiveFilter);
-            setCursorStack([]);
-          }}
-        >
-          <SelectItem value="all" text="Semua status" />
-          <SelectItem value="active" text="Aktif" />
-          <SelectItem value="inactive" text="Nonaktif" />
-        </Select>
-        <Select
-          id={`${baseId}-limit`}
-          name="limit"
-          labelText="Baris per halaman"
-          value={pageSize}
-          onChange={(event) => {
-            setPageSize(event.target.value as "25" | "50" | "100");
-            setCursorStack([]);
-          }}
-        >
-          <SelectItem value="25" text="25" />
-          <SelectItem value="50" text="50" />
-          <SelectItem value="100" text="100" />
-        </Select>
-        {hasActiveFilters ? (
-          <Button kind="ghost" onClick={clearFilters}>
-            Hapus filter
-          </Button>
-        ) : null}
-      </search>
+          <div className="col-span-2 lg:col-span-1">
+            <Search
+              id={`${baseId}-search`}
+              labelText="Cari siswa"
+              placeholder="Cari nama, NISN, atau NIS"
+              closeButtonLabelText="Hapus pencarian"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+            />
+          </div>
+          <Select
+            id={`${baseId}-class`}
+            name="classId"
+            labelText="Kelas"
+            value={classFilter}
+            onChange={(event) => {
+              setClassFilter(event.target.value);
+              setCursorStack([]);
+            }}
+          >
+            <SelectItem value="all" text="Semua kelas" />
+            {classes.map((cls) => (
+              <SelectItem key={cls.id} value={cls.id} text={`${cls.name} (${cls.studentCount})`} />
+            ))}
+          </Select>
+          <Select
+            id={`${baseId}-active`}
+            name="active"
+            labelText="Status"
+            value={activeFilter}
+            onChange={(event) => {
+              setActiveFilter(event.target.value as StudentActiveFilter);
+              setCursorStack([]);
+            }}
+          >
+            <SelectItem value="all" text="Semua status" />
+            <SelectItem value="active" text="Aktif" />
+            <SelectItem value="inactive" text="Nonaktif" />
+          </Select>
+          <Select
+            id={`${baseId}-limit`}
+            name="limit"
+            labelText="Baris per halaman"
+            value={pageSize}
+            onChange={(event) => {
+              setPageSize(event.target.value as "25" | "50" | "100");
+              setCursorStack([]);
+            }}
+          >
+            <SelectItem value="25" text="25" />
+            <SelectItem value="50" text="50" />
+            <SelectItem value="100" text="100" />
+          </Select>
+          {hasActiveFilters ? (
+            <Button kind="ghost" onClick={clearFilters}>
+              Hapus filter
+            </Button>
+          ) : null}
+        </search>
+      )}
 
       <p role="status" className="sr-only">
         {sortAnnouncement}

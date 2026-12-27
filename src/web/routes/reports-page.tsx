@@ -30,7 +30,7 @@ function periodError(
 ): string | null {
   if (mode === "single") {
     if (!isDateKey(dateKey)) {
-      return "Pilih tanggal yang valid, lalu muat rekap lagi.";
+      return "Pilih tanggal yang benar, lalu muat rekap lagi.";
     }
     return null;
   }
@@ -183,7 +183,11 @@ export function ReportsPage({ session }: { session: MePayload }) {
 
       <search
         aria-label="Filter rekap kehadiran"
-        className="grid grid-cols-2 items-end gap-4 lg:grid-cols-6"
+        className={
+          periodMode === "range"
+            ? "grid grid-cols-2 items-end gap-4 lg:grid-cols-6"
+            : "grid grid-cols-2 items-end gap-4 lg:grid-cols-5"
+        }
       >
         <Select
           id={`${baseId}-period`}
