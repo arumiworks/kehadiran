@@ -2,7 +2,7 @@
 
 ## Current state
 
-- ABS-22 is in progress. D-67 through D-71 record the full Carbon staff theme, uploaded copy and deslop skills, adapted agent workflow, and the `visuals/` pipeline. This session recorded those decisions, ABS-22, and the agent docs. Carbon is installed, and every staff screen, dialog, share card, and changelog cover now uses it. shadcn/ui, Radix UI, and Hugeicons are gone. The visuals pipeline is in `visuals/`. The `deslop-ui` skill, a camera check on a school day, and new covers remain. Agents still must not restore live school data.
+- ABS-22 is in progress. D-67 through D-71 record the full Carbon staff theme, uploaded copy and deslop skills, adapted agent workflow, and the `visuals/` pipeline. This session recorded those decisions, ABS-22, and the agent docs. Carbon is installed, and every staff screen, dialog, share card, and changelog cover now uses it. shadcn/ui, Radix UI, and Hugeicons are gone. The visuals pipeline is in `visuals/`. A camera check on a school day and new covers (ABS-25) remain. Pull request 28 adds the `deslop-ui` skill. Agents still must not restore live school data.
 - ABS-22 screen checks on Node.js 26.15.1: `pnpm lint`, `pnpm typecheck`, Vitest, and `pnpm build`. `src/web/__tests__/screens.test.tsx` opens every screen and the main dialogs in jsdom with fictional data. It checks for one main button, Indonesian labels, named fields, unique ids, and no React errors. The restyle is live since 27 December 2026. The user looked at it on a phone and a laptop that day and said it looks good. The camera was not tried on the new screen, because the scanner is off outside school days. The covers and `public/og-login.png` were not recaptured, because the session had no browser that could open a local address.
 - ABS-22 visuals: `pnpm visuals` reports 8 tasks, 7 delivered. `changelog-cover` is open. `empty-scans` and `og-support` are installed, but no screen uses them yet.
 - ABS-01 through ABS-21 are done. Changelog notes cover backup, restore, and student photos. Stale restore and decision-range docs are corrected.
@@ -17,6 +17,8 @@
 - Stack update checks on Node.js 26.15.1: `pnpm lint`, `pnpm typecheck`, Vitest 18 files 104/104, and `pnpm build`. ABS-17 and ABS-18 checks remain: restore preview photo counts 1 and 1, TU restore preview 403, and browser checks that did not submit restore. ABS-19 checks remain: Vitest 16 files 95/95 at that time, with the monthly backup sentence visible to fictional admin `uji.admin.abs10`.
 - ABS-20 and ABS-21 checks on Node.js 26.15.1: `pnpm lint`, `pnpm typecheck`, Vitest 18 files 104/104, `pnpm build`, Impeccable detect `[]` on the cover scenes, and recaptured covers at 2400×1260. Browser checks opened `/cover/cadangan-pemulihan` and `/cover/foto-siswa` without signing in and without restoring school data.
 - ABS-22 workflows: `pnpm verify`, Test, and Deploy are on `main`. Deploy waits for Test. The user dropped the pull-request preview (D-72), so it was removed before it was ever used. No preview secrets are needed.
+
+- Planning on 27 December 2026: `docs/absensi/plans/` covers the school calendar, emblem and covers, row numbers, scanning, bulk photos, dashboard, and flyer. The plans come from reading the code and `arumiworks/kalender` at commit `9cdb9ab`. No feature code changed. Not checked: the Cloudflare and Firebase plans of the school project, and whether Admin uploaded an emblem.
 
 ## History
 

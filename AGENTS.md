@@ -17,7 +17,7 @@ Follow the [agent workflow](docs/agent/README.md) to start work, coordinate suba
 
 Write repository documents, pull request titles and bodies, and agent prompts in English. Keep staff-facing interface copy in Indonesian. Address staff as "Anda". Use fictional student data in development logs, screenshots, and tests.
 
-Keep attendance rules, roles, QR cards, PDF and flyer output, Firebase, and official logos in `public/brand/`. Do not copy Pusat IFP content, the clay cast, 3D, or video. Do not create videos as part of a task unless the user explicitly asks for one (D-54).
+Keep attendance rules, roles, QR cards, PDF and flyer output, Firebase, and official logos in `public/brand/`. The only exceptions are the changes written in the [feature plans](docs/absensi/plans/README.md), and only when the user starts that stage. Do not copy Pusat IFP content, the clay cast, 3D, or video. Do not create videos as part of a task unless the user explicitly asks for one (D-54).
 
 The user restores live school data themselves. An agent must not run restore against live school data. Never use production Firebase, production R2, or a live snapshot for development or tests (D-65, D-72).
 
