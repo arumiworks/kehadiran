@@ -19,6 +19,7 @@
     "format": "biome format --write .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm run --if-present visuals && pnpm build",
     "secrets:sync": "node scripts/sync-cf-secrets.mjs",
     "cf:deploy": "node scripts/deploy-cf.mjs"
   },
