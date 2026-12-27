@@ -1,0 +1,248 @@
+import type {
+  AttendanceEntryRecord,
+  AttendanceListResponse,
+  AttendanceTodayContext,
+} from "@shared/attendance";
+import {
+  BACKUP_RETENTION_DAYS,
+  type BackupListResponse,
+  type BackupRestorePreview,
+  type StaffRole,
+} from "@shared/domain";
+import type { AttendanceReportResponse } from "@shared/reports";
+import { DEFAULT_SCHOOL_SETTINGS, type HolidayEntry, type StaffProfile } from "@shared/schemas";
+import type { ClassSummary, StudentListResponse, StudentRecord } from "@shared/students";
+import type { MePayload } from "@/lib/auth";
+
+/** Every name, NISN, and number here is invented. */
+const STAMP = "2026-07-15T06:45:00+07:00";
+const ACADEMIC_YEAR = "2026/2027";
+const TODAY = "2026-07-15";
+
+export function staff(roles: StaffRole[], name = "Rina Kusuma, S.Pd."): StaffProfile {
+  return {
+    uid: `staff-${roles.join("-")}`,
+    name,
+    username: "rina.kusuma",
+    allowedGoogleEmail: null,
+    hasPassword: true,
+    roles,
+    active: true,
+    homeroomClassName: null,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+  };
+}
+
+function student(index: number, name: string): StudentRecord {
+  return {
+    id: `student-${index}`,
+    nisn: `009123456${index}`,
+    nis: null,
+    name,
+    nameLower: name.toLowerCase(),
+    gender: index % 2 === 0 ? "L" : "P",
+    birthDate: "2013-04-12",
+    classId: "2026-2027_7a",
+    className: "7A",
+    academicYear: ACADEMIC_YEAR,
+    active: true,
+    lastAttendanceDate: TODAY,
+    photoUpdatedAt: null,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    createdBy: "staff-admin",
+    updatedBy: "staff-admin",
+  };
+}
+
+const students = [student(1, "Aisyah Putri Ramadhani"), student(2, "Bima Adi Nugraha")];
+
+const classes: ClassSummary[] = [
+  {
+    id: "2026-2027_7a",
+    name: "7A",
+    academicYear: ACADEMIC_YEAR,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    studentCount: 2,
+    activeStudentCount: 2,
+  },
+  {
+    id: "2026-2027_7b",
+    name: "7B",
+    academicYear: ACADEMIC_YEAR,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+    studentCount: 0,
+    activeStudentCount: 0,
+  },
+];
+
+const entry: AttendanceEntryRecord = {
+  id: `${TODAY}_student-1`,
+  dateKey: TODAY,
+  studentId: "student-1",
+  nisn: "0091234561",
+  studentName: "Aisyah Putri Ramadhani",
+  classId: "2026-2027_7a",
+  className: "7A",
+  academicYear: ACADEMIC_YEAR,
+  status: "late",
+  arrivalTime: "07:12",
+  lateThresholdTime: "07:00",
+  source: "qr_scan",
+  reason: null,
+  recordedAt: STAMP,
+  recordedBy: "staff-duty_teacher",
+  recordedByName: "Rina Kusuma, S.Pd.",
+  updatedAt: STAMP,
+  updatedBy: "staff-duty_teacher",
+};
+
+const today: AttendanceTodayContext = {
+  dateKey: TODAY,
+  weekday: "wed",
+  serverTimeHHmm: "07:20",
+  timezone: "Asia/Jakarta",
+  academicYear: ACADEMIC_YEAR,
+  schoolName: DEFAULT_SCHOOL_SETTINGS.schoolName,
+  lateThresholdTime: "07:00",
+  isSchoolDay: true,
+  closedReasonType: null,
+  closedReasonMessage: null,
+  holidayName: null,
+  counts: { present: 0, late: 1, totalArrivals: 1 },
+  recentEntries: [entry],
+};
+
+const visibleClasses = classes.map((item) => ({ classId: item.id, className: item.name }));
+
+const attendanceList: AttendanceListResponse = {
+  dateKey: TODAY,
+  academicYear: ACADEMIC_YEAR,
+  rows: [
+    { ...entry, kind: "recorded", canCorrect: true },
+    {
+      kind: "unrecorded",
+      id: `${TODAY}_student-2`,
+      dateKey: TODAY,
+      studentId: "student-2",
+      nisn: "0091234562",
+      studentName: "Bima Adi Nugraha",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: ACADEMIC_YEAR,
+      status: null,
+      arrivalTime: null,
+      canCorrect: false,
+    },
+  ],
+  nextCursor: null,
+  filteredCount: 2,
+  recordedCount: 1,
+  unrecordedCount: 1,
+  visibleClasses,
+  canCorrectAny: true,
+};
+
+const reportCounts = {
+  present: 0,
+  late: 1,
+  excused: 0,
+  sick: 0,
+  absent: 0,
+  unrecorded: 1,
+  recordedCount: 1,
+  totalArrivals: 1,
+};
+
+const report: AttendanceReportResponse = {
+  fromDate: TODAY,
+  toDate: TODAY,
+  academicYear: ACADEMIC_YEAR,
+  rows: [{ dateKey: TODAY, classId: "2026-2027_7a", className: "7A", ...reportCounts }],
+  nextCursor: null,
+  filteredCount: 1,
+  totals: reportCounts,
+  visibleClasses,
+};
+
+const backupCounts = {
+  staff: 3,
+  students: 2,
+  classes: 2,
+  classAssignments: 1,
+  holidays: 1,
+  attendanceEntries: 1,
+  attendanceChanges: 0,
+  photos: 0,
+};
+
+const backup: BackupRestorePreview["backup"] = {
+  id: "bulanan-2026-06",
+  createdAt: "2026-06-30T15:00:00.000Z",
+  schoolDate: "2026-06-30",
+  trigger: "scheduled",
+  actorUid: null,
+  actorName: null,
+  academicYear: ACADEMIC_YEAR,
+  schoolName: DEFAULT_SCHOOL_SETTINGS.schoolName,
+  counts: backupCounts,
+  files: [{ name: "students.csv", contentType: "text/csv; charset=utf-8", bytes: 120 }],
+};
+
+const holidays: HolidayEntry[] = [
+  {
+    date: "2026-08-17",
+    name: "Hari Kemerdekaan",
+    type: "holiday",
+    updatedAt: STAMP,
+    updatedBy: "staff-admin",
+  },
+];
+
+export const API_RESPONSES: Record<string, unknown> = {
+  "/api/auth/setup-status": {
+    configured: true,
+    needsBootstrap: false,
+    passwordAuthReady: true,
+    backendError: null,
+  },
+  "/api/attendance/today": today,
+  "/api/attendance": attendanceList,
+  "/api/reports/attendance": report,
+  "/api/classes": { classes, academicYear: ACADEMIC_YEAR },
+  "/api/students": {
+    students,
+    nextCursor: null,
+    totalCount: 2,
+    filteredCount: 2,
+    academicYear: ACADEMIC_YEAR,
+  } satisfies StudentListResponse,
+  "/api/admin/settings": { settings: DEFAULT_SCHOOL_SETTINGS },
+  "/api/admin/holidays": { holidays },
+  "/api/admin/staff": { staff: [staff(["admin"]), staff(["duty_teacher"], "Budi Santoso")] },
+  "/api/admin/backups": {
+    backups: [backup],
+    latest: backup,
+    retentionDays: BACKUP_RETENTION_DAYS,
+  } satisfies BackupListResponse,
+  "/api/admin/backups/bulanan-2026-06/restore-preview": {
+    backup,
+    schoolName: DEFAULT_SCHOOL_SETTINGS.schoolName,
+    confirmationLabel: "Ketik nama sekolah saat ini",
+    currentCounts: backupCounts,
+    backupCounts,
+    warning: "Data sekolah sekarang diganti dengan isi cadangan.",
+  } satisfies BackupRestorePreview,
+};
+
+export function session(roles: StaffRole[]): MePayload {
+  return {
+    user: staff(roles),
+    homeroomAssignments: [],
+    school: DEFAULT_SCHOOL_SETTINGS,
+    csrfToken: "test-token",
+  };
+}

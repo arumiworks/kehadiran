@@ -134,7 +134,7 @@ function canvasToJpegBlob(canvas: HTMLCanvasElement): Promise<Blob> {
  */
 export async function buildFlyerJpegBlob(input: FlyerJpegInput): Promise<Blob> {
   if (typeof document === "undefined") {
-    throw new Error("Flyer JPG hanya bisa dibuat di peramban.");
+    throw new Error("Flyer JPG hanya bisa dibuat di browser.");
   }
 
   const copy = buildFlyerCopy(input);
@@ -144,7 +144,7 @@ export async function buildFlyerJpegBlob(input: FlyerJpegInput): Promise<Blob> {
   canvas.height = Math.max(FLYER_BASE_HEIGHT, 980 + extraHeight + 160);
   const ctx = canvas.getContext("2d");
   if (!ctx) {
-    throw new Error("Flyer JPG gagal dibuat. Coba peramban lain.");
+    throw new Error("Flyer JPG gagal dibuat. Coba browser lain.");
   }
 
   const fontFamily = '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif';

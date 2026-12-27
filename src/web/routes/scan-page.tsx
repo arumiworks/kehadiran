@@ -1,13 +1,6 @@
-import {
-  AlertCircleIcon,
-  Calendar03Icon,
-  CheckmarkCircle02Icon,
-  Clock01Icon,
-  RefreshIcon,
-  VolumeHighIcon,
-  VolumeOffIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import VolumeMute from "@carbon/icons-react/es/VolumeMute";
+import VolumeUp from "@carbon/icons-react/es/VolumeUp";
+import { Button, SkeletonPlaceholder, SkeletonText } from "@carbon/react";
 import type {
   AttendanceEntryRecord,
   AttendanceRecordResult,
@@ -18,8 +11,9 @@ import type {
 import { ATTENDANCE_REJECTION_CODES } from "@shared/attendance";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Facts } from "@/components/facts";
+import { Notice } from "@/components/notice";
+import { PageHeader } from "@/components/page-header";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
 import type { MePayload } from "@/lib/auth";
 import {
@@ -104,7 +98,7 @@ async function withSubmissionTimeout<T>(promise: Promise<T>, timeoutMs: number):
         timer = setTimeout(() => {
           reject(
             new UnconfirmedSaveError(
-              "Waktu tunggu koneksi ke server habis sebelum konfirmasi diterima. Tekan Coba lagi untuk mengirim ulang secara aman.",
+              "Koneksi terlalu lama. Tekan Coba lagi. Catatan siswa tidak akan ganda.",
             ),
           );
         }, timeoutMs);
@@ -136,7 +130,7 @@ export function ScanPage(_props: { session: MePayload }) {
       const response = await apiClient.api.attendance.today.$get();
       if (!response.ok) {
         throw new Error(
-          await readApiErrorMessage(response, "Gagal memuat konteks kehadiran hari ini."),
+          await readApiErrorMessage(response, "Catatan hari ini gagal dimuat. Coba lagi."),
         );
       }
       return (await response.json()) as AttendanceTodayContext;
@@ -173,13 +167,13 @@ export function ScanPage(_props: { session: MePayload }) {
 
         if (response.status >= 500) {
           throw new UnconfirmedSaveError(
-            "Server belum dapat mengonfirmasi hasil penyimpanan (gangguan layanan sementara). Tekan Coba lagi untuk memastikan catatan tersimpan.",
+            "Aplikasi sedang terganggu. Tekan Coba lagi. Catatan siswa tidak akan ganda.",
           );
         }
 
         if (!response.ok) {
           let rejectionCode: AttendanceRejectionCode = "INVALID_NISN";
-          let message = "Pencatatan kehadiran ditolak oleh server.";
+          let message = "Kehadiran siswa ini tidak bisa dicatat.";
           try {
             const errBody = (await response.json()) as { code?: unknown; message?: unknown };
             if (isKnownRejectionCode(errBody.code)) {
@@ -229,7 +223,7 @@ export function ScanPage(_props: { session: MePayload }) {
         const detail =
           error instanceof UnconfirmedSaveError
             ? error.message
-            : "Sambungan jaringan terputus saat mengirim data ke server. Tekan Coba lagi untuk mengirim ulang tanpa risiko catatan ganda.";
+            : "Internet terputus. Tekan Coba lagi. Catatan siswa tidak akan ganda.";
 
         playScanTone("rejected", soundEnabledRef.current);
         setFeedback({
@@ -307,15 +301,11 @@ export function ScanPage(_props: { session: MePayload }) {
 
   if (todayQuery.isPending) {
     return (
-      <div className="space-y-6">
-        <div className="space-y-2 border-b border-border pb-5">
-          <Skeleton className="h-8 w-56" />
-          <Skeleton className="h-5 w-80 max-w-full" />
-        </div>
-        <Skeleton className="h-20 w-full rounded-xl" />
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <Skeleton className="h-96 w-full rounded-xl" />
-          <Skeleton className="h-96 w-full rounded-xl" />
+      <div className="space-y-8" aria-busy="true">
+        <SkeletonText heading width="12rem" />
+        <div className="grid gap-8 lg:grid-cols-2">
+          <SkeletonPlaceholder className="aspect-4/3 h-auto w-full" />
+          <SkeletonPlaceholder className="h-44 w-full" />
         </div>
       </div>
     );
@@ -323,195 +313,91 @@ export function ScanPage(_props: { session: MePayload }) {
 
   if (todayQuery.isError) {
     return (
-      <div className="space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Pindai QR</h1>
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-rose-700/30 bg-rose-50 p-5 text-rose-950 sm:flex-row sm:items-center sm:justify-between"
+      <>
+        <PageHeader title="Pindai QR" />
+        <Notice
+          kind="error"
+          title="Catatan hari ini gagal dimuat"
+          retry={{ busy: todayQuery.isFetching, onClick: () => void todayQuery.refetch() }}
         >
-          <div className="flex items-start gap-2.5">
-            <HugeiconsIcon
-              icon={AlertCircleIcon}
-              size={20}
-              strokeWidth={2}
-              aria-hidden="true"
-              className="mt-0.5 shrink-0"
-            />
-            <div className="space-y-0.5">
-              <p className="text-sm font-semibold">Konteks kehadiran hari ini gagal dimuat</p>
-              <p className="text-sm text-rose-900">{todayQuery.error.message}</p>
-            </div>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            onClick={() => void todayQuery.refetch()}
-          >
-            <HugeiconsIcon icon={RefreshIcon} size={16} strokeWidth={2} aria-hidden="true" />
-            Muat ulang
-          </Button>
-        </div>
-      </div>
+          {todayQuery.error.message}
+        </Notice>
+      </>
     );
   }
 
   const today = todayQuery.data;
-  const formattedDate = formatSchoolDateLong(today.dateKey, today.weekday);
   const recordingDisabled = !today.isSchoolDay;
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-4 border-b border-border pb-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-1">
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              Pindai QR
-            </h1>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              <span className="font-medium text-foreground">{formattedDate}</span>
-              {" · "}
-              Batas tepat waktu{" "}
-              <strong className="font-semibold tabular-nums text-foreground">
-                {today.lateThresholdTime.replace(":", ".")}
-              </strong>
-            </p>
-          </div>
+    <>
+      <PageHeader
+        title="Pindai QR"
+        actions={
+          <Button
+            kind="ghost"
+            renderIcon={soundEnabled ? VolumeUp : VolumeMute}
+            aria-pressed={soundEnabled}
+            onClick={handleToggleSound}
+          >
+            {soundEnabled ? "Suara aktif" : "Suara mati"}
+          </Button>
+        }
+      >
+        {formatSchoolDateLong(today.dateKey, today.weekday)}. Batas tepat waktu pukul{" "}
+        {today.lateThresholdTime.replace(":", ".")}.
+      </PageHeader>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              aria-pressed={soundEnabled}
-              onClick={handleToggleSound}
-            >
-              <HugeiconsIcon
-                icon={soundEnabled ? VolumeHighIcon : VolumeOffIcon}
-                size={18}
-                strokeWidth={1.9}
-                aria-hidden="true"
-              />
-              {soundEnabled ? "Suara aktif" : "Suara nonaktif"}
-            </Button>
-
-            <Button
-              type="button"
-              variant="ghost"
-              size="lg"
-              aria-label="Segarkan data kehadiran hari ini"
-              disabled={todayQuery.isFetching}
-              onClick={() => void todayQuery.refetch()}
-            >
-              <HugeiconsIcon icon={RefreshIcon} size={17} strokeWidth={1.9} aria-hidden="true" />
-              Segarkan
-            </Button>
-          </div>
-        </div>
-
-        <dl className="m-0 grid grid-cols-3 divide-x divide-border overflow-hidden rounded-xl border border-border bg-surface">
-          <div className="px-4 py-3 sm:px-5 sm:py-3.5">
-            <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <HugeiconsIcon
-                icon={CheckmarkCircle02Icon}
-                size={14}
-                strokeWidth={2}
-                aria-hidden="true"
-                className="text-emerald-700"
-              />
-              Hadir
-            </dt>
-            <dd className="m-0 mt-1 text-xl font-bold tabular-nums text-foreground sm:text-2xl">
-              {today.counts.present}
-            </dd>
-          </div>
-
-          <div className="px-4 py-3 sm:px-5 sm:py-3.5">
-            <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <HugeiconsIcon
-                icon={Clock01Icon}
-                size={14}
-                strokeWidth={2}
-                aria-hidden="true"
-                className="text-amber-700"
-              />
-              Terlambat
-            </dt>
-            <dd className="m-0 mt-1 text-xl font-bold tabular-nums text-foreground sm:text-2xl">
-              {today.counts.late}
-            </dd>
-          </div>
-
-          <div className="px-4 py-3 sm:px-5 sm:py-3.5">
-            <dt className="text-xs font-medium text-muted-foreground">Total datang</dt>
-            <dd className="m-0 mt-1 text-xl font-bold tabular-nums text-foreground sm:text-2xl">
-              {today.counts.totalArrivals}
-            </dd>
-          </div>
-        </dl>
-      </header>
-
-      {recordingDisabled && (
-        <div
-          role="status"
-          className="overflow-hidden rounded-xl border border-amber-700/35 bg-amber-50 text-amber-950"
-        >
+      {recordingDisabled ? (
+        <div className="space-y-4">
+          <Notice
+            kind="warning"
+            title={
+              today.closedReasonType === "holiday"
+                ? `Hari libur sekolah${today.holidayName ? `: ${today.holidayName}` : ""}`
+                : "Hari ini bukan hari sekolah"
+            }
+          >
+            {today.closedReasonMessage ?? "Pencatatan dibuka lagi pada hari sekolah berikutnya."}
+          </Notice>
           <img
             src="/illustrations/holiday.png"
-            alt="Halaman sekolah yang sepi dengan gerbang tertutup."
-            className="h-36 w-full object-cover sm:h-44"
+            alt=""
+            className="h-40 w-full object-cover lg:h-56"
           />
-          <div className="flex items-start gap-3 px-5 py-4">
-            <HugeiconsIcon
-              icon={Calendar03Icon}
-              size={20}
-              strokeWidth={2}
-              aria-hidden="true"
-              className="mt-0.5 shrink-0 text-amber-900"
+        </div>
+      ) : null}
+
+      {/* Ponsel: hasil, kamera, catat manual, lalu daftar. Laptop: kamera di kiri, sisanya di kanan. */}
+      <div className="grid gap-8 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start">
+        <div className="space-y-6 lg:col-start-2">
+          <div ref={resultCardContainerRef} className="scroll-mt-16">
+            <ScanResultCard
+              feedback={feedback}
+              isRetrying={isSubmitting}
+              onRetry={handleRetrySubmission}
             />
-            <div className="space-y-1">
-              <p className="text-sm font-semibold">
-                {today.closedReasonType === "holiday"
-                  ? `Hari libur sekolah${today.holidayName ? `: ${today.holidayName}` : ""}`
-                  : "Di luar jadwal hari efektif sekolah"}
-              </p>
-              <p className="text-sm leading-relaxed text-amber-900">
-                {today.closedReasonMessage ??
-                  "Pencatatan ditutup karena hari ini bukan hari sekolah. Kembali pada hari efektif berikutnya."}
-              </p>
-            </div>
           </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-start">
-        <div ref={resultCardContainerRef} className="scroll-mt-6 lg:col-start-2 lg:row-start-1">
-          <ScanResultCard
-            feedback={feedback}
-            isRetrying={isSubmitting}
-            onRetry={handleRetrySubmission}
+          <Facts
+            items={[
+              { label: "Hadir", value: today.counts.present },
+              { label: "Terlambat", value: today.counts.late },
+              { label: "Total datang", value: today.counts.totalArrivals },
+            ]}
           />
         </div>
 
-        <CameraScannerPanel
-          disabled={recordingDisabled}
-          disabledReason={today.closedReasonMessage}
-          onQrDetected={handleQrDetected}
-          className="lg:col-start-1 lg:row-span-2 lg:row-start-1"
-        />
+        <div className="space-y-8 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <CameraScannerPanel disabled={recordingDisabled} onQrDetected={handleQrDetected} />
+          <ManualAttendanceForm
+            disabled={recordingDisabled}
+            isSubmitting={isSubmitting}
+            onSubmitManual={handleManualSubmit}
+          />
+        </div>
 
-        <ManualAttendanceForm
-          disabled={recordingDisabled}
-          isSubmitting={isSubmitting}
-          onSubmitManual={handleManualSubmit}
-          className="lg:col-start-1 lg:row-start-3"
-        />
-
-        <RecentScansList
-          entries={today.recentEntries}
-          className="lg:col-start-2 lg:row-span-2 lg:row-start-2"
-        />
+        <RecentScansList entries={today.recentEntries} className="lg:col-start-2" />
       </div>
-    </div>
+    </>
   );
 }

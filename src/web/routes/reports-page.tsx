@@ -1,5 +1,4 @@
-import { AlertCircleIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { Button, DataTableSkeleton, Select, SelectItem, TextInput } from "@carbon/react";
 import type { AttendanceVisibleClass } from "@shared/attendance";
 import {
   type AttendanceReportQuery,
@@ -9,20 +8,13 @@ import {
 import type { SortDirection } from "@shared/students";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/empty-state";
+import { Notice } from "@/components/notice";
+import { PageHeader } from "@/components/page-header";
 import type { MePayload } from "@/lib/auth";
 import { ReportExportPanel } from "./reports/export-panel";
 import { fetchAttendanceReport } from "./reports/fetch-attendance-report";
-import {
-  formatReportDate,
-  formatReportPeriod,
-  inclusiveDayCount,
-  isDateKey,
-  todayDateKey,
-} from "./reports/format";
+import { formatReportPeriod, inclusiveDayCount, isDateKey, todayDateKey } from "./reports/format";
 import { REPORT_SORT_LABELS, ReportResults } from "./reports/report-results";
 
 const EMPTY_CLASSES: AttendanceVisibleClass[] = [];
@@ -127,9 +119,7 @@ export function ReportsPage({ session }: { session: MePayload }) {
       setRememberedClasses(reportQuery.data.visibleClasses);
     }
   }, [reportQuery.data, reportQuery.isSuccess]);
-  const academicYear = reportQuery.data?.academicYear ?? session.school.academicYear;
   const rows = reportQuery.data?.rows ?? [];
-  const filteredCount = reportQuery.data?.filteredCount ?? 0;
   const nextCursor = reportQuery.data?.nextCursor ?? null;
   const totals = reportQuery.data?.totals;
   const periodLabel = reportQuery.data
@@ -149,16 +139,12 @@ export function ReportsPage({ session }: { session: MePayload }) {
     setCursorStack([]);
   };
 
-  const handleSortToggle = (targetField: AttendanceReportSortField) => {
-    const nextDir: SortDirection =
-      sortField === targetField ? (sortDir === "asc" ? "desc" : "asc") : "asc";
-    setSortField(targetField);
-    setSortDir(nextDir);
+  const applySort = (field: AttendanceReportSortField, direction: SortDirection) => {
+    setSortField(field);
+    setSortDir(direction);
     resetPaging();
     setSortAnnouncement(
-      `Tabel rekap diurutkan berdasarkan ${REPORT_SORT_LABELS[targetField]} (${
-        nextDir === "asc" ? "menaik" : "menurun"
-      }).`,
+      `Diurutkan menurut ${REPORT_SORT_LABELS[field]}, ${direction === "asc" ? "menaik" : "menurun"}.`,
     );
   };
 
@@ -171,156 +157,98 @@ export function ReportsPage({ session }: { session: MePayload }) {
   }, [classChoices, classFilter]);
   const exportReady = reportQuery.isSuccess && !reportQuery.isFetching;
 
+  const selectedClassName =
+    classOptions.find((item) => item.classId === classFilter)?.className ?? classFilter;
+  const classLabel = classFilter === "all" ? "Semua kelas" : `Kelas ${selectedClassName}`;
+
+  const dateField = (id: string, label: string, value: string, onValue: (next: string) => void) => (
+    <TextInput
+      id={`${baseId}-${id}`}
+      name={id}
+      type="date"
+      labelText={label}
+      value={value}
+      onChange={(event) => {
+        onValue(event.target.value);
+        resetPaging();
+      }}
+    />
+  );
+
   return (
-    <div className="space-y-6">
-      <header className="space-y-1 border-b border-border pb-6">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-          Rekap kehadiran
-        </h1>
-        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Lihat jumlah Hadir, Terlambat, Izin, Sakit, Alfa, dan siswa yang belum ada catatan per
-          tanggal dan kelas. Tahun ajaran{" "}
-          <span className="font-semibold tabular-nums text-foreground">{academicYear}</span>. Nama
-          dan NISN siswa tidak ditampilkan di rekap ini.
-        </p>
-        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Anda dapat mengunduh Excel, PDF, atau flyer JPG sesuai filter di halaman ini.
-        </p>
-      </header>
+    <>
+      <PageHeader title="Rekap kehadiran">
+        {classLabel}, {periodLabel}
+      </PageHeader>
 
       <search
         aria-label="Filter rekap kehadiran"
-        className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:flex lg:flex-wrap"
+        className="grid grid-cols-2 items-end gap-4 lg:grid-cols-6"
       >
-        <div className="space-y-1 lg:w-44">
-          <Label htmlFor={`${baseId}-period`}>Periode</Label>
-          <select
-            id={`${baseId}-period`}
-            name="period"
-            value={periodMode}
-            onChange={(event) => {
-              const nextMode = event.target.value as PeriodMode;
-              setPeriodMode(nextMode);
-              if (nextMode === "range") {
-                setFromDate(dateKey);
-                setToDate(dateKey);
-              } else {
-                setDateKey(fromDate);
-              }
-              resetPaging();
-            }}
-            className="flex min-h-11 w-full rounded-lg border border-border-strong bg-surface px-3 pr-7 text-base text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/30 sm:text-sm"
-          >
-            <option value="single">Satu tanggal</option>
-            <option value="range">Rentang tanggal</option>
-          </select>
-        </div>
+        <Select
+          id={`${baseId}-period`}
+          name="period"
+          labelText="Periode"
+          value={periodMode}
+          onChange={(event) => {
+            const nextMode = event.target.value as PeriodMode;
+            setPeriodMode(nextMode);
+            if (nextMode === "range") {
+              setFromDate(dateKey);
+              setToDate(dateKey);
+            } else {
+              setDateKey(fromDate);
+            }
+            resetPaging();
+          }}
+        >
+          <SelectItem value="single" text="Satu tanggal" />
+          <SelectItem value="range" text="Rentang tanggal" />
+        </Select>
 
         {periodMode === "single" ? (
-          <div className="space-y-1 lg:w-48">
-            <Label htmlFor={`${baseId}-date`}>Tanggal</Label>
-            <Input
-              id={`${baseId}-date`}
-              name="dateKey"
-              type="date"
-              value={dateKey}
-              onChange={(event) => {
-                setDateKey(event.target.value);
-                resetPaging();
-              }}
-            />
-            {isDateKey(dateKey) ? (
-              <p className="text-xs tabular-nums text-muted-foreground">
-                {formatReportDate(dateKey)}
-              </p>
-            ) : null}
-          </div>
+          dateField("dateKey", "Tanggal", dateKey, setDateKey)
         ) : (
           <>
-            <div className="space-y-1 lg:w-48">
-              <Label htmlFor={`${baseId}-from`}>Tanggal mulai</Label>
-              <Input
-                id={`${baseId}-from`}
-                name="fromDate"
-                type="date"
-                value={fromDate}
-                onChange={(event) => {
-                  setFromDate(event.target.value);
-                  resetPaging();
-                }}
-              />
-              {isDateKey(fromDate) ? (
-                <p className="text-xs tabular-nums text-muted-foreground">
-                  {formatReportDate(fromDate)}
-                </p>
-              ) : null}
-            </div>
-            <div className="space-y-1 lg:w-48">
-              <Label htmlFor={`${baseId}-to`}>Tanggal akhir</Label>
-              <Input
-                id={`${baseId}-to`}
-                name="toDate"
-                type="date"
-                value={toDate}
-                onChange={(event) => {
-                  setToDate(event.target.value);
-                  resetPaging();
-                }}
-              />
-              {isDateKey(toDate) ? (
-                <p className="text-xs tabular-nums text-muted-foreground">
-                  {formatReportDate(toDate)}
-                </p>
-              ) : null}
-            </div>
+            {dateField("fromDate", "Tanggal mulai", fromDate, setFromDate)}
+            {dateField("toDate", "Tanggal akhir", toDate, setToDate)}
           </>
         )}
 
-        <div className="space-y-1 lg:w-48">
-          <Label htmlFor={`${baseId}-class`}>Kelas</Label>
-          <select
-            id={`${baseId}-class`}
-            name="classId"
-            value={classFilter}
-            onChange={(event) => {
-              setClassFilter(event.target.value);
-              resetPaging();
-            }}
-            className="flex min-h-11 w-full rounded-lg border border-border-strong bg-surface px-3 pr-7 text-base text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/30 sm:text-sm"
-          >
-            <option value="all">Semua kelas</option>
-            {classOptions.map((item) => (
-              <option key={item.classId} value={item.classId}>
-                Kelas {item.className}
-              </option>
-            ))}
-          </select>
-        </div>
+        <Select
+          id={`${baseId}-class`}
+          name="classId"
+          labelText="Kelas"
+          value={classFilter}
+          onChange={(event) => {
+            setClassFilter(event.target.value);
+            resetPaging();
+          }}
+        >
+          <SelectItem value="all" text="Semua kelas" />
+          {classOptions.map((item) => (
+            <SelectItem key={item.classId} value={item.classId} text={item.className} />
+          ))}
+        </Select>
 
-        <div className="space-y-1 lg:w-36">
-          <Label htmlFor={`${baseId}-limit`}>Baris per halaman</Label>
-          <select
-            id={`${baseId}-limit`}
-            name="limit"
-            value={pageSize}
-            onChange={(event) => {
-              setPageSize(event.target.value as PageSize);
-              resetPaging();
-            }}
-            className="flex min-h-11 w-full rounded-lg border border-border-strong bg-surface px-3 pr-7 text-base tabular-nums text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/30 sm:text-sm"
-          >
-            <option value="25">25 baris</option>
-            <option value="50">50 baris</option>
-            <option value="100">100 baris</option>
-          </select>
-        </div>
+        <Select
+          id={`${baseId}-limit`}
+          name="limit"
+          labelText="Baris per halaman"
+          value={pageSize}
+          onChange={(event) => {
+            setPageSize(event.target.value as PageSize);
+            resetPaging();
+          }}
+        >
+          {PAGE_SIZES.map((size) => (
+            <SelectItem key={size} value={size} text={size} />
+          ))}
+        </Select>
 
         {hasActiveFilters ? (
           <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="min-h-11 justify-self-start"
+            kind="ghost"
             onClick={() => {
               setPeriodMode("single");
               setDateKey(defaultDate);
@@ -335,30 +263,7 @@ export function ReportsPage({ session }: { session: MePayload }) {
         ) : null}
       </search>
 
-      {filterError ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-rose-700/25 bg-rose-50 px-5 py-4 text-sm text-rose-900"
-        >
-          <HugeiconsIcon
-            icon={AlertCircleIcon}
-            size={18}
-            strokeWidth={2}
-            aria-hidden="true"
-            className="mt-0.5 shrink-0"
-          />
-          <span>{filterError}</span>
-        </div>
-      ) : null}
-
-      <p className="text-sm text-muted-foreground">
-        Periode yang ditampilkan:{" "}
-        <span className="font-medium tabular-nums text-foreground">{periodLabel}</span>
-        {classFilter !== "all"
-          ? `. Kelas ${classOptions.find((item) => item.classId === classFilter)?.className ?? classFilter}`
-          : ". Semua kelas yang boleh Anda lihat"}
-        .
-      </p>
+      {filterError ? <Notice kind="error" title={filterError} /> : null}
 
       <ReportExportPanel
         session={session}
@@ -367,11 +272,7 @@ export function ReportsPage({ session }: { session: MePayload }) {
         fromDate={fromDate}
         toDate={toDate}
         classFilter={classFilter}
-        classLabel={
-          classFilter === "all"
-            ? "Semua kelas"
-            : `Kelas ${classOptions.find((item) => item.classId === classFilter)?.className ?? classFilter}`
-        }
+        classLabel={classLabel}
         sortField={sortField}
         sortDir={sortDir}
         filterError={filterError}
@@ -383,60 +284,42 @@ export function ReportsPage({ session }: { session: MePayload }) {
       </p>
 
       {reportQuery.isPending && queryInput !== null ? (
-        <Skeleton className="h-72 w-full rounded-xl" />
+        <DataTableSkeleton
+          columnCount={8}
+          rowCount={6}
+          showHeader={false}
+          showToolbar={false}
+          aria-label="Memuat rekap"
+        />
       ) : null}
 
       {reportQuery.isError ? (
-        <div
-          role="alert"
-          className="space-y-3 rounded-xl border border-rose-700/25 bg-rose-50 px-5 py-4 text-sm text-rose-900"
+        <Notice
+          kind="error"
+          title="Rekap gagal dimuat"
+          retry={{ busy: reportQuery.isFetching, onClick: () => void reportQuery.refetch() }}
         >
-          <div className="flex items-start gap-2.5">
-            <HugeiconsIcon
-              icon={AlertCircleIcon}
-              size={18}
-              strokeWidth={2}
-              aria-hidden="true"
-              className="mt-0.5 shrink-0"
-            />
-            <span>{reportQuery.error.message}</span>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11 bg-surface"
-            onClick={() => void reportQuery.refetch()}
-          >
-            Coba lagi
-          </Button>
-        </div>
+          {reportQuery.error.message}
+        </Notice>
       ) : null}
 
       {reportQuery.isSuccess && totals ? (
         visibleClasses.length === 0 && rows.length === 0 && classFilter === "all" ? (
-          <div className="rounded-xl border border-border bg-surface px-5 py-8">
-            <h2 className="text-base font-semibold text-foreground">
-              Belum ada kelas yang bisa dilihat
-            </h2>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              Rekap hanya menampilkan kelas sesuai hak akses Anda. Jika Anda wali kelas, minta Admin
-              memeriksa penugasan kelas. Jika kelas sudah ada, ubah tanggal atau hapus filter.
-            </p>
-          </div>
+          <EmptyState title="Belum ada kelas yang bisa Anda lihat">
+            Pilih tanggal lain, atau minta admin memeriksa penugasan kelas Anda.
+          </EmptyState>
         ) : (
           <ReportResults
             baseId={baseId}
             rows={rows}
             totals={totals}
-            filteredCount={filteredCount}
             pageNumber={cursorStack.length + 1}
             sortField={sortField}
             sortDir={sortDir}
             hasActiveFilters={hasActiveFilters}
             isFetching={reportQuery.isFetching}
-            canGoPrevious={cursorStack.length > 0}
             nextCursor={nextCursor}
-            onSortToggle={handleSortToggle}
+            onSort={applySort}
             onPreviousPage={() => setCursorStack((prev) => prev.slice(0, -1))}
             onNextPage={() => {
               if (nextCursor) {
@@ -446,6 +329,6 @@ export function ReportsPage({ session }: { session: MePayload }) {
           />
         )
       ) : null}
-    </div>
+    </>
   );
 }

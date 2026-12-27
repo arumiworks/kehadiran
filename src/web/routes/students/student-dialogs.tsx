@@ -1,24 +1,10 @@
-import {
-  AlertCircleIcon,
-  ArrowLeftRightIcon,
-  Delete02Icon,
-  Download01Icon,
-  PrinterIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { Button, RadioButton, RadioButtonGroup, Select, SelectItem } from "@carbon/react";
 import type { ClassSummary, StudentRecord } from "@shared/students";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useState } from "react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { AppModal } from "@/components/app-modal";
+import { Notice } from "@/components/notice";
+import { toast } from "@/components/toast";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
 import {
   downloadStudentQrPdfSheet,
@@ -29,11 +15,11 @@ import {
 
 export function DeleteStudentDialog({
   student,
-  onOpenChange,
+  onClose,
   onDeleted,
 }: {
   student: StudentRecord | null;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
   onDeleted: (deletedId: string) => void;
 }) {
   const queryClient = useQueryClient();
@@ -51,7 +37,7 @@ export function DeleteStudentDialog({
         param: { id },
       });
       if (!response.ok) {
-        throw new Error(await readApiErrorMessage(response, "Gagal menghapus data siswa."));
+        throw new Error(await readApiErrorMessage(response, "Siswa belum terhapus. Coba lagi."));
       }
       return response.json();
     },
@@ -62,8 +48,8 @@ export function DeleteStudentDialog({
         queryClient.invalidateQueries({ queryKey: ["students"] }),
         queryClient.invalidateQueries({ queryKey: ["classes"] }),
       ]);
-      toast.success("Data siswa dihapus secara permanen.");
-      onOpenChange(false);
+      toast.success("Data siswa sudah dihapus.");
+      onClose();
     },
     onError: (error) => {
       setErrorMessage(error.message);
@@ -71,78 +57,49 @@ export function DeleteStudentDialog({
   });
 
   return (
-    <Dialog open={Boolean(student)} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[min(calc(100dvw-2rem),30rem)]">
-        <DialogHeader>
-          <DialogTitle>Hapus siswa secara permanen?</DialogTitle>
-          <DialogDescription>
-            Tindakan ini menghapus data siswa yang belum pernah memiliki catatan kehadiran serta
-            melepaskan indeks NISN agar dapat dipakai kembali.
-          </DialogDescription>
-        </DialogHeader>
-
-        {errorMessage && (
-          <div
-            role="alert"
-            className="mb-4 flex items-start gap-2 rounded-lg border border-rose-700/25 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-900"
+    <AppModal
+      open={student !== null}
+      title={`Hapus ${student?.name ?? "siswa"}?`}
+      danger
+      locked={deleteMutation.isPending}
+      onClose={onClose}
+      footer={
+        <>
+          <Button kind="secondary" disabled={deleteMutation.isPending} onClick={onClose}>
+            Batal
+          </Button>
+          <Button
+            kind="danger"
+            disabled={deleteMutation.isPending}
+            onClick={() => {
+              if (student) {
+                deleteMutation.mutate(student.id);
+              }
+            }}
           >
-            <HugeiconsIcon
-              icon={AlertCircleIcon}
-              size={16}
-              strokeWidth={2}
-              aria-hidden="true"
-              className="mt-0.5 shrink-0"
-            />
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        {student && (
-          <div className="space-y-4">
-            <div className="rounded-xl border border-border bg-surface-subtle px-4 py-3 text-sm">
-              <p className="font-semibold text-foreground">{student.name}</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                NISN <span className="font-mono tabular-nums text-foreground">{student.nisn}</span>{" "}
-                · Kelas {student.className}
-              </p>
-            </div>
-
-            <div className="flex justify-end gap-2 border-t border-border pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11"
-                onClick={() => onOpenChange(false)}
-              >
-                Batal
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11 border-rose-700/35 bg-rose-50 text-rose-900 hover:bg-rose-100"
-                disabled={deleteMutation.isPending}
-                onClick={() => deleteMutation.mutate(student.id)}
-              >
-                <HugeiconsIcon icon={Delete02Icon} size={15} strokeWidth={2} aria-hidden="true" />
-                {deleteMutation.isPending ? "Menghapus…" : "Hapus permanen"}
-              </Button>
-            </div>
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
+            {deleteMutation.isPending ? "Menghapus…" : "Hapus siswa"}
+          </Button>
+        </>
+      }
+    >
+      {errorMessage ? <Notice kind="error" title={errorMessage} /> : null}
+      <p className="type-body">
+        Data siswa kelas {student?.className} dengan NISN {student?.nisn} akan hilang dan tidak bisa
+        dikembalikan.
+      </p>
+    </AppModal>
   );
 }
 
 export function MoveStudentsDialog({
   open,
-  onOpenChange,
+  onClose,
   selectedIds,
   classes,
   onMoved,
 }: {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
   selectedIds: readonly string[];
   classes: readonly ClassSummary[];
   onMoved: () => void;
@@ -170,7 +127,7 @@ export function MoveStudentsDialog({
         },
       });
       if (!response.ok) {
-        throw new Error(await readApiErrorMessage(response, "Gagal memindahkan kelas siswa."));
+        throw new Error(await readApiErrorMessage(response, "Siswa belum dipindahkan. Coba lagi."));
       }
       return response.json();
     },
@@ -182,9 +139,9 @@ export function MoveStudentsDialog({
         queryClient.invalidateQueries({ queryKey: ["classes"] }),
       ]);
       toast.success(
-        `${payload.movedCount} siswa dipindahkan ke Kelas ${payload.targetClass.name}.`,
+        `${payload.movedCount} siswa dipindahkan ke kelas ${payload.targetClass.name}.`,
       );
-      onOpenChange(false);
+      onClose();
     },
     onError: (error) => {
       setErrorMessage(error.message);
@@ -194,100 +151,65 @@ export function MoveStudentsDialog({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!targetClassId) {
-      setErrorMessage("Pilih kelas tujuan terlebih dahulu.");
+      setErrorMessage("Pilih kelas tujuan.");
       return;
     }
     moveMutation.mutate(targetClassId);
   }
 
+  const formId = `${baseId}-form`;
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[min(calc(100dvw-2rem),30rem)]">
-        <DialogHeader>
-          <DialogTitle>Pindahkan siswa terpilih</DialogTitle>
-          <DialogDescription>
-            Pindahkan{" "}
-            <span className="font-semibold tabular-nums text-foreground">
-              {selectedIds.length} siswa
-            </span>{" "}
-            terpilih ke kelas tujuan pada tahun ajaran berjalan. Riwayat kehadiran sebelumnya tetap
-            tersimpan pada kelas asal saat absen dicatat.
-          </DialogDescription>
-        </DialogHeader>
-
-        {errorMessage && (
-          <div
-            role="alert"
-            className="mb-4 flex items-start gap-2 rounded-lg border border-rose-700/25 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-900"
+    <AppModal
+      open={open}
+      title={`Pindahkan ${selectedIds.length} siswa`}
+      locked={moveMutation.isPending}
+      onClose={onClose}
+      footer={
+        <>
+          <Button kind="secondary" disabled={moveMutation.isPending} onClick={onClose}>
+            Batal
+          </Button>
+          <Button
+            type="submit"
+            form={formId}
+            disabled={moveMutation.isPending || classes.length === 0 || selectedIds.length === 0}
           >
-            <HugeiconsIcon
-              icon={AlertCircleIcon}
-              size={16}
-              strokeWidth={2}
-              aria-hidden="true"
-              className="mt-0.5 shrink-0"
-            />
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor={`${baseId}-target-class`}>Kelas tujuan</Label>
-            <select
-              id={`${baseId}-target-class`}
-              name="targetClassId"
-              value={targetClassId}
-              onChange={(event) => setTargetClassId(event.target.value)}
-              className="flex min-h-11 w-full rounded-lg border border-border-strong bg-surface px-3 pr-7 text-base text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/30 sm:text-sm"
-            >
-              {classes.map((cls) => (
-                <option key={cls.id} value={cls.id}>
-                  Kelas {cls.name} ({cls.studentCount} siswa)
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex justify-end gap-2 border-t border-border pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11"
-              onClick={() => onOpenChange(false)}
-            >
-              Batal
-            </Button>
-            <Button
-              type="submit"
-              className="min-h-11"
-              disabled={moveMutation.isPending || classes.length === 0 || selectedIds.length === 0}
-            >
-              <HugeiconsIcon
-                icon={ArrowLeftRightIcon}
-                size={15}
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-              {moveMutation.isPending ? "Memindahkan…" : "Pindahkan siswa"}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+            {moveMutation.isPending ? "Memindahkan…" : "Pindahkan siswa"}
+          </Button>
+        </>
+      }
+    >
+      {errorMessage ? <Notice kind="error" title={errorMessage} /> : null}
+      <form id={formId} onSubmit={handleSubmit}>
+        <Select
+          id={`${baseId}-target-class`}
+          data-modal-primary-focus
+          name="targetClassId"
+          labelText="Kelas tujuan"
+          helperText="Catatan kehadiran lama tetap memakai kelas asal."
+          value={targetClassId}
+          onChange={(event) => setTargetClassId(event.target.value)}
+        >
+          {classes.map((cls) => (
+            <SelectItem key={cls.id} value={cls.id} text={cls.name} />
+          ))}
+        </Select>
+      </form>
+    </AppModal>
   );
 }
 
 export function QrCardsDialog({
   open,
-  onOpenChange,
+  onClose,
   classes,
   selectedStudents,
   defaultClassId,
   school,
 }: {
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
   classes: readonly ClassSummary[];
   selectedStudents: readonly StudentRecord[];
   defaultClassId?: string;
@@ -323,17 +245,17 @@ export function QrCardsDialog({
 
       if (scope === "selected") {
         if (selectedStudents.length === 0) {
-          throw new Error("Belum ada siswa yang dipilih pada tabel.");
+          throw new Error("Pilih siswa di tabel dulu.");
         }
         targetStudents = selectedStudents;
         label = `terpilih-${selectedStudents.length}-siswa`;
       } else {
         if (!classId || !selectedClass) {
-          throw new Error("Pilih kelas terlebih dahulu.");
+          throw new Error("Pilih kelas.");
         }
         const fetched = await fetchAllActiveStudentsForClass(classId);
         if (fetched.length === 0) {
-          throw new Error(`Belum ada siswa aktif pada Kelas ${selectedClass.name}.`);
+          throw new Error(`Belum ada siswa aktif di kelas ${selectedClass.name}.`);
         }
         targetStudents = fetched;
         label = `kelas-${selectedClass.name}`;
@@ -346,7 +268,7 @@ export function QrCardsDialog({
           documentLabel: label,
         });
         toast.success(
-          `Lembar cetak PDF berhasil diunduh (${res.count} kartu, ${res.pageCount} halaman A4).`,
+          `PDF berisi ${res.count} kartu dalam ${res.pageCount} halaman A4 sudah diunduh.`,
         );
       } else {
         const res = await downloadStudentQrPngOrZip({
@@ -356,159 +278,78 @@ export function QrCardsDialog({
         });
         toast.success(
           res.format === "png"
-            ? "Gambar kartu QR PNG berhasil diunduh."
-            : `Bundel ZIP berisi ${res.count} kartu QR PNG berhasil diunduh.`,
+            ? "Kartu QR sudah diunduh."
+            : `ZIP berisi ${res.count} kartu QR sudah diunduh.`,
         );
       }
-      onOpenChange(false);
+      onClose();
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Gagal membuat kartu QR siswa.");
+      setErrorMessage(error instanceof Error ? error.message : "Kartu QR gagal dibuat. Coba lagi.");
     } finally {
       setBusyMode(null);
     }
   }
 
+  const disabled = busyMode !== null || (scope === "class" && classes.length === 0);
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[min(calc(100dvw-2rem),34rem)]">
-        <DialogHeader>
-          <DialogTitle>Cetak dan unduh kartu QR</DialogTitle>
-          <DialogDescription>
-            Kartu dicetak ukuran standar KTP (<span className="tabular-nums">85,6 x 54 mm</span>)
-            memuat lambang sekolah, nama, kelas, NISN, serta kode QR berisi{" "}
-            <span className="tabular-nums">10 digit NISN</span>.
-          </DialogDescription>
-        </DialogHeader>
+    <AppModal
+      open={open}
+      title="Cetak kartu QR"
+      locked={busyMode !== null}
+      onClose={onClose}
+      footer={
+        <>
+          <Button kind="secondary" disabled={disabled} onClick={() => void handleGenerate("png")}>
+            {busyMode === "png" ? "Menyusun PNG…" : "Unduh PNG"}
+          </Button>
+          <Button disabled={disabled} onClick={() => void handleGenerate("pdf")}>
+            {busyMode === "pdf" ? "Menyusun PDF…" : "Unduh PDF A4"}
+          </Button>
+        </>
+      }
+    >
+      {errorMessage ? <Notice kind="error" title={errorMessage} /> : null}
 
-        {errorMessage && (
-          <div
-            role="alert"
-            className="mb-4 flex items-start gap-2 rounded-lg border border-rose-700/25 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-900"
-          >
-            <HugeiconsIcon
-              icon={AlertCircleIcon}
-              size={16}
-              strokeWidth={2}
-              aria-hidden="true"
-              className="mt-0.5 shrink-0"
+      <RadioButtonGroup
+        name={`${baseId}-qr-scope`}
+        legendText="Kartu untuk"
+        orientation="vertical"
+        valueSelected={scope}
+        onChange={(value) => setScope(value === "selected" ? "selected" : "class")}
+      >
+        <RadioButton
+          id={`${baseId}-scope-class`}
+          value="class"
+          labelText="Semua siswa aktif di satu kelas"
+        />
+        <RadioButton
+          id={`${baseId}-scope-selected`}
+          value="selected"
+          disabled={selectedStudents.length === 0}
+          labelText={`Siswa yang dipilih di tabel (${selectedStudents.length})`}
+        />
+      </RadioButtonGroup>
+
+      {scope === "class" ? (
+        <Select
+          id={`${baseId}-qr-class`}
+          name="classId"
+          labelText="Kelas"
+          value={classId}
+          disabled={classes.length === 0}
+          onChange={(event) => setClassId(event.target.value)}
+        >
+          {classes.length === 0 ? <SelectItem value="" text="Belum ada kelas" /> : null}
+          {classes.map((cls) => (
+            <SelectItem
+              key={cls.id}
+              value={cls.id}
+              text={`${cls.name} (${cls.activeStudentCount} siswa aktif)`}
             />
-            <span>{errorMessage}</span>
-          </div>
-        )}
-
-        <div className="space-y-4">
-          <fieldset className="space-y-2">
-            <legend className="text-sm font-medium text-foreground">Cakupan kartu QR</legend>
-            <div className="space-y-2">
-              <label
-                htmlFor={`${baseId}-scope-class`}
-                className={`flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-sm ${
-                  scope === "class"
-                    ? "border-primary bg-surface-subtle text-foreground"
-                    : "border-border bg-surface text-foreground hover:bg-muted/50"
-                }`}
-              >
-                <span className="flex items-center gap-2.5 font-medium">
-                  <input
-                    id={`${baseId}-scope-class`}
-                    type="radio"
-                    name="qrScope"
-                    value="class"
-                    checked={scope === "class"}
-                    onChange={() => setScope("class")}
-                    className="size-4 accent-primary"
-                  />
-                  Seluruh siswa aktif per kelas
-                </span>
-                {selectedClass && (
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {selectedClass.activeStudentCount} siswa aktif
-                  </span>
-                )}
-              </label>
-
-              <label
-                htmlFor={`${baseId}-scope-selected`}
-                className={`flex min-h-11 items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-sm ${
-                  selectedStudents.length === 0
-                    ? "cursor-not-allowed border-border bg-muted/40 text-muted-foreground"
-                    : scope === "selected"
-                      ? "cursor-pointer border-primary bg-surface-subtle text-foreground"
-                      : "cursor-pointer border-border bg-surface text-foreground hover:bg-muted/50"
-                }`}
-              >
-                <span className="flex items-center gap-2.5 font-medium">
-                  <input
-                    id={`${baseId}-scope-selected`}
-                    type="radio"
-                    name="qrScope"
-                    value="selected"
-                    disabled={selectedStudents.length === 0}
-                    checked={scope === "selected"}
-                    onChange={() => setScope("selected")}
-                    className="size-4 accent-primary"
-                  />
-                  Siswa yang dicentang di tabel
-                </span>
-                <span className="text-xs tabular-nums text-muted-foreground">
-                  {selectedStudents.length} dipilih
-                </span>
-              </label>
-            </div>
-          </fieldset>
-
-          {scope === "class" && (
-            <div className="space-y-1.5">
-              <Label htmlFor={`${baseId}-qr-class`}>Pilih kelas</Label>
-              <select
-                id={`${baseId}-qr-class`}
-                name="classId"
-                value={classId}
-                onChange={(event) => setClassId(event.target.value)}
-                disabled={classes.length === 0}
-                className="flex min-h-11 w-full rounded-lg border border-border-strong bg-surface px-3 pr-7 text-base text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/30 sm:text-sm"
-              >
-                {classes.length === 0 ? (
-                  <option value="">Belum ada kelas terdaftar</option>
-                ) : (
-                  classes.map((cls) => (
-                    <option key={cls.id} value={cls.id}>
-                      Kelas {cls.name} ({cls.activeStudentCount} siswa aktif)
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-2.5 border-t border-border pt-4 sm:grid-cols-2">
-            <Button
-              type="button"
-              className="min-h-11 justify-center"
-              disabled={busyMode !== null || (scope === "class" && classes.length === 0)}
-              onClick={() => void handleGenerate("pdf")}
-            >
-              <HugeiconsIcon icon={PrinterIcon} size={16} strokeWidth={2} aria-hidden="true" />
-              {busyMode === "pdf" ? "Menyusun PDF…" : "Unduh PDF lembar A4"}
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11 justify-center"
-              disabled={busyMode !== null || (scope === "class" && classes.length === 0)}
-              onClick={() => void handleGenerate("png")}
-            >
-              <HugeiconsIcon icon={Download01Icon} size={16} strokeWidth={2} aria-hidden="true" />
-              {busyMode === "png"
-                ? "Merender PNG…"
-                : scope === "selected" && selectedStudents.length === 1
-                  ? "Unduh PNG kartu"
-                  : "Unduh ZIP PNG kartu"}
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+          ))}
+        </Select>
+      ) : null}
+    </AppModal>
   );
 }

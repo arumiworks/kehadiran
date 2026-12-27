@@ -52,25 +52,38 @@
     U+2215, U+FEFF, U+FFFD;
 }
 
-/* Existing Tailwind colour names now read Carbon white-theme tokens. */
+/*
+ * Tailwind names that point at Carbon white-theme tokens. Screens use these names only.
+ * A colour, font, or corner that is not listed here does not belong on a staff screen.
+ */
 @theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --color-white: #ffffff;
   --color-background: var(--cds-background, #ffffff);
   --color-surface: var(--cds-layer, #f4f4f4);
-  --color-surface-subtle: var(--cds-layer-accent, #e0e0e0);
+  --color-surface-hover: var(--cds-layer-hover, #e8e8e8);
+  --color-inverse: var(--cds-background-inverse, #393939);
+  --color-inverse-foreground: var(--cds-text-inverse, #ffffff);
   --color-foreground: var(--cds-text-primary, #161616);
-  --color-muted: var(--cds-layer-accent, #e0e0e0);
   --color-muted-foreground: var(--cds-text-secondary, #525252);
   --color-border: var(--cds-border-subtle, #c6c6c6);
   --color-border-strong: var(--cds-border-strong, #8d8d8d);
-  --color-primary: var(--cds-button-primary, var(--cds-interactive, #0f62fe));
-  --color-primary-hover: var(--cds-button-primary-hover, #0050e6);
-  --color-primary-foreground: var(--cds-text-on-color, #ffffff);
+  --color-primary: var(--cds-interactive, #0f62fe);
   --color-ring: var(--cds-focus, #0f62fe);
-  --color-status-present: var(--cds-support-success, #24a148);
-  --color-status-late: var(--cds-support-caution-major, #ff832b);
-  --color-status-reject: var(--cds-support-error, #da1e28);
+  --color-status-present: var(--app-status-present, #198038);
+  --color-status-present-tint: var(--app-status-present-tint, #defbe6);
+  --color-status-late: var(--app-status-late, #ba4e00);
+  --color-status-late-tint: var(--app-status-late-tint, #fff2e8);
+  --color-status-reject: var(--app-status-reject, #da1e28);
+  --color-status-reject-tint: var(--app-status-reject-tint, #fff1f1);
+  /* Carbon breakpoints, so Tailwind and Carbon change at the same widths. */
+  --breakpoint-*: initial;
+  --breakpoint-md: 42rem;
+  --breakpoint-lg: 66rem;
+  --breakpoint-xl: 82rem;
   --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @layer base {
@@ -91,7 +104,7 @@
 
   ::selection {
     background-color: var(--color-primary);
-    color: var(--color-primary-foreground);
+    color: #ffffff;
   }
 
   :focus-visible {
@@ -100,13 +113,14 @@
   }
 }
 
+/* Unlayered on purpose: this wins over the Carbon and Tailwind layers. */
 @media (prefers-reduced-motion: reduce) {
-  html:focus-within {
+  *,
+  ::before,
+  ::after {
     scroll-behavior: auto;
-  }
-
-  .motion-safe-only {
-    animation: none;
-    transition: none;
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
   }
 }

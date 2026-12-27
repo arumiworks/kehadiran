@@ -1,11 +1,12 @@
-import { Download01Icon, FileSpreadsheetIcon, PrinterIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import DocumentPdf from "@carbon/icons-react/es/DocumentPdf";
+import Image from "@carbon/icons-react/es/Image";
+import TableIcon from "@carbon/icons-react/es/Table";
+import { Button } from "@carbon/react";
 import { canExportFlyerAllClasses, canExportKind } from "@shared/exports";
 import type { AttendanceReportSortField } from "@shared/reports";
 import type { SortDirection } from "@shared/students";
 import { useState } from "react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { toast } from "@/components/toast";
 import type { MePayload } from "@/lib/auth";
 import {
   downloadFlyerJpg,
@@ -104,87 +105,50 @@ export function ReportExportPanel({
     return null;
   }
 
+  const flyerHint = !canFlyer
+    ? null
+    : flyerBlockedByRange
+      ? "Flyer hanya bisa dibuat untuk satu tanggal."
+      : flyerNeedsClass
+        ? "Pilih satu kelas untuk mengunduh flyer."
+        : null;
+
+  const buttons = [
+    {
+      kind: "xlsx",
+      show: canRecapXlsx,
+      disabled: recapDisabled,
+      label: "Unduh Excel",
+      icon: TableIcon,
+    },
+    {
+      kind: "pdf",
+      show: canRecapPdf,
+      disabled: recapDisabled,
+      label: "Unduh PDF",
+      icon: DocumentPdf,
+    },
+    { kind: "flyer", show: canFlyer, disabled: flyerDisabled, label: "Unduh flyer", icon: Image },
+  ] as const;
+
   return (
-    <section aria-labelledby="report-export-heading" className="space-y-3">
-      <div className="space-y-1">
-        <h2 id="report-export-heading" className="text-base font-semibold text-foreground">
-          Unduh rekap
-        </h2>
-        <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-          Berkas memakai tanggal, kelas, dan urutan yang sedang dipilih. Semua baris filter ini ikut
-          diunduh, bukan hanya halaman tabel.
-        </p>
+    <section aria-label="Unduh rekap" className="space-y-2">
+      <div className="flex flex-wrap gap-2">
+        {buttons
+          .filter((button) => button.show)
+          .map((button) => (
+            <Button
+              key={button.kind}
+              kind="tertiary"
+              renderIcon={button.icon}
+              disabled={button.disabled}
+              onClick={() => void runExport(button.kind)}
+            >
+              {busyKind === button.kind ? BUSY_LABELS[button.kind] : button.label}
+            </Button>
+          ))}
       </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        {canRecapXlsx ? (
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11"
-            disabled={recapDisabled}
-            onClick={() => void runExport("xlsx")}
-          >
-            <HugeiconsIcon
-              icon={FileSpreadsheetIcon}
-              size={16}
-              strokeWidth={2}
-              aria-hidden="true"
-            />
-            {busyKind === "xlsx" ? BUSY_LABELS.xlsx : "Unduh Excel rekap"}
-          </Button>
-        ) : null}
-
-        {canRecapPdf ? (
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11"
-            disabled={recapDisabled}
-            onClick={() => void runExport("pdf")}
-          >
-            <HugeiconsIcon icon={PrinterIcon} size={16} strokeWidth={2} aria-hidden="true" />
-            {busyKind === "pdf" ? BUSY_LABELS.pdf : "Unduh PDF rekap"}
-          </Button>
-        ) : null}
-
-        {canFlyer ? (
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11"
-            disabled={flyerDisabled}
-            onClick={() => void runExport("flyer")}
-          >
-            <HugeiconsIcon icon={Download01Icon} size={16} strokeWidth={2} aria-hidden="true" />
-            {busyKind === "flyer" ? BUSY_LABELS.flyer : "Unduh flyer JPG"}
-          </Button>
-        ) : null}
-      </div>
-
-      {canFlyer && flyerBlockedByRange ? (
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          Flyer hanya bisa dibuat untuk satu tanggal.
-        </p>
-      ) : null}
-
-      {canFlyer && !flyerBlockedByRange && flyerNeedsClass ? (
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          Pilih satu kelas untuk mengunduh flyer kelas Anda.
-        </p>
-      ) : null}
-
-      {!exportReady && !filterError ? (
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          Tunggu rekap selesai dimuat sebelum mengunduh.
-        </p>
-      ) : null}
-
-      {canFlyer && exportReady && !flyerBlockedByRange && !flyerNeedsClass ? (
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          Flyer memuat logo, tanggal, dan jumlah per status.
-        </p>
-      ) : null}
+      {flyerHint ? <p className="type-body text-muted-foreground">{flyerHint}</p> : null}
     </section>
   );
 }
