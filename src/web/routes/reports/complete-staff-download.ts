@@ -1,5 +1,5 @@
 import type { ArchiveExportQuery } from "@shared/exports";
-import { toast } from "@/components/toast";
+import { toast } from "sonner";
 import { archiveExportFile } from "@/lib/export-archive";
 import { downloadBlob } from "@/lib/export-download";
 

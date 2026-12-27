@@ -21,7 +21,7 @@ export function parseScannedQrPayload(rawValue: string): ParsedQrPayload {
     return {
       valid: false,
       rawValue: "",
-      message: "Kode QR ini kosong.",
+      message: "Kode QR kosong dan tidak memuat NISN.",
     };
   }
 
@@ -29,7 +29,7 @@ export function parseScannedQrPayload(rawValue: string): ParsedQrPayload {
     return {
       valid: false,
       rawValue: cleaned,
-      message: "Kode QR ini bukan kartu siswa. NISN harus 10 angka.",
+      message: "Kode QR harus memuat tepat 10 digit angka NISN siswa.",
     };
   }
 
@@ -122,34 +122,39 @@ export interface CameraErrorInfo {
 
 const CAMERA_ERROR_MESSAGES: Record<CameraErrorCode, Omit<CameraErrorInfo, "code">> = {
   INSECURE_CONTEXT: {
-    title: "Kamera tidak bisa dibuka dari alamat ini",
-    recoveryHint: "Buka aplikasi lewat alamat resmi sekolah, atau catat siswa tanpa kartu.",
+    title: "Koneksi halaman belum aman untuk akses kamera",
+    recoveryHint:
+      "Buka aplikasi melalui alamat HTTPS resmi sekolah, atau catat NISN secara manual.",
   },
   UNSUPPORTED_MEDIA: {
-    title: "Browser ini tidak bisa memindai",
+    title: "Browser ini tidak mendukung pemindaian kamera",
     recoveryHint:
-      "Pakai Chrome, Edge, Firefox, atau Safari versi terbaru, atau catat siswa tanpa kartu.",
+      "Pakai Chrome, Edge, Firefox, atau Safari versi terbaru, atau catat NISN secara manual.",
   },
   PERMISSION_DENIED: {
-    title: "Kamera belum diizinkan",
+    title: "Izin akses kamera ditolak",
     recoveryHint:
-      "Buka izin situs di samping alamat halaman, izinkan Kamera, lalu tekan Coba mulai lagi.",
+      "Buka pengaturan izin situs pada bilah alamat browser, ubah izin Kamera menjadi Izinkan, lalu tekan Mulai kamera kembali.",
   },
   DEVICE_NOT_FOUND: {
-    title: "Kamera tidak ditemukan",
-    recoveryHint: "Periksa kamera di perangkat ini, atau catat siswa tanpa kartu.",
+    title: "Perangkat kamera tidak ditemukan",
+    recoveryHint:
+      "Pastikan kamera terpasang dan aktif pada perangkat ini, atau catat NISN secara manual.",
   },
   DEVICE_IN_USE: {
     title: "Kamera sedang dipakai aplikasi lain",
-    recoveryHint: "Tutup aplikasi atau tab lain yang memakai kamera, lalu tekan Coba mulai lagi.",
+    recoveryHint:
+      "Tutup aplikasi rapat video, kamera, atau tab lain yang sedang memakai kamera, lalu tekan Mulai kamera kembali.",
   },
   DETECTOR_LOAD_FAILED: {
-    title: "Pemindai QR gagal dimuat",
-    recoveryHint: "Periksa internet, lalu tekan Coba mulai lagi, atau catat siswa tanpa kartu.",
+    title: "Modul pembaca kode QR gagal dimuat",
+    recoveryHint:
+      "Periksa sambungan internet perangkat lalu mulai ulang kamera, atau catat NISN secara manual.",
   },
   UNKNOWN: {
-    title: "Kamera tidak bisa dijalankan",
-    recoveryHint: "Tekan Coba mulai lagi. Jika masih gagal, catat siswa tanpa kartu.",
+    title: "Kamera tidak dapat dijalankan",
+    recoveryHint:
+      "Tekan Mulai kamera lagi atau pilih kamera lain. Jika masih gagal, catat NISN secara manual.",
   },
 };
 

@@ -8,19 +8,19 @@ function mapFirebaseError(error: unknown): string {
 
   switch (code) {
     case "auth/popup-closed-by-user":
-      return "Jendela Google tertutup sebelum Anda masuk. Coba lagi.";
+      return "Jendela masuk Google ditutup sebelum proses selesai.";
     case "auth/cancelled-popup-request":
-      return "Jendela masuk Google lain masih terbuka. Tutup jendela itu, lalu coba lagi.";
+      return "Permintaan masuk Google dibatalkan karena ada jendela masuk lain yang aktif.";
     case "auth/popup-blocked":
-      return "Browser memblokir jendela Google. Izinkan pop-up untuk situs ini, lalu coba lagi.";
+      return "Browser memblokir jendela pop-up Google. Izinkan pop-up untuk situs ini lalu coba lagi.";
     case "auth/unauthorized-domain":
       return "Alamat situs ini belum diizinkan untuk masuk dengan Google. Minta admin memeriksa pengaturan masuk.";
     case "auth/network-request-failed":
-      return "Google tidak bisa dihubungi. Periksa internet Anda, lalu coba lagi.";
+      return "Koneksi jaringan gagal saat menghubungi layanan Google. Periksa internet Anda.";
     case "auth/operation-not-allowed":
       return "Masuk dengan Google belum diaktifkan. Pakai username dan kata sandi, atau minta admin mengaktifkannya.";
     default:
-      return "Anda belum masuk dengan Google. Coba lagi.";
+      return "Gagal masuk menggunakan akun Google. Silakan coba kembali.";
   }
 }
 

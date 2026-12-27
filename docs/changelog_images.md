@@ -26,9 +26,7 @@ If port 5173 is taken, use the port Vite actually serves.
 
 Copy the result to `public/changelog/<slug>/cover.png`.
 
-Cover routes work without signing in. They use the Carbon screens. Keep the front panel fully inside the 1200×630 frame.
-
-The committed `cover.png` files and `public/og-login.png` still show the look before Carbon. Recapture all five from a computer with a browser.
+Cover routes work without signing in. Keep the restore confirmation and the student photo controls fully inside the 1200×630 frame. The restore dialog is tall, so keep its padding tight.
 
 Cover data is fictional:
 

@@ -64,15 +64,15 @@ export async function readApiErrorMessage(
   return fallback;
 }
 
-/** Pesan server bisa memuat istilah teknis. Staf hanya perlu tahu langkah berikutnya. */
-export function sanitizeStaffMessage(message: string): string {
-  if (/csrf|origin|cursor|\btoken\b|penanda halaman|rute api/i.test(message)) {
-    return "Halaman ini sudah usang. Muat ulang halaman, lalu coba lagi.";
-  }
+function sanitizeStaffMessage(message: string): string {
+  const lowered = message.toLowerCase();
   if (
-    /firestore|\br2\b|cloudflare|worker|service account|hono|session_secret|database|internal|terkonfigurasi/i.test(
-      message,
-    )
+    lowered.includes("firestore") ||
+    lowered.includes("r2") ||
+    lowered.includes("cloudflare") ||
+    lowered.includes("worker") ||
+    lowered.includes("service account") ||
+    lowered.includes("hono")
   ) {
     return "Layanan sekolah sedang tidak bisa dihubungi. Coba lagi sebentar lagi.";
   }

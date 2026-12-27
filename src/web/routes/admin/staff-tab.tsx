@@ -1,22 +1,14 @@
-import Add from "@carbon/icons-react/es/Add";
-import {
-  Button,
-  Checkbox,
-  CheckboxGroup,
-  DataTableSkeleton,
-  PasswordInput,
-  Search,
-  Select,
-  SelectItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TextInput,
-} from "@carbon/react";
 import { zodResolver } from "@hookform/resolvers/zod";
+import {
+  AlertCircleIcon,
+  ArrowDown01Icon,
+  ArrowUp01Icon,
+  ArrowUpDownIcon,
+  Edit02Icon,
+  PlusSignIcon,
+  Search01Icon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { STAFF_ROLE_LABELS, STAFF_ROLES, type StaffRole } from "@shared/domain";
 import {
   type CreateStaffInput,
@@ -35,11 +27,21 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { useId, useMemo, useState } from "react";
-import { Controller, type Resolver, useForm } from "react-hook-form";
-import { AppModal } from "@/components/app-modal";
-import { Notice } from "@/components/notice";
-import { SortHeader } from "@/components/sort-header";
-import { toast } from "@/components/toast";
+import { Controller, useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
 
 const idCollator = new Intl.Collator("id", { numeric: true, sensitivity: "base" });
@@ -51,38 +53,41 @@ const staffTableFeatures = tableFeatures({
 
 const columnHelper = createColumnHelper<typeof staffTableFeatures, StaffProfile>();
 
-const EMPTY_STAFF_FORM: CreateStaffInput = {
-  name: "",
-  username: "",
-  password: "",
-  allowedGoogleEmail: "",
-  roles: ["duty_teacher"],
-  active: true,
-  homeroomClassName: "",
-};
-
 function StaffFormDialog({
+  open,
+  onOpenChange,
   editingStaff,
   currentAdminUid,
-  onClose,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   editingStaff: StaffProfile | null;
   currentAdminUid: string;
-  onClose: () => void;
 }) {
   const queryClient = useQueryClient();
   const baseId = useId();
-  const formId = `${baseId}-form`;
   const [formError, setFormError] = useState<string | null>(null);
+  const isEditing = Boolean(editingStaff);
   const isSelf = editingStaff?.uid === currentAdminUid;
 
-  const form = useForm<CreateStaffInput>({
-    // Kedua skema memakai isian yang sama. Aturan sandinya berbeda saat mengubah akun.
-    resolver: (editingStaff
-      ? zodResolver(UpdateStaffInputSchema)
-      : zodResolver(CreateStaffInputSchema)) as Resolver<CreateStaffInput>,
+  const createForm = useForm<CreateStaffInput>({
+    resolver: zodResolver(CreateStaffInputSchema),
     mode: "onTouched",
-    defaultValues: editingStaff
+    defaultValues: {
+      name: "",
+      username: "",
+      password: "",
+      allowedGoogleEmail: "",
+      roles: ["duty_teacher"],
+      active: true,
+      homeroomClassName: "",
+    },
+  });
+
+  const editForm = useForm<UpdateStaffInput>({
+    resolver: zodResolver(UpdateStaffInputSchema),
+    mode: "onTouched",
+    values: editingStaff
       ? {
           name: editingStaff.name,
           username: editingStaff.username,
@@ -92,177 +97,406 @@ function StaffFormDialog({
           active: editingStaff.active,
           homeroomClassName: editingStaff.homeroomClassName ?? "",
         }
-      : EMPTY_STAFF_FORM,
+      : undefined,
   });
 
-  const saveMutation = useMutation({
+  const createMutation = useMutation({
     mutationFn: async (values: CreateStaffInput) => {
-      const response = editingStaff
-        ? await apiClient.api.admin.staff[":uid"].$patch({
-            param: { uid: editingStaff.uid },
-            json: values satisfies UpdateStaffInput,
-          })
-        : await apiClient.api.admin.staff.$post({ json: values });
+      const response = await apiClient.api.admin.staff.$post({ json: values });
       if (!response.ok) {
-        throw new Error(
-          await readApiErrorMessage(response, "Akun staf belum tersimpan. Coba lagi."),
-        );
+        throw new Error(await readApiErrorMessage(response, "Gagal menambahkan akun staf."));
       }
+      return response.json();
     },
     onSuccess: async () => {
+      setFormError(null);
+      createForm.reset();
       await queryClient.invalidateQueries({ queryKey: ["admin", "staff"] });
-      if (editingStaff) {
-        await queryClient.invalidateQueries({ queryKey: ["me"] });
-      }
-      toast.success(editingStaff ? "Perubahan akun sudah disimpan." : "Akun staf ditambahkan.");
-      onClose();
+      toast.success("Akun staf berhasil ditambahkan.");
+      onOpenChange(false);
     },
     onError: (error) => {
       setFormError(error.message);
     },
   });
 
-  const { errors } = form.formState;
-  const showHomeroomField = (form.watch("roles") ?? []).includes("homeroom_teacher");
+  const updateMutation = useMutation({
+    mutationFn: async ({ uid, values }: { uid: string; values: UpdateStaffInput }) => {
+      const response = await apiClient.api.admin.staff[":uid"].$patch({
+        param: { uid },
+        json: values,
+      });
+      if (!response.ok) {
+        throw new Error(await readApiErrorMessage(response, "Gagal memperbarui akun staf."));
+      }
+      return response.json();
+    },
+    onSuccess: async () => {
+      setFormError(null);
+      await queryClient.invalidateQueries({ queryKey: ["admin", "staff"] });
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
+      toast.success("Perubahan akun staf berhasil disimpan.");
+      onOpenChange(false);
+    },
+    onError: (error) => {
+      setFormError(error.message);
+    },
+  });
+
+  const watchedRoles = isEditing
+    ? (editForm.watch("roles") ?? [])
+    : (createForm.watch("roles") ?? []);
+  const showHomeroomField = watchedRoles.includes("homeroom_teacher");
+  const isSubmitting = createMutation.isPending || updateMutation.isPending;
 
   return (
-    <AppModal
-      open
-      title={editingStaff ? "Ubah akun staf" : "Tambah staf"}
-      locked={saveMutation.isPending}
-      onClose={onClose}
-      footer={
-        <>
-          <Button kind="secondary" disabled={saveMutation.isPending} onClick={onClose}>
-            Batal
-          </Button>
-          <Button type="submit" form={formId} disabled={saveMutation.isPending}>
-            {saveMutation.isPending
-              ? "Menyimpan…"
-              : editingStaff
-                ? "Simpan perubahan"
-                : "Tambah staf"}
-          </Button>
-        </>
-      }
-    >
-      <form
-        id={formId}
-        className="space-y-6"
-        noValidate
-        onSubmit={form.handleSubmit((values) => {
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) {
           setFormError(null);
-          saveMutation.mutate(values);
-        })}
-      >
-        {formError ? <Notice kind="error" title={formError} /> : null}
+        }
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{isEditing ? "Ubah akun staf" : "Tambah akun staf"}</DialogTitle>
+          <DialogDescription>
+            {isEditing
+              ? "Kosongkan kolom kata sandi bila tidak ingin mengganti sandi staf saat ini."
+              : "Satu staf dapat memiliki beberapa peran sekaligus dan masuk dengan username atau email Google yang diizinkan."}
+          </DialogDescription>
+        </DialogHeader>
 
-        <TextInput
-          id={`${baseId}-name`}
-          data-modal-primary-focus
-          labelText="Nama lengkap"
-          invalid={Boolean(errors.name)}
-          invalidText={errors.name?.message}
-          {...form.register("name")}
-        />
-        <TextInput
-          id={`${baseId}-username`}
-          labelText="Username"
-          helperText="Contoh: budi.piket"
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          invalid={Boolean(errors.username)}
-          invalidText={errors.username?.message}
-          {...form.register("username")}
-        />
-        <PasswordInput
-          id={`${baseId}-password`}
-          labelText={editingStaff ? "Sandi baru (opsional)" : "Kata sandi"}
-          helperText={
-            editingStaff ? "Kosongkan jika sandinya tidak diganti." : "Minimal 8 karakter."
-          }
-          autoComplete="new-password"
-          showPasswordLabel="Tampilkan sandi"
-          hidePasswordLabel="Sembunyikan sandi"
-          invalid={Boolean(errors.password)}
-          invalidText={errors.password?.message}
-          {...form.register("password")}
-        />
-        <TextInput
-          id={`${baseId}-email`}
-          type="email"
-          labelText="Email Google (opsional)"
-          helperText={
-            editingStaff?.allowedGoogleEmail
-              ? "Kosongkan untuk mencabut akses Google."
-              : "Isi jika staf masuk dengan akun Google."
-          }
-          autoCorrect="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          invalid={Boolean(errors.allowedGoogleEmail)}
-          invalidText={errors.allowedGoogleEmail?.message}
-          {...form.register("allowedGoogleEmail")}
-        />
+        {formError && (
+          <div
+            role="alert"
+            className="mb-4 flex items-start gap-2 rounded-lg border border-rose-700/25 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-900"
+          >
+            <HugeiconsIcon icon={AlertCircleIcon} size={16} strokeWidth={2} aria-hidden="true" />
+            <span>{formError}</span>
+          </div>
+        )}
 
-        <Controller
-          control={form.control}
-          name="roles"
-          render={({ field }) => (
-            <CheckboxGroup
-              legendText="Peran"
-              invalid={Boolean(errors.roles)}
-              invalidText={errors.roles?.message}
-            >
-              {STAFF_ROLES.map((role) => (
-                <Checkbox
-                  key={role}
-                  id={`${baseId}-role-${role}`}
-                  labelText={STAFF_ROLE_LABELS[role]}
-                  checked={field.value.includes(role)}
-                  // Admin tidak bisa mencabut peran admin miliknya sendiri.
-                  disabled={isSelf && role === "admin"}
-                  onChange={(_event, { checked }) => {
-                    field.onChange(
-                      checked
-                        ? Array.from(new Set([...field.value, role]))
-                        : field.value.filter((item) => item !== role),
-                    );
-                  }}
+        {!isEditing ? (
+          <form
+            onSubmit={createForm.handleSubmit((values) => createMutation.mutate(values))}
+            className="space-y-4"
+            noValidate
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor={`${baseId}-c-name`}>Nama lengkap</Label>
+              <Input
+                id={`${baseId}-c-name`}
+                placeholder="Contoh: Budi Santoso, S.Pd."
+                aria-invalid={Boolean(createForm.formState.errors.name)}
+                {...createForm.register("name")}
+              />
+              {createForm.formState.errors.name && (
+                <p className="text-xs text-rose-800">{createForm.formState.errors.name.message}</p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor={`${baseId}-c-user`}>Username unik</Label>
+                <Input
+                  id={`${baseId}-c-user`}
+                  placeholder="budi.piket"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  aria-invalid={Boolean(createForm.formState.errors.username)}
+                  {...createForm.register("username")}
                 />
-              ))}
-            </CheckboxGroup>
-          )}
-        />
+                {createForm.formState.errors.username && (
+                  <p className="text-xs text-rose-800">
+                    {createForm.formState.errors.username.message}
+                  </p>
+                )}
+              </div>
 
-        {showHomeroomField ? (
-          <TextInput
-            id={`${baseId}-class`}
-            labelText="Kelas yang diampu (opsional)"
-            helperText="Contoh: 7A"
-            invalid={Boolean(errors.homeroomClassName)}
-            invalidText={errors.homeroomClassName?.message}
-            {...form.register("homeroomClassName")}
-          />
-        ) : null}
+              <div className="space-y-1.5">
+                <Label htmlFor={`${baseId}-c-pass`}>Kata sandi</Label>
+                <Input
+                  id={`${baseId}-c-pass`}
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Minimal 8 karakter"
+                  aria-invalid={Boolean(createForm.formState.errors.password)}
+                  {...createForm.register("password")}
+                />
+                {createForm.formState.errors.password && (
+                  <p className="text-xs text-rose-800">
+                    {createForm.formState.errors.password.message}
+                  </p>
+                )}
+              </div>
+            </div>
 
-        <Controller
-          control={form.control}
-          name="active"
-          render={({ field }) => (
-            <Checkbox
-              id={`${baseId}-active`}
-              labelText="Boleh masuk ke aplikasi"
-              checked={Boolean(field.value)}
-              disabled={isSelf}
-              onChange={(_event, { checked }) => field.onChange(checked)}
+            <div className="space-y-1.5">
+              <Label htmlFor={`${baseId}-c-email`}>Email Google yang diizinkan (opsional)</Label>
+              <Input
+                id={`${baseId}-c-email`}
+                type="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="budi@contoh-sekolah.sch.id"
+                aria-invalid={Boolean(createForm.formState.errors.allowedGoogleEmail)}
+                {...createForm.register("allowedGoogleEmail")}
+              />
+              {createForm.formState.errors.allowedGoogleEmail && (
+                <p className="text-xs text-rose-800">
+                  {createForm.formState.errors.allowedGoogleEmail.message}
+                </p>
+              )}
+            </div>
+
+            <Controller
+              control={createForm.control}
+              name="roles"
+              render={({ field }) => (
+                <fieldset className="space-y-2">
+                  <legend className="text-sm font-medium text-foreground">Peran staf</legend>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {STAFF_ROLES.map((role) => {
+                      const checked = field.value.includes(role);
+                      const id = `${baseId}-c-role-${role}`;
+                      return (
+                        <div key={role} className="flex items-center gap-2">
+                          <Checkbox
+                            id={id}
+                            checked={checked}
+                            onCheckedChange={(value) => {
+                              const next =
+                                value === true
+                                  ? Array.from(new Set([...field.value, role]))
+                                  : field.value.filter((item) => item !== role);
+                              field.onChange(next);
+                            }}
+                          />
+                          <Label htmlFor={id} className="cursor-pointer font-normal">
+                            {STAFF_ROLE_LABELS[role]}
+                          </Label>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {createForm.formState.errors.roles && (
+                    <p className="text-xs text-rose-800">
+                      {createForm.formState.errors.roles.message}
+                    </p>
+                  )}
+                </fieldset>
+              )}
             />
-          )}
-        />
-      </form>
-    </AppModal>
+
+            {showHomeroomField && (
+              <div className="space-y-1.5">
+                <Label htmlFor={`${baseId}-c-class`}>Kelas wali aktif (opsional)</Label>
+                <Input
+                  id={`${baseId}-c-class`}
+                  placeholder="Contoh: 7A"
+                  {...createForm.register("homeroomClassName")}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Menambahkan penugasan wali kelas pada tahun ajaran aktif. Daftar kelas dikelola di
+                  halaman data siswa.
+                </p>
+              </div>
+            )}
+
+            <Controller
+              control={createForm.control}
+              name="active"
+              render={({ field }) => (
+                <div className="flex items-center gap-2 pt-1">
+                  <Checkbox
+                    id={`${baseId}-c-active`}
+                    checked={field.value}
+                    onCheckedChange={(value) => field.onChange(value === true)}
+                  />
+                  <Label htmlFor={`${baseId}-c-active`} className="cursor-pointer font-normal">
+                    Akun aktif dan diizinkan masuk
+                  </Label>
+                </div>
+              )}
+            />
+
+            <div className="flex justify-end gap-2 border-t border-border pt-4">
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                Batal
+              </Button>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? "Menyimpan…" : "Tambah staf"}
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <form
+            onSubmit={editForm.handleSubmit((values) => {
+              if (!editingStaff) {
+                return;
+              }
+              updateMutation.mutate({ uid: editingStaff.uid, values });
+            })}
+            className="space-y-4"
+            noValidate
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor={`${baseId}-e-name`}>Nama lengkap</Label>
+              <Input
+                id={`${baseId}-e-name`}
+                aria-invalid={Boolean(editForm.formState.errors.name)}
+                {...editForm.register("name")}
+              />
+              {editForm.formState.errors.name && (
+                <p className="text-xs text-rose-800">{editForm.formState.errors.name.message}</p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor={`${baseId}-e-user`}>Username unik</Label>
+                <Input
+                  id={`${baseId}-e-user`}
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  aria-invalid={Boolean(editForm.formState.errors.username)}
+                  {...editForm.register("username")}
+                />
+                {editForm.formState.errors.username && (
+                  <p className="text-xs text-rose-800">
+                    {editForm.formState.errors.username.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor={`${baseId}-e-pass`}>Sandi baru (opsional)</Label>
+                <Input
+                  id={`${baseId}-e-pass`}
+                  type="password"
+                  autoComplete="new-password"
+                  placeholder="Biarkan kosong jika tetap"
+                  aria-invalid={Boolean(editForm.formState.errors.password)}
+                  {...editForm.register("password")}
+                />
+                {editForm.formState.errors.password && (
+                  <p className="text-xs text-rose-800">
+                    {editForm.formState.errors.password.message}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor={`${baseId}-e-email`}>Email Google yang diizinkan</Label>
+              <Input
+                id={`${baseId}-e-email`}
+                type="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="Kosongkan untuk mencabut akses Google"
+                aria-invalid={Boolean(editForm.formState.errors.allowedGoogleEmail)}
+                {...editForm.register("allowedGoogleEmail")}
+              />
+              {editForm.formState.errors.allowedGoogleEmail && (
+                <p className="text-xs text-rose-800">
+                  {editForm.formState.errors.allowedGoogleEmail.message}
+                </p>
+              )}
+            </div>
+
+            <Controller
+              control={editForm.control}
+              name="roles"
+              render={({ field }) => {
+                const valueList = field.value ?? [];
+                return (
+                  <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium text-foreground">Peran staf</legend>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {STAFF_ROLES.map((role) => {
+                        const checked = valueList.includes(role);
+                        const lockedSelfAdmin = isSelf && role === "admin";
+                        const id = `${baseId}-e-role-${role}`;
+                        return (
+                          <div key={role} className="flex items-center gap-2">
+                            <Checkbox
+                              id={id}
+                              checked={checked}
+                              disabled={lockedSelfAdmin}
+                              onCheckedChange={(value) => {
+                                const next =
+                                  value === true
+                                    ? Array.from(new Set([...valueList, role]))
+                                    : valueList.filter((item) => item !== role);
+                                field.onChange(next);
+                              }}
+                            />
+                            <Label htmlFor={id} className="cursor-pointer font-normal">
+                              {STAFF_ROLE_LABELS[role]}
+                            </Label>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {editForm.formState.errors.roles && (
+                      <p className="text-xs text-rose-800">
+                        {editForm.formState.errors.roles.message}
+                      </p>
+                    )}
+                  </fieldset>
+                );
+              }}
+            />
+
+            {showHomeroomField && (
+              <div className="space-y-1.5">
+                <Label htmlFor={`${baseId}-e-class`}>Kelas wali aktif (opsional)</Label>
+                <Input
+                  id={`${baseId}-e-class`}
+                  placeholder="Contoh: 7A"
+                  {...editForm.register("homeroomClassName")}
+                />
+              </div>
+            )}
+
+            <Controller
+              control={editForm.control}
+              name="active"
+              render={({ field }) => (
+                <div className="flex items-center gap-2 pt-1">
+                  <Checkbox
+                    id={`${baseId}-e-active`}
+                    checked={Boolean(field.value)}
+                    disabled={isSelf}
+                    onCheckedChange={(value) => field.onChange(value === true)}
+                  />
+                  <Label htmlFor={`${baseId}-e-active`} className="cursor-pointer font-normal">
+                    Akun aktif dan diizinkan masuk
+                  </Label>
+                </div>
+              )}
+            />
+
+            <div className="flex justify-end gap-2 border-t border-border pt-4">
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                Batal
+              </Button>
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? "Menyimpan…" : "Simpan perubahan"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -276,16 +510,15 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [sorting, setSorting] = useState<SortingState>([{ id: "name", desc: false }]);
   const [sortStatusText, setSortStatusText] = useState("");
-  const [dialog, setDialog] = useState<{ staff: StaffProfile | null } | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingStaff, setEditingStaff] = useState<StaffProfile | null>(null);
 
   const staffQuery = useQuery({
     queryKey: ["admin", "staff"],
     queryFn: async () => {
       const response = await apiClient.api.admin.staff.$get();
       if (!response.ok) {
-        throw new Error(
-          await readApiErrorMessage(response, "Daftar akun staf gagal dimuat. Coba lagi."),
-        );
+        throw new Error(await readApiErrorMessage(response, "Gagal memuat daftar akun staf."));
       }
       const data = (await response.json()) as { staff: StaffProfile[] };
       return data.staff;
@@ -299,9 +532,7 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
         json: { active },
       });
       if (!response.ok) {
-        throw new Error(
-          await readApiErrorMessage(response, "Status akun belum berubah. Coba lagi."),
-        );
+        throw new Error(await readApiErrorMessage(response, "Gagal memperbarui status staf."));
       }
       return response.json();
     },
@@ -353,64 +584,83 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
           enableSorting: true,
           sortFn: (rowA, rowB) => idCollator.compare(rowA.original.name, rowB.original.name),
           cell: ({ row }) => (
-            <div className="min-w-40 py-2">
-              <p className="text-foreground">{row.original.name}</p>
-              <p className="type-help">{row.original.username}</p>
+            <div className="min-w-[10rem]">
+              <p className="font-medium text-foreground">{row.original.name}</p>
+              <p className="text-xs text-muted-foreground">@{row.original.username}</p>
             </div>
           ),
         }),
         columnHelper.display({
           id: "roles",
-          header: "Peran",
-          cell: ({ row }) =>
-            row.original.roles
-              .map((role) =>
-                role === "homeroom_teacher" && row.original.homeroomClassName
-                  ? `${STAFF_ROLE_LABELS[role]} ${row.original.homeroomClassName}`
-                  : STAFF_ROLE_LABELS[role],
-              )
-              .join(", "),
+          header: "Peran dan kelas wali",
+          cell: ({ row }) => (
+            <div className="flex flex-wrap gap-1.5">
+              {row.original.roles.map((role) => (
+                <Badge key={role} variant="default" className="text-[11px]">
+                  {STAFF_ROLE_LABELS[role]}
+                </Badge>
+              ))}
+              {row.original.homeroomClassName && (
+                <Badge variant="success" className="text-[11px]">
+                  Kelas {row.original.homeroomClassName}
+                </Badge>
+              )}
+            </div>
+          ),
         }),
         columnHelper.display({
           id: "auth",
-          header: "Cara masuk",
+          header: "Metode masuk",
           cell: ({ row }) => (
-            <>
-              {row.original.hasPassword ? <p>Kata sandi</p> : null}
-              {row.original.allowedGoogleEmail ? (
-                <p className="max-w-56 truncate">{row.original.allowedGoogleEmail}</p>
-              ) : null}
-              {!row.original.hasPassword && !row.original.allowedGoogleEmail ? (
-                <p>Belum diatur</p>
-              ) : null}
-            </>
+            <div className="space-y-0.5 text-xs">
+              <p className="text-foreground">
+                {[
+                  row.original.hasPassword ? "Sandi" : null,
+                  row.original.allowedGoogleEmail ? "Google" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" + ") || "Belum diatur"}
+              </p>
+              {row.original.allowedGoogleEmail && (
+                <p className="max-w-[14rem] truncate text-muted-foreground">
+                  {row.original.allowedGoogleEmail}
+                </p>
+              )}
+            </div>
           ),
         }),
         columnHelper.accessor((row) => (row.active ? 1 : 0), {
           id: "active",
           header: "Status",
           enableSorting: true,
-          cell: ({ row }) => (row.original.active ? "Aktif" : "Nonaktif"),
+          cell: ({ row }) => (
+            <Badge variant={row.original.active ? "success" : "danger"}>
+              {row.original.active ? "Aktif" : "Nonaktif"}
+            </Badge>
+          ),
         }),
         columnHelper.display({
           id: "actions",
           header: "Tindakan",
-          cell: ({ row }) => (
-            <div className="flex items-center gap-2">
-              <Button
-                kind="ghost"
-                size="md"
-                aria-label={`Ubah akun ${row.original.name}`}
-                onClick={() => setDialog({ staff: row.original })}
-              >
-                Ubah
-              </Button>
-              {row.original.uid === currentAdminUid ? null : (
+          cell: ({ row }) => {
+            const isSelf = row.original.uid === currentAdminUid;
+            return (
+              <div className="flex items-center justify-end gap-1.5">
                 <Button
-                  kind="ghost"
-                  size="md"
-                  aria-label={`${row.original.active ? "Nonaktifkan" : "Aktifkan"} akun ${row.original.name}`}
-                  disabled={toggleActiveMutation.isPending}
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setEditingStaff(row.original);
+                    setDialogOpen(true);
+                  }}
+                >
+                  <HugeiconsIcon icon={Edit02Icon} size={14} strokeWidth={2} aria-hidden="true" />
+                  Ubah
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={isSelf || toggleActiveMutation.isPending}
                   onClick={() =>
                     toggleActiveMutation.mutate({
                       uid: row.original.uid,
@@ -420,9 +670,9 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
                 >
                   {row.original.active ? "Nonaktifkan" : "Aktifkan"}
                 </Button>
-              )}
-            </div>
-          ),
+              </div>
+            );
+          },
         }),
       ]),
     [currentAdminUid, toggleActiveMutation],
@@ -441,7 +691,7 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
         const label = primary.id === "active" ? "Status" : "Staf";
         const dirLabel = primary.desc ? "menurun" : "menaik";
         setSortStatusText(
-          `Diurutkan menurut ${label} (${dirLabel}), ${filteredStaff.length} baris.`,
+          `Diurutkan berdasarkan ${label} (${dirLabel}), ${filteredStaff.length} baris.`,
         );
       }
     },
@@ -451,48 +701,72 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
     searchQuery.trim().length > 0 || roleFilter !== "all" || statusFilter !== "all";
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <search
           aria-label="Filter daftar akun staf"
-          className="grid flex-1 grid-cols-2 items-end gap-4 lg:grid-cols-[2fr_1fr_1fr_auto]"
+          className="grid w-full grid-cols-1 items-end gap-3 min-[360px]:grid-cols-2 sm:flex sm:w-auto sm:flex-1 sm:flex-wrap"
         >
-          <div className="col-span-2 lg:col-span-1">
-            <Search
-              id={`${baseId}-search`}
-              labelText="Cari staf"
-              placeholder="Cari nama, username, email, atau kelas"
-              closeButtonLabelText="Hapus pencarian"
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-            />
+          <div className="min-[360px]:col-span-2 sm:min-w-[14rem] sm:flex-1 space-y-1">
+            <Label htmlFor={`${baseId}-search`}>Cari staf</Label>
+            <div className="relative">
+              <HugeiconsIcon
+                icon={Search01Icon}
+                size={16}
+                strokeWidth={2}
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                id={`${baseId}-search`}
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Nama, username, email, atau kelas…"
+                className="pl-9"
+              />
+            </div>
           </div>
-          <Select
-            id={`${baseId}-role`}
-            labelText="Peran"
-            value={roleFilter}
-            onChange={(event) => setRoleFilter(event.target.value as "all" | StaffRole)}
-          >
-            <SelectItem value="all" text="Semua peran" />
-            {STAFF_ROLES.map((role) => (
-              <SelectItem key={role} value={role} text={STAFF_ROLE_LABELS[role]} />
-            ))}
-          </Select>
-          <Select
-            id={`${baseId}-status`}
-            labelText="Status"
-            value={statusFilter}
-            onChange={(event) =>
-              setStatusFilter(event.target.value as "all" | "active" | "inactive")
-            }
-          >
-            <SelectItem value="all" text="Semua status" />
-            <SelectItem value="active" text="Aktif" />
-            <SelectItem value="inactive" text="Nonaktif" />
-          </Select>
-          {hasActiveFilters ? (
+
+          <div className="space-y-1 sm:w-44">
+            <Label htmlFor={`${baseId}-role`}>Peran</Label>
+            <select
+              id={`${baseId}-role`}
+              value={roleFilter}
+              onChange={(event) => setRoleFilter(event.target.value as "all" | StaffRole)}
+              className="flex min-h-11 w-full rounded-lg border border-border-strong bg-surface px-3 pr-7 text-base text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/30 sm:text-sm"
+            >
+              <option value="all">Semua peran</option>
+              {STAFF_ROLES.map((role) => (
+                <option key={role} value={role}>
+                  {STAFF_ROLE_LABELS[role]}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1 sm:w-44">
+            <Label htmlFor={`${baseId}-status`}>Status</Label>
+            <select
+              id={`${baseId}-status`}
+              value={statusFilter}
+              onChange={(event) =>
+                setStatusFilter(event.target.value as "all" | "active" | "inactive")
+              }
+              className="flex min-h-11 w-full rounded-lg border border-border-strong bg-surface px-3 pr-7 text-base text-foreground outline-none focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-ring/30 sm:text-sm"
+            >
+              <option value="all">Semua status</option>
+              <option value="active">Aktif</option>
+              <option value="inactive">Nonaktif</option>
+            </select>
+          </div>
+
+          {hasActiveFilters && (
             <Button
-              kind="ghost"
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="min-[360px]:col-span-2 min-h-11 justify-self-start sm:col-span-1"
               onClick={() => {
                 setSearchQuery("");
                 setRoleFilter("all");
@@ -501,10 +775,16 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
             >
               Hapus filter
             </Button>
-          ) : null}
+          )}
         </search>
 
-        <Button renderIcon={Add} onClick={() => setDialog({ staff: null })}>
+        <Button
+          onClick={() => {
+            setEditingStaff(null);
+            setDialogOpen(true);
+          }}
+        >
+          <HugeiconsIcon icon={PlusSignIcon} size={16} strokeWidth={2} aria-hidden="true" />
           Tambah staf
         </Button>
       </div>
@@ -513,82 +793,130 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
         {sortStatusText}
       </p>
 
-      {staffQuery.isPending ? (
-        <DataTableSkeleton
-          columnCount={5}
-          rowCount={6}
-          showHeader={false}
-          showToolbar={false}
-          aria-label="Memuat akun staf"
-        />
-      ) : null}
+      {staffQuery.isPending && <Skeleton className="h-64 w-full" />}
 
-      {staffQuery.isError ? (
-        <Notice
-          kind="error"
-          title="Daftar akun staf gagal dimuat"
-          retry={{ busy: staffQuery.isFetching, onClick: () => void staffQuery.refetch() }}
+      {staffQuery.isError && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-xl border border-rose-700/25 bg-rose-50 px-5 py-4 text-sm text-rose-900"
         >
-          {staffQuery.error.message}
-        </Notice>
-      ) : null}
+          <HugeiconsIcon icon={AlertCircleIcon} size={18} strokeWidth={2} aria-hidden="true" />
+          <span>{staffQuery.error.message}</span>
+        </div>
+      )}
 
-      {staffQuery.isSuccess && filteredStaff.length === 0 ? (
-        <p className="type-body text-muted-foreground">
-          {hasActiveFilters
-            ? "Tidak ada akun staf yang cocok. Ubah atau hapus filter."
-            : "Belum ada akun staf."}
-        </p>
-      ) : null}
+      {staffQuery.isSuccess && (
+        <section
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need focusable scroll region for wide tables
+          tabIndex={0}
+          aria-labelledby={`${baseId}-table-caption`}
+          className="overflow-x-auto rounded-xl border border-border bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <table className="w-full min-w-[46rem] border-collapse text-left text-sm">
+            <caption
+              id={`${baseId}-table-caption`}
+              className="border-b border-border px-4 py-3 text-left text-xs font-medium text-muted-foreground"
+            >
+              Menampilkan{" "}
+              <span className="tabular-nums text-foreground">{filteredStaff.length}</span> dari{" "}
+              <span className="tabular-nums text-foreground">{staffQuery.data.length}</span> akun
+              staf
+            </caption>
+            <thead className="bg-surface-subtle">
+              {table.getHeaderGroups().map((group) => (
+                <tr key={group.id} className="border-b border-border">
+                  {group.headers.map((header) => {
+                    const canSort = header.column.getCanSort();
+                    const sortDir = header.column.getIsSorted();
+                    const ariaSort =
+                      sortDir === "asc"
+                        ? "ascending"
+                        : sortDir === "desc"
+                          ? "descending"
+                          : undefined;
 
-      {staffQuery.isSuccess && filteredStaff.length > 0 ? (
-        <Table isSortable size="lg" aria-label="Daftar akun staf">
-          <TableHead>
-            {table.getHeaderGroups().map((group) => (
-              <TableRow key={group.id}>
-                {group.headers.map((header) => {
-                  const sorted = header.column.getIsSorted();
-                  return header.column.getCanSort() ? (
-                    <SortHeader
-                      key={header.id}
-                      label={header.column.id === "active" ? "Status" : "Staf"}
-                      active={sorted !== false}
-                      direction={sorted === "desc" ? "desc" : "asc"}
-                      onToggle={() => header.column.toggleSorting(sorted === "asc")}
-                    >
-                      <table.FlexRender header={header} />
-                    </SortHeader>
-                  ) : (
-                    <TableHeader key={header.id}>
-                      <table.FlexRender header={header} />
-                    </TableHeader>
-                  );
-                })}
-              </TableRow>
-            ))}
-          </TableHead>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id}>
-                {row.getAllCells().map((cell) => (
-                  <TableCell key={cell.id}>
-                    <table.FlexRender cell={cell} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      ) : null}
+                    return (
+                      <th
+                        key={header.id}
+                        scope="col"
+                        aria-sort={ariaSort}
+                        className={
+                          header.id === "actions"
+                            ? "px-4 py-3 text-right text-xs font-semibold text-muted-foreground"
+                            : canSort
+                              ? "p-0 text-xs font-semibold text-muted-foreground"
+                              : "px-4 py-3 text-xs font-semibold text-muted-foreground"
+                        }
+                      >
+                        {header.isPlaceholder ? null : canSort ? (
+                          <button
+                            type="button"
+                            aria-description="Dapat diurutkan"
+                            onClick={header.column.getToggleSortingHandler()}
+                            className="flex min-h-10 w-full items-center gap-1.5 px-4 py-2.5 text-left text-xs font-semibold text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                          >
+                            <table.FlexRender header={header} />
+                            <HugeiconsIcon
+                              icon={
+                                sortDir === "asc"
+                                  ? ArrowUp01Icon
+                                  : sortDir === "desc"
+                                    ? ArrowDown01Icon
+                                    : ArrowUpDownIcon
+                              }
+                              size={14}
+                              strokeWidth={2}
+                              aria-hidden="true"
+                              className={sortDir ? "text-primary" : "text-muted-foreground/70"}
+                            />
+                          </button>
+                        ) : (
+                          <table.FlexRender header={header} />
+                        )}
+                      </th>
+                    );
+                  })}
+                </tr>
+              ))}
+            </thead>
+            <tbody className="divide-y divide-border">
+              {table.getRowModel().rows.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-sm text-muted-foreground">
+                    {hasActiveFilters
+                      ? "Tidak ada akun staf yang sesuai dengan filter saat ini."
+                      : "Belum ada akun staf. Tambah akun staf untuk mulai."}
+                  </td>
+                </tr>
+              ) : (
+                table.getRowModel().rows.map((row) => (
+                  <tr key={row.id} className="transition-colors hover:bg-surface-subtle/40">
+                    {row.getAllCells().map((cell) => (
+                      <td
+                        key={cell.id}
+                        className={
+                          cell.column.id === "actions"
+                            ? "px-4 py-3 text-right align-middle"
+                            : "px-4 py-3 align-middle"
+                        }
+                      >
+                        <table.FlexRender cell={cell} />
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </section>
+      )}
 
-      {dialog ? (
-        <StaffFormDialog
-          key={dialog.staff?.uid ?? "new"}
-          editingStaff={dialog.staff}
-          currentAdminUid={currentAdminUid}
-          onClose={() => setDialog(null)}
-        />
-      ) : null}
+      <StaffFormDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        editingStaff={editingStaff}
+        currentAdminUid={currentAdminUid}
+      />
     </div>
   );
 }

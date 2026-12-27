@@ -1,4 +1,5 @@
-import { Button, SkeletonPlaceholder, SkeletonText } from "@carbon/react";
+import { AlertCircleIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import type { StaffRole } from "@shared/domain";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -11,8 +12,8 @@ import {
 } from "@tanstack/react-router";
 import { type ReactNode, useEffect } from "react";
 import { AppShell } from "@/components/layout/app-shell";
-import { Notice } from "@/components/notice";
-import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { hasAnyRole, type MePayload, meQueryOptions } from "@/lib/auth";
 import { AdminPage } from "@/routes/admin-page";
 import { AttendancePage } from "@/routes/attendance-page";
@@ -49,10 +50,10 @@ function ProtectedLayout({
 
   if (meQuery.isPending) {
     return (
-      <div className="px-4 py-16 lg:px-8" aria-busy="true">
-        <div className="mx-auto max-w-6xl space-y-8">
-          <SkeletonText heading width="16rem" />
-          <SkeletonPlaceholder className="h-44 w-full" />
+      <div className="min-h-dvh bg-background px-6 py-10">
+        <div className="mx-auto max-w-5xl space-y-6">
+          <Skeleton className="h-10 w-64" />
+          <Skeleton className="h-44 w-full" />
         </div>
       </div>
     );
@@ -60,15 +61,22 @@ function ProtectedLayout({
 
   if (meQuery.isError) {
     return (
-      <main className="mx-auto max-w-xl px-4 py-16">
-        <Notice
-          kind="error"
-          title="Akun Anda belum bisa diperiksa"
-          retry={{ busy: meQuery.isFetching, onClick: () => void meQuery.refetch() }}
-        >
-          {meQuery.error.message}
-        </Notice>
-      </main>
+      <div className="flex min-h-dvh items-center justify-center bg-background px-5">
+        <div className="max-w-md space-y-4 rounded-2xl border border-border bg-surface p-6 text-center">
+          <HugeiconsIcon
+            icon={AlertCircleIcon}
+            size={28}
+            strokeWidth={2}
+            aria-hidden="true"
+            className="mx-auto text-rose-700"
+          />
+          <div className="space-y-1">
+            <h1 className="text-lg font-semibold text-foreground">Gagal memeriksa sesi masuk</h1>
+            <p className="text-sm text-muted-foreground">{meQuery.error.message}</p>
+          </div>
+          <Button onClick={() => void meQuery.refetch()}>Coba lagi</Button>
+        </div>
+      </div>
     );
   }
 
@@ -80,13 +88,16 @@ function ProtectedLayout({
   if (allowedRoles && !hasAnyRole(session.user.roles, allowedRoles)) {
     return (
       <AppShell session={session}>
-        <PageHeader title="Halaman ini tidak bisa dibuka">
-          Peran akun Anda belum mencakup halaman ini. Minta admin sekolah menambah peran jika Anda
-          memerlukannya.
-        </PageHeader>
-        <Button as={Link} to="/" kind="tertiary">
-          Kembali ke beranda
-        </Button>
+        <section className="max-w-lg space-y-4 rounded-xl border border-border bg-surface p-6">
+          <h1 className="text-xl font-semibold text-foreground">Halaman ini tidak bisa dibuka</h1>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Peran akun Anda belum mencakup halaman ini. Minta Admin sekolah menambah hak akses jika
+            Anda memang membutuhkannya.
+          </p>
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/">Kembali ke beranda</Link>
+          </Button>
+        </section>
       </AppShell>
     );
   }
@@ -190,7 +201,7 @@ const adminRoute = createRoute({
   ),
 });
 
-export const routeTree = rootRoute.addChildren([
+const routeTree = rootRoute.addChildren([
   loginRoute,
   ogLoginRoute,
   changelogCoverRoute,

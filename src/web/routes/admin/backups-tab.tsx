@@ -1,15 +1,5 @@
-import {
-  Button,
-  MenuButton,
-  MenuItem,
-  SkeletonPlaceholder,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@carbon/react";
+import { AlertCircleIcon, ArchiveRestoreIcon, Download01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import {
   BACKUP_FILE_LABELS,
   BACKUP_FILE_NAMES,
@@ -23,18 +13,79 @@ import {
   type BackupSummary,
 } from "@shared/backups";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Notice } from "@/components/notice";
-import { toast } from "@/components/toast";
+import { useId, useState } from "react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { readApiErrorMessage, readCsrfToken } from "@/lib/api";
 import { downloadBlob } from "@/lib/export-download";
-import { formatBackupDate, formatBackupDateTime, formatCount } from "./backup-format";
 import { RestoreBackupDialog } from "./restore-backup-dialog";
+
+const INDONESIAN_MONTHS = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+] as const;
 
 const BACKUPS_QUERY_KEY = ["admin", "backups"] as const;
 
 interface BackupsTabProps {
   timeZone: string;
+}
+
+function formatBackupDate(dateKey: string): string {
+  const parts = dateKey.split("-");
+  const year = parts[0] ?? "";
+  const monthIndex = Number(parts[1] ?? "0") - 1;
+  const dayNumber = Number(parts[2] ?? "0");
+  const monthName = INDONESIAN_MONTHS[monthIndex];
+
+  if (!year || !monthName || !Number.isFinite(dayNumber) || dayNumber <= 0) {
+    return dateKey;
+  }
+
+  return `${dayNumber} ${monthName} ${year}`;
+}
+
+function formatBackupDateTime(iso: string, timeZone: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+
+  try {
+    const dateKey = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+    const time = new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    })
+      .format(date)
+      .replace(":", ".");
+    return `${formatBackupDate(dateKey)}, ${time}`;
+  } catch {
+    return iso;
+  }
+}
+
+function formatCount(value: number): string {
+  return value.toLocaleString("id-ID");
 }
 
 function formatRetentionYears(retentionDays: number): string {
@@ -131,8 +182,70 @@ async function downloadBackupFile(backup: BackupSummary, filename: BackupFileNam
   downloadBlob(blob, backupDownloadName(backup, filename));
 }
 
+function BackupCounts({ backup }: { backup: BackupSummary }) {
+  return (
+    <dl className="m-0 grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
+      <div className="flex items-baseline justify-between gap-3 sm:block">
+        <dt className="text-muted-foreground">Siswa</dt>
+        <dd className="m-0 font-medium tabular-nums text-foreground">
+          {formatCount(backup.counts.students)}
+        </dd>
+      </div>
+      <div className="flex items-baseline justify-between gap-3 sm:block">
+        <dt className="text-muted-foreground">Staf</dt>
+        <dd className="m-0 font-medium tabular-nums text-foreground">
+          {formatCount(backup.counts.staff)}
+        </dd>
+      </div>
+      <div className="flex items-baseline justify-between gap-3 sm:block">
+        <dt className="text-muted-foreground">Catatan kehadiran</dt>
+        <dd className="m-0 font-medium tabular-nums text-foreground">
+          {formatCount(backup.counts.attendanceEntries)}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+function BackupDownloadButtons({
+  backup,
+  downloadingKey,
+  onDownload,
+}: {
+  backup: BackupSummary;
+  downloadingKey: string | null;
+  onDownload: (backup: BackupSummary, filename: BackupFileName) => void;
+}) {
+  const dateLabel = formatBackupDate(backup.schoolDate);
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {backupFileNames(backup).map((filename) => {
+        const key = `${backup.id}:${filename}`;
+        const busy = downloadingKey === key;
+        const label = BACKUP_FILE_LABELS[filename];
+        return (
+          <Button
+            key={filename}
+            type="button"
+            variant="outline"
+            className="min-h-11 max-w-full whitespace-normal"
+            disabled={downloadingKey !== null}
+            aria-label={`Unduh ${label} untuk cadangan ${dateLabel}`}
+            onClick={() => onDownload(backup, filename)}
+          >
+            <HugeiconsIcon icon={Download01Icon} size={16} strokeWidth={2} aria-hidden="true" />
+            {busy ? "Mengunduh…" : label}
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function BackupsTab({ timeZone }: BackupsTabProps) {
   const queryClient = useQueryClient();
+  const baseId = useId();
   const [createError, setCreateError] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
@@ -183,111 +296,209 @@ export function BackupsTab({ timeZone }: BackupsTabProps) {
     }
   }
 
+  if (backupsQuery.isPending) {
+    return (
+      <div className="space-y-4" aria-busy="true" aria-live="polite">
+        <p className="sr-only">Memuat daftar cadangan.</p>
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-48 w-full" />
+      </div>
+    );
+  }
+
   const backups = backupsQuery.data ? sortBackupsNewestFirst(backupsQuery.data.backups) : [];
+  const latest = backupsQuery.data?.latest ?? null;
   const retentionLabel = formatRetentionYears(
     backupsQuery.data?.retentionDays ?? BACKUP_RETENTION_DAYS,
   );
+  const isEmpty = backupsQuery.isSuccess && backups.length === 0;
 
   return (
     <div className="space-y-6">
-      <div className="space-y-4">
-        <p className="type-body max-w-[65ch] text-muted-foreground">
-          Cadangan dibuat otomatis pada hari terakhir setiap bulan pukul 22.00 dan disimpan{" "}
-          {retentionLabel}.
-        </p>
-        <Button disabled={createMutation.isPending} onClick={() => createMutation.mutate()}>
-          {createMutation.isPending ? "Membuat cadangan…" : "Buat cadangan sekarang"}
-        </Button>
-        {createError ? <Notice kind="error" title={createError} /> : null}
-      </div>
+      <section
+        aria-labelledby={`${baseId}-intro-heading`}
+        className="rounded-xl border border-border bg-surface p-5 sm:p-6"
+      >
+        <div className="space-y-1">
+          <h2
+            id={`${baseId}-intro-heading`}
+            className="text-lg font-semibold tracking-tight text-foreground"
+          >
+            Cadangan data sekolah
+          </h2>
+          <div className="max-w-[65ch] space-y-2 text-sm leading-relaxed text-muted-foreground">
+            <p>
+              Cadangan menyalin data sekolah. Sistem membuat cadangan pada hari terakhir setiap
+              bulan pukul 22.00. Anda dapat membuat cadangan sekarang. Cadangan disimpan{" "}
+              {retentionLabel}.
+            </p>
+            <p>
+              Anda dapat memulihkan data sekolah dari cadangan. Pemulihan mengganti data sekolah
+              saat ini. Sistem membuat cadangan pengaman lebih dulu. Anda harus mengetik nama
+              sekolah untuk mengonfirmasi. Berkas cadangan bisa diunduh untuk disimpan sekolah.
+            </p>
+          </div>
+        </div>
 
-      {backupsQuery.isPending ? (
-        <SkeletonPlaceholder className="h-48 w-full" aria-label="Memuat daftar cadangan" />
-      ) : null}
+        {createError && (
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2.5 rounded-lg border border-rose-700/25 bg-rose-50 px-4 py-3 text-sm text-rose-900"
+          >
+            <HugeiconsIcon icon={AlertCircleIcon} size={18} strokeWidth={2} aria-hidden="true" />
+            <span>{createError}</span>
+          </div>
+        )}
 
-      {backupsQuery.isError ? (
-        <Notice
-          kind="error"
-          title="Daftar cadangan gagal dimuat"
-          retry={{ busy: backupsQuery.isFetching, onClick: () => void backupsQuery.refetch() }}
+        <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Button
+            type="button"
+            className="w-full sm:w-auto"
+            disabled={createMutation.isPending}
+            onClick={() => createMutation.mutate()}
+          >
+            {createMutation.isPending ? "Membuat cadangan…" : "Buat cadangan sekarang"}
+          </Button>
+          <p role="status" className="text-sm text-muted-foreground">
+            {createMutation.isPending
+              ? "Cadangan sedang dibuat. Tunggu sampai proses ini selesai."
+              : null}
+          </p>
+        </div>
+      </section>
+
+      {!isEmpty && latest && (
+        <section
+          aria-labelledby={`${baseId}-latest-heading`}
+          className="rounded-xl border border-border bg-surface p-5 sm:p-6"
         >
-          {backupsQuery.error.message}
-        </Notice>
-      ) : null}
+          <h2
+            id={`${baseId}-latest-heading`}
+            className="mb-4 text-lg font-semibold tracking-tight text-foreground"
+          >
+            Cadangan terakhir
+          </h2>
+          <dl className="m-0 space-y-3 text-sm">
+            <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+              <dt className="text-muted-foreground">Waktu</dt>
+              <dd className="m-0 font-medium tabular-nums text-foreground">
+                {formatBackupDateTime(latest.createdAt, timeZone)}
+              </dd>
+            </div>
+            <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+              <dt className="text-muted-foreground">Jenis cadangan</dt>
+              <dd className="m-0 font-medium text-foreground">
+                {BACKUP_TRIGGER_LABELS[latest.trigger]}
+              </dd>
+            </div>
+            {latest.actorName && (
+              <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+                <dt className="text-muted-foreground">Dibuat oleh</dt>
+                <dd className="m-0 font-medium text-foreground">{latest.actorName}</dd>
+              </div>
+            )}
+          </dl>
+          <div className="mt-4 border-t border-border pt-4">
+            <BackupCounts backup={latest} />
+          </div>
+        </section>
+      )}
 
-      {downloadError ? <Notice kind="error" title={downloadError} /> : null}
+      <section
+        aria-labelledby={`${baseId}-list-heading`}
+        className="rounded-xl border border-border bg-surface p-5 sm:p-6"
+      >
+        <h2
+          id={`${baseId}-list-heading`}
+          className="text-lg font-semibold tracking-tight text-foreground"
+        >
+          Daftar cadangan
+        </h2>
 
-      {backupsQuery.isSuccess && backups.length === 0 ? (
-        <p className="type-body text-muted-foreground">Belum ada cadangan.</p>
-      ) : null}
+        {downloadError && (
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2.5 rounded-lg border border-rose-700/25 bg-rose-50 px-4 py-3 text-sm text-rose-900"
+          >
+            <HugeiconsIcon icon={AlertCircleIcon} size={18} strokeWidth={2} aria-hidden="true" />
+            <span>{downloadError}</span>
+          </div>
+        )}
 
-      {backups.length > 0 ? (
-        <Table size="lg" aria-label="Daftar cadangan" className="tabular-nums">
-          <TableHead>
-            <TableRow>
-              <TableHeader>Waktu</TableHeader>
-              <TableHeader>Dibuat</TableHeader>
-              <TableHeader>Siswa</TableHeader>
-              <TableHeader>Staf</TableHeader>
-              <TableHeader>Catatan kehadiran</TableHeader>
-              <TableHeader>Tindakan</TableHeader>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {backups.map((backup) => {
-              const dateLabel = formatBackupDate(backup.schoolDate);
-              const downloading = downloadingKey?.startsWith(`${backup.id}:`) ?? false;
-              return (
-                <TableRow key={backup.id}>
-                  <TableCell className="whitespace-nowrap">
-                    {formatBackupDateTime(backup.createdAt, timeZone)}
-                  </TableCell>
-                  <TableCell>
-                    {backup.trigger === "manual" && backup.actorName
-                      ? `Oleh ${backup.actorName}`
-                      : BACKUP_TRIGGER_LABELS[backup.trigger]}
-                  </TableCell>
-                  <TableCell>{formatCount(backup.counts.students)}</TableCell>
-                  <TableCell>{formatCount(backup.counts.staff)}</TableCell>
-                  <TableCell>{formatCount(backup.counts.attendanceEntries)}</TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <MenuButton
-                        kind="ghost"
-                        size="md"
-                        label={downloading ? "Mengunduh…" : "Unduh"}
-                        disabled={downloadingKey !== null}
-                        aria-label={`Unduh berkas cadangan ${dateLabel}`}
-                      >
-                        {backupFileNames(backup).map((filename) => (
-                          <MenuItem
-                            key={filename}
-                            label={BACKUP_FILE_LABELS[filename]}
-                            onClick={() => void handleDownload(backup, filename)}
-                          />
-                        ))}
-                      </MenuButton>
-                      <Button
-                        kind="ghost"
-                        size="md"
-                        aria-label={`Pulihkan data dari cadangan ${dateLabel}`}
-                        onClick={() => setRestoreBackup(backup)}
-                      >
-                        Pulihkan
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      ) : null}
+        {backupsQuery.isError && (
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2.5 rounded-lg border border-rose-700/25 bg-rose-50 px-4 py-3 text-sm text-rose-900"
+          >
+            <HugeiconsIcon icon={AlertCircleIcon} size={18} strokeWidth={2} aria-hidden="true" />
+            <div className="space-y-3">
+              <p>{backupsQuery.error.message}</p>
+              <Button type="button" variant="outline" onClick={() => void backupsQuery.refetch()}>
+                Coba lagi
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {isEmpty ? (
+          <p className="mt-4 max-w-[65ch] text-sm leading-relaxed text-muted-foreground">
+            Belum ada cadangan. Buat cadangan pertama agar data sekolah tersalin.
+          </p>
+        ) : backupsQuery.isSuccess ? (
+          <ul className="m-0 mt-4 list-none divide-y divide-border p-0">
+            {backups.map((backup) => (
+              <li key={backup.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-medium tabular-nums text-foreground">
+                      {formatBackupDate(backup.schoolDate)}
+                    </p>
+                    <p className="text-sm tabular-nums text-muted-foreground">
+                      {formatBackupDateTime(backup.createdAt, timeZone)}
+                    </p>
+                  </div>
+                  <Badge variant="default">{BACKUP_TRIGGER_LABELS[backup.trigger]}</Badge>
+                </div>
+                <BackupCounts backup={backup} />
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                  <BackupDownloadButtons
+                    backup={backup}
+                    downloadingKey={downloadingKey}
+                    onDownload={(item, filename) => {
+                      void handleDownload(item, filename);
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11 max-w-full whitespace-normal"
+                    aria-label={`Pulihkan data dari cadangan ${formatBackupDate(backup.schoolDate)}`}
+                    onClick={() => setRestoreBackup(backup)}
+                  >
+                    <HugeiconsIcon
+                      icon={ArchiveRestoreIcon}
+                      size={16}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                    Pulihkan data
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
 
       <RestoreBackupDialog
         backup={restoreBackup}
         timeZone={timeZone}
-        onClose={() => setRestoreBackup(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRestoreBackup(null);
+          }
+        }}
         onRestored={async () => {
           await Promise.all([
             queryClient.invalidateQueries({ queryKey: BACKUPS_QUERY_KEY }),

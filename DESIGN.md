@@ -1,68 +1,193 @@
-# Design guide: PRIMA Absensi
+---
 
-Staff screens use [Carbon](https://carbondesignsystem.com/) in the white theme (D-67). Carbon decides how a control looks and behaves. This guide holds only what Carbon does not decide.
+name: PRIMA Absensi
+description: Staff work tool for SMP Negeri 1 Dawe Kudus to record student arrival.
+colors:
+primary: "#14496b"
+primary-hover: "#0f3a56"
+primary-foreground: "#ffffff"
+background: "#eef3f6"
+surface: "#ffffff"
+surface-subtle: "#e4edf2"
+foreground: "#102432"
+muted: "#d9e4eb"
+muted-foreground: "#3d5566"
+border: "#c5d4de"
+border-strong: "#8aa0b0"
+status-present: "#1f7a4d"
+status-late: "#b45309"
+status-reject: "#b42318"
+ring: "#14496b"
+typography:
+display:
+fontFamily: "Plus Jakarta Sans, system-ui, sans-serif"
+fontSize: "3rem"
+fontWeight: 700
+lineHeight: 1.05
+letterSpacing: "-0.03em"
+headline:
+fontFamily: "Plus Jakarta Sans, system-ui, sans-serif"
+fontSize: "1.75rem"
+fontWeight: 700
+lineHeight: 1.2
+letterSpacing: "-0.02em"
+title:
+fontFamily: "Plus Jakarta Sans, system-ui, sans-serif"
+fontSize: "1.125rem"
+fontWeight: 600
+lineHeight: 1.35
+body:
+fontFamily: "Plus Jakarta Sans, system-ui, sans-serif"
+fontSize: "0.9375rem"
+fontWeight: 400
+lineHeight: 1.55
+label:
+fontFamily: "Plus Jakarta Sans, system-ui, sans-serif"
+fontSize: "0.8125rem"
+fontWeight: 600
+lineHeight: 1.3
+rounded:
+sm: "8px"
+md: "12px"
+lg: "16px"
+spacing:
+sm: "8px"
+md: "16px"
+lg: "24px"
+xl: "32px"
+components:
+button-primary:
+backgroundColor: "{colors.primary}"
+textColor: "{colors.primary-foreground}"
+rounded: "{rounded.sm}"
+padding: "10px 16px"
+height: "44px"
+button-primary-hover:
+backgroundColor: "{colors.primary-hover}"
+textColor: "{colors.primary-foreground}"
+button-outline:
+backgroundColor: "{colors.surface}"
+textColor: "{colors.foreground}"
+rounded: "{rounded.sm}"
+padding: "10px 16px"
+height: "44px"
+input:
+backgroundColor: "{colors.surface}"
+textColor: "{colors.foreground}"
+rounded: "{rounded.sm}"
+padding: "10px 12px"
+height: "44px"
+nav-active:
+backgroundColor: "{colors.surface}"
+textColor: "{colors.primary}"
+rounded: "{rounded.sm}"
+---
 
-Use Carbon first, plain HTML second, and a component of our own last. Do not add another component library, icon set, colour, shadow, or rounded corner.
+# Design System: PRIMA Absensi
 
-## Where things are
+<!-- Tokens follow the Gerbang pagi screens already in use. -->
 
-| File                                 | Holds                                                                                                                                                              |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/web/carbon.scss`                | The Carbon parts we load, the white theme, attendance colours, and the `type-*` classes                                                                            |
-| `src/web/styles.css`                 | Fonts and the Tailwind names that point at Carbon tokens                                                                                                           |
-| `src/web/components/`                | The few shared parts: `PageHeader`, `Notice`, `AppModal`, `AttendanceStatus`, `EmptyState`, `Facts`, `SortHeader`, `CursorPagination`, `BrandMark`, `StudentPhoto` |
-| `src/web/__tests__/screens.test.tsx` | Opens every screen with fictional data and checks the rules marked "tested" below                                                                                  |
+## Overview
 
-A Carbon part needs its styles in `carbon.scss` before it can be used. Load only the parts a screen uses.
+**Creative North Star: "Gerbang pagi"**
+
+Staff use this app in a bright corridor and at the TU desk. The visual world is an arrival check: one student, a name readable from a distance, class, and status. The navigation rail uses school navy. The work surface stays light. The scan result grows; other panels recede until the name and status can be read.
+
+Plus Jakarta Sans stays because it is self-hosted and required by the brief. The square school emblem stays the navigation brand. The PRIMA landscape logo is used on the sign-in page.
+
+This direction rejects a marketing site, a dark console, and a dashboard stacked with metric cards.
+
+**Key Characteristics:**
+
+- Light UI for corridor and classroom use
+- School navy rail, white work surface
+- Name, class, and status larger than other controls
+- Attendance status uses color and text
+- Sentence case, address staff as Anda
+
+## Colors
+
+School palette: navy for brand and primary action, green for Present, amber for Late, red for rejected.
+
+### Primary
+
+- **School navy** (#14496b): navigation rail, primary button, focus.
+
+### Neutral
+
+- **Corridor mist** (#eef3f6): page background.
+- **Work paper** (#ffffff): form, table, and result surfaces.
+- **Ink** (#102432): primary text.
+- **Muted ink** (#3d5566): secondary text, contrast at least 4.5:1 on white.
+
+### Named Rules
+
+**The Status Color Rule.** Green, amber, and red are only for attendance status or errors. Do not use them as decoration.
+
+**The Light Corridor Rule.** Work pages stay light. Dark mode is not used.
+
+## Typography
+
+**Display Font:** Plus Jakarta Sans
+**Body Font:** Plus Jakarta Sans
+**Label Font:** Plus Jakarta Sans
+
+**The Scale First Rule.** Hierarchy comes from size. The student name on a scan result is much larger than a label.
+
+### Hierarchy
+
+- **Display** (700, 3rem, 1.05): student name on a scan result.
+- **Headline** (700, 1.75rem, 1.2): page title.
+- **Title** (600, 1.125rem, 1.35): section title.
+- **Body** (400, 0.9375rem, 1.55): body text.
+- **Label** (600, 0.8125rem, 1.3): form and column labels.
 
 ## Layout
 
-- The shell is Carbon UI Shell: a white header, a side menu on a laptop, and a menu button below 66rem.
-- A page is one column of sections with space between them. Do not put a box inside a box. A border or a grey surface is for a thing that needs an edge, such as a table or a scan result.
-- Breakpoints are the Carbon ones: `md` 42rem, `lg` 66rem, `xl` 82rem.
-- Controls are 48px tall, so they can be used with a thumb.
-- A table stays a table on a laptop. On a phone, the attendance list and the recap become a list with the same facts.
+Desktop uses a 248px left rail and a work surface. Phone uses a sticky header and a drawer. Touch targets are at least 44px. Spacing follows multiples of 8px. The student list stays a table because TU compares many rows.
 
-## Colour
+## Elevation & Depth
 
-- Blue 60 (`#0f62fe`) is for the main action, links, and focus. Everything else is grey.
-- Green 60 (Hadir), orange 60 (Terlambat), and red 60 (rejected) are for attendance status and errors only. Each keeps a contrast of at least 4.5:1 as text on white and on its own tint.
-- Status always has an icon and a word. Never use colour alone.
-- Work pages are light only. The app is read in a bright corridor.
+Work surfaces are flat with a border. Shadow is only for a scan result being read and for a floating dialog.
 
-## Type
+**Shadow Vocabulary**
 
-IBM Plex Sans for all staff screens. Use the `type-*` classes: `type-student` for the name on a scan result, `type-page` for the page title, `type-section`, `type-item`, `type-body`, and `type-help`. Do not set a font size by hand.
+- **Active result** (`0 10px 30px rgba(16, 36, 50, 0.08)`): scan result card.
+- **Dialog** (`0 16px 40px rgba(16, 36, 50, 0.16)`): panel that covers the page.
 
-Plus Jakarta Sans stays loaded for the QR cards, the recap PDF, and the flyer. Those printed files did not change.
+## Shapes
 
-## Actions
+Control corners are 8px. Result cards are 16px. Do not use pills for work buttons.
 
-- One filled blue button per view, and one per dialog (tested). Other actions are `tertiary` or `ghost`.
-- A button says what it does: "Simpan perubahan", not "OK".
-- Rare actions go in a menu.
-- Deleting or replacing data uses a red button inside a dialog that says what will be lost. Restore stays locked until the school name is typed (tested).
-- Hide what a role cannot open. Do not show it disabled.
+## Components
 
-## Dialogs, messages, and empty lists
+### Buttons
 
-- Use `AppModal` for every dialog. Its contents exist only while it is open, and focus returns to the button that opened it.
-- Use `Notice` for a problem that stays on the page. It says what happened and what to do next. Do not put a button inside a Carbon notification, because Carbon throws an error. `Notice` places "Coba lagi" below it.
-- Use a toast only for something that has already worked, or that staff cannot fix on this page.
-- An empty list says it is empty and offers the first step.
+Primary buttons are navy, 44px tall, with an active verb. A delete button stands apart from a save button.
 
-## Words
+### Inputs
 
-- Plain Indonesian, sentence case, and "Anda" (D-68).
-- Dates look like 4 Juni 2026. Times look like 07.00.
-- Carbon has English default labels, such as "Close" and "Show password". Give each part its Indonesian label (tested).
-- Do not show Firestore, R2, Hono, or task IDs.
+The label sits above the field. Height is 44px. An error says what happened and what to do next.
 
-## Scan result
+### Navigation
 
-This is the screen that matters most (D-43). The student name, class, and status are the largest things on it. On a phone the result comes before the camera. The tint of the result shows the status, together with the icon and the word. No illustration goes here.
+Navy rail. The active item is white with navy text. A menu the current role cannot open is hidden.
 
-## Brand
+### Scan result
 
-- The square emblem `public/brand/logo-smp-1-dawe-square.jpg` is in the header. The PRIMA landscape logo `public/brand/logo-prima-landscape.png` is on the sign-in page. Both can be replaced by an Admin upload.
-- Do not draw a new version of either logo.
+Signature component. Name, class, time, and status. Camera and the recent list recede while the result is showing.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** use the emblem `public/brand/logo-smp-1-dawe-square.jpg` in compact navigation and the landscape logo `public/brand/logo-prima-landscape.png` on the sign-in page, until Admin uploads a replacement.
+- **Do** write dates like 4 Juni 2026 and times like 10.00.
+- **Do** show attendance and recap tables from school data. Downloads use the current filter and every filtered row.
+
+### Don't:
+
+- **Don't** invent a PRIMA landscape logo.
+- **Don't** show task IDs, Firestore, R2, or Hono to staff.
+- **Don't** place an illustration on the duty teacher's scan result.
+- **Don't** use a marketing-site look.

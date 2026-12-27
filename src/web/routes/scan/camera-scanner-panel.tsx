@@ -1,8 +1,15 @@
-import Camera from "@carbon/icons-react/es/Camera";
-import StopOutline from "@carbon/icons-react/es/StopOutline";
-import { Button, InlineLoading, Select, SelectItem } from "@carbon/react";
+import {
+  AlertCircleIcon,
+  Camera01Icon,
+  CameraOff01Icon,
+  QrCodeIcon,
+  RefreshIcon,
+  StopIcon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Notice } from "@/components/notice";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import {
   buildCameraErrorInfo,
   type CameraErrorInfo,
@@ -18,14 +25,21 @@ import { cn } from "@/lib/utils";
 
 interface CameraScannerPanelProps {
   disabled: boolean;
+  disabledReason?: string | null;
   onQrDetected: (rawValue: string) => void;
+  className?: string;
 }
 
 type CameraLifecycleState = "idle" | "starting" | "active" | "error";
 
 const DETECT_INTERVAL_MS = 170;
 
-export function CameraScannerPanel({ disabled, onQrDetected }: CameraScannerPanelProps) {
+export function CameraScannerPanel({
+  disabled,
+  disabledReason,
+  onQrDetected,
+  className,
+}: CameraScannerPanelProps) {
   const baseId = useId();
   const headingId = `${baseId}-camera-heading`;
   const selectId = `${baseId}-camera-select`;
@@ -233,24 +247,34 @@ export function CameraScannerPanel({ disabled, onQrDetected }: CameraScannerPane
   const isRunning = cameraState === "active" || cameraState === "starting";
 
   return (
-    <section aria-labelledby={headingId} className="space-y-4">
-      <h2 id={headingId} className="type-section">
-        Kamera
-      </h2>
+    <section
+      aria-labelledby={headingId}
+      className={cn("overflow-hidden rounded-xl border border-border bg-surface", className)}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
+        <div className="space-y-0.5">
+          <h2 id={headingId} className="text-lg font-semibold tracking-tight text-foreground">
+            Kamera pemindai QR
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Arahkan kartu QR siswa (NISN 10 digit) ke tengah bingkai kamera.
+          </p>
+        </div>
+      </div>
 
-      <div className="relative aspect-4/3 w-full overflow-hidden bg-inverse text-inverse-foreground">
+      <div className="relative aspect-[4/3] w-full overflow-hidden border-y border-border bg-foreground">
         <video
           ref={videoRef}
           playsInline
           muted
-          aria-label="Gambar dari kamera"
+          aria-label="Pratinjau kamera pemindai QR siswa"
           className={cn(
-            "h-full w-full object-cover",
+            "h-full w-full object-cover transition-opacity duration-200",
             cameraState === "active" ? "opacity-100" : "opacity-0",
           )}
         />
 
-        {cameraState === "active" ? (
+        {cameraState === "active" && (
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
@@ -258,77 +282,173 @@ export function CameraScannerPanel({ disabled, onQrDetected }: CameraScannerPane
             <svg
               aria-hidden="true"
               viewBox="0 0 220 220"
-              className="size-52 max-h-full max-w-full"
+              className="size-48 max-h-full max-w-full text-primary-foreground/90 sm:size-56"
               fill="none"
-              stroke="currentColor"
-              strokeWidth="4"
             >
-              <path d="M16 56V16H56M164 16H204V56M16 164V204H56M164 204H204V164" />
+              <path
+                d="M16 56V24C16 19.5817 19.5817 16 24 16H56"
+                stroke="currentColor"
+                strokeWidth="4"
+                strokeLinecap="round"
+              />
+              <path
+                d="M164 16H196C200.418 16 204 19.5817 204 24V56"
+                stroke="currentColor"
+                strokeWidth="4"
+                strokeLinecap="round"
+              />
+              <path
+                d="M16 164V196C16 200.418 19.5817 204 24 204H56"
+                stroke="currentColor"
+                strokeWidth="4"
+                strokeLinecap="round"
+              />
+              <path
+                d="M164 204H196C200.418 204 204 200.418 204 196V164"
+                stroke="currentColor"
+                strokeWidth="4"
+                strokeLinecap="round"
+              />
             </svg>
           </div>
-        ) : null}
+        )}
 
-        {cameraState === "idle" ? (
-          <p className="type-body absolute inset-0 flex items-center justify-center px-6 text-center">
-            {disabled
-              ? "Kamera tidak dipakai hari ini."
-              : "Mulai kamera, lalu arahkan kartu QR siswa ke dalam bingkai."}
-          </p>
-        ) : null}
+        {cameraState === "idle" && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center text-primary-foreground">
+            <HugeiconsIcon
+              icon={disabled ? CameraOff01Icon : QrCodeIcon}
+              size={34}
+              strokeWidth={1.8}
+              aria-hidden="true"
+              className="text-primary-foreground/85"
+            />
+            <div className="max-w-sm space-y-1">
+              <p className="text-base font-semibold">
+                {disabled ? "Pemindaian kamera tidak aktif hari ini" : "Kamera belum dijalankan"}
+              </p>
+              <p className="text-xs leading-relaxed text-primary-foreground/80">
+                {disabled
+                  ? (disabledReason ??
+                    "Pemindaian ditutup karena hari ini bukan hari efektif sekolah.")
+                  : "Tekan Mulai kamera untuk memindai kartu QR siswa secara beruntun tanpa menekan tombol per siswa."}
+              </p>
+            </div>
+          </div>
+        )}
 
-        {cameraState === "error" && cameraError?.code === "PERMISSION_DENIED" ? (
-          <img
-            src="/illustrations/camera-denied.png"
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-        ) : null}
+        {cameraState === "starting" && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 px-6 text-center text-primary-foreground">
+            <HugeiconsIcon
+              icon={Camera01Icon}
+              size={32}
+              strokeWidth={1.9}
+              aria-hidden="true"
+              className="animate-pulse text-primary-foreground/90"
+            />
+            <p className="text-sm font-medium">Menyiapkan kamera dan pembaca kode QR…</p>
+          </div>
+        )}
+
+        {cameraState === "error" && cameraError && (
+          <div
+            role="alert"
+            className="absolute inset-0 flex flex-col items-center justify-center gap-3 overflow-y-auto px-6 py-5 text-center text-primary-foreground"
+          >
+            {cameraError.code === "PERMISSION_DENIED" ? (
+              <img
+                src="/illustrations/camera-denied.png"
+                alt="Kamera tertutup di samping kartu kosong tanpa foto."
+                className="size-20 rounded-lg bg-surface object-cover"
+              />
+            ) : (
+              <HugeiconsIcon
+                icon={AlertCircleIcon}
+                size={30}
+                strokeWidth={2}
+                aria-hidden="true"
+                className="shrink-0 text-amber-300"
+              />
+            )}
+            <div className="max-w-md space-y-1.5">
+              <p className="text-base font-semibold">{cameraError.title}</p>
+              <p className="text-xs leading-relaxed text-primary-foreground/85">
+                {cameraError.recoveryHint}
+              </p>
+            </div>
+            {!disabled && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                onClick={() => void startCamera()}
+              >
+                <HugeiconsIcon icon={RefreshIcon} size={16} strokeWidth={2} aria-hidden="true" />
+                Coba mulai kamera lagi
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
-      {cameraState === "error" && cameraError ? (
-        <Notice kind="error" title={cameraError.title}>
-          {cameraError.recoveryHint}
-        </Notice>
-      ) : null}
+      <div className="space-y-3.5 px-5 py-4">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+          {!isRunning ? (
+            <Button
+              type="button"
+              size="lg"
+              className="w-full sm:w-auto"
+              disabled={disabled}
+              onClick={() => void startCamera()}
+            >
+              <HugeiconsIcon icon={Camera01Icon} size={18} strokeWidth={2} aria-hidden="true" />
+              Mulai kamera
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              className="w-full sm:w-auto"
+              onClick={stopCamera}
+            >
+              <HugeiconsIcon icon={StopIcon} size={17} strokeWidth={2} aria-hidden="true" />
+              Berhenti
+            </Button>
+          )}
 
-      {cameras.length > 1 ? (
-        <Select
-          id={selectId}
-          name="cameraDevice"
-          labelText="Kamera yang dipakai"
-          value={selectedDeviceId}
-          disabled={disabled || cameraState === "starting"}
-          onChange={(event) => {
-            const nextId = event.target.value;
-            setSelectedDeviceId(nextId);
-            if (cameraState === "active" || cameraState === "error") {
-              void startCamera(nextId);
-            }
-          }}
-        >
-          {cameras.map((camera) => (
-            <SelectItem key={camera.deviceId} value={camera.deviceId} text={camera.label} />
-          ))}
-        </Select>
-      ) : null}
+          {cameraState === "active" && (
+            <p className="text-xs text-muted-foreground">
+              Kamera aktif · Jeda otomatis <span className="tabular-nums">3</span> detik untuk NISN
+              yang sama.
+            </p>
+          )}
+        </div>
 
-      <div className="flex flex-wrap items-center gap-4">
-        {isRunning ? (
-          <Button kind="tertiary" renderIcon={StopOutline} onClick={stopCamera}>
-            Hentikan kamera
-          </Button>
-        ) : (
-          <Button renderIcon={Camera} disabled={disabled} onClick={() => void startCamera()}>
-            {cameraState === "error" ? "Coba mulai lagi" : "Mulai kamera"}
-          </Button>
+        {cameras.length > 1 && (
+          <div className="space-y-1.5 border-t border-border pt-3">
+            <Label htmlFor={selectId}>Pilih perangkat kamera</Label>
+            <select
+              id={selectId}
+              name="cameraDevice"
+              value={selectedDeviceId}
+              disabled={disabled || cameraState === "starting"}
+              onChange={(event) => {
+                const nextId = event.target.value;
+                setSelectedDeviceId(nextId);
+                if (cameraState === "active" || cameraState === "error") {
+                  void startCamera(nextId);
+                }
+              }}
+              className="flex min-h-11 w-full rounded-lg border border-border-strong bg-surface px-3.5 py-2 text-base text-foreground transition-colors focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-70 sm:text-sm"
+            >
+              {cameras.map((camera) => (
+                <option key={camera.deviceId} value={camera.deviceId}>
+                  {camera.label}
+                </option>
+              ))}
+            </select>
+          </div>
         )}
-        {cameraState === "starting" ? (
-          <InlineLoading
-            className="w-auto"
-            description="Menyiapkan kamera…"
-            iconDescription="Memuat"
-          />
-        ) : null}
       </div>
     </section>
   );

@@ -18,7 +18,7 @@ Staff of SMP Negeri 1 Dawe Kudus. Students have no accounts and do not open the 
 
 One staff member may hold several roles at once.
 
-Roles, tasks, and limits come from decisions D-01 through D-71. The usage scenes, a bright corridor, a duty-teacher phone, and a TU or admin laptop, come from the UI brief and are marked as inference.
+Roles, tasks, and limits come from decisions D-01 through D-66. The usage scenes, a bright corridor, a duty-teacher phone, and a TU or admin laptop, come from the UI brief and are marked as inference.
 
 ## Product Purpose
 
@@ -52,7 +52,7 @@ Staff interface copy is plain Indonesian and addresses staff as "Anda". Dates lo
 
 Sample data in screens, logs, and screenshots must be fictional. Do not create a video unless the user explicitly asks for one.
 
-Inference for this product: the app is used outdoors and in classrooms, so the interface is light. Staff screens use the Carbon white theme with IBM Plex Sans and Carbon icons (D-67). Plus Jakarta Sans stays for printed files only. [DESIGN.md](DESIGN.md) holds the screen rules.
+Inference for this product: the app is used outdoors and in classrooms, so the interface is light. The school navy `#14496b` stays unless a locked visual world replaces it with a documented school palette. Plus Jakarta Sans and Hugeicons stay because they are self-hosted and were required by the brief.
 
 ## Brand Commitments
 
@@ -66,7 +66,7 @@ Inference for this product: the app is used outdoors and in classrooms, so the i
 ## Evidence on Hand
 
 - Square emblem: `public/brand/logo-smp-1-dawe-square.jpg`, `public/favicon.png`, `public/apple-touch-icon.png`
-- Fonts: IBM Plex Sans from Fontsource for staff screens, and `public/fonts/plus-jakarta-sans-latin.woff2` plus `plus-jakarta-sans-latin-ext.woff2` for printed files
+- Fonts: `public/fonts/plus-jakarta-sans-latin.woff2` and `plus-jakarta-sans-latin-ext.woff2`
 - PRIMA landscape logo: `public/brand/logo-prima-landscape.png`
 - Testimonials and usage numbers: none, and they must not be invented
 - Student photos: only files uploaded by TU or admin. Do not invent a student photo.

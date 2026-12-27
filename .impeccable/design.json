@@ -1,88 +1,128 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-27T04:20:00.000Z",
-  "title": "Design guide: PRIMA Absensi",
+  "generatedAt": "2026-12-26T07:54:00.000Z",
+  "title": "Design System: PRIMA Absensi",
   "extensions": {
     "colorMeta": {
       "primary": {
         "role": "primary",
-        "displayName": "Carbon blue 60",
-        "canonical": "#0f62fe"
+        "displayName": "Navy sekolah",
+        "canonical": "#14496b",
+        "tonalRamp": [
+          "#071820",
+          "#0c2a3c",
+          "#0f3a56",
+          "#14496b",
+          "#2a6488",
+          "#5b8eab",
+          "#9bbdd0",
+          "#e4edf2"
+        ]
       },
       "status-present": {
         "role": "status",
-        "displayName": "Hadir, Carbon green 60",
-        "canonical": "#198038"
+        "displayName": "Hadir",
+        "canonical": "#1f7a4d",
+        "tonalRamp": [
+          "#0b2e1c",
+          "#145c38",
+          "#1f7a4d",
+          "#2f9a64",
+          "#5bb888",
+          "#93d0b0",
+          "#c8ead8",
+          "#eef8f2"
+        ]
       },
       "status-late": {
         "role": "status",
-        "displayName": "Terlambat, Carbon orange 60",
-        "canonical": "#ba4e00"
-      },
-      "status-reject": {
-        "role": "status",
-        "displayName": "Ditolak, Carbon red 60",
-        "canonical": "#da1e28"
+        "displayName": "Terlambat",
+        "canonical": "#b45309",
+        "tonalRamp": [
+          "#3f1d04",
+          "#7a3806",
+          "#b45309",
+          "#d97706",
+          "#f0a04b",
+          "#f6c48a",
+          "#fbe3c4",
+          "#fff6eb"
+        ]
       }
     },
     "typographyMeta": {
-      "student": { "displayName": "Student", "purpose": "Student name on a scan result." },
-      "page": { "displayName": "Page", "purpose": "Page title." },
-      "section": { "displayName": "Section", "purpose": "Section title." },
-      "body": { "displayName": "Body", "purpose": "Body text." }
+      "display": { "displayName": "Display", "purpose": "Nama siswa pada hasil pindai." },
+      "headline": { "displayName": "Headline", "purpose": "Judul halaman." },
+      "body": { "displayName": "Body", "purpose": "Teks isi." }
     },
-    "shadows": [],
-    "motion": [],
-    "breakpoints": [
-      { "name": "md", "value": "42rem" },
-      { "name": "lg", "value": "66rem" },
-      { "name": "xl", "value": "82rem" }
-    ]
+    "shadows": [
+      {
+        "name": "hasil-aktif",
+        "value": "0 10px 30px rgba(16, 36, 50, 0.08)",
+        "purpose": "Kartu hasil pindai yang sedang dibaca."
+      },
+      {
+        "name": "dialog",
+        "value": "0 16px 40px rgba(16, 36, 50, 0.16)",
+        "purpose": "Dialog yang mengambang."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-standard",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Hasil pindai muncul sekali, di bawah 300ms."
+      }
+    ],
+    "breakpoints": [{ "name": "sm", "value": "640px" }, { "name": "lg", "value": "1024px" }]
   },
   "components": [
     {
-      "name": "Primary button",
+      "name": "Primary Button",
       "kind": "button",
-      "refersTo": "@carbon/react Button",
-      "description": "The one main action in a view or dialog."
+      "refersTo": "button-primary",
+      "description": "Tindakan utama di setiap layar kerja.",
+      "html": "<button class=\"ds-btn-primary\">Simpan</button>",
+      "css": ".ds-btn-primary { background: #14496b; color: #fff; height: 44px; padding: 10px 16px; border: none; border-radius: 8px; font: 600 15px 'Plus Jakarta Sans', sans-serif; } .ds-btn-primary:hover { background: #0f3a56; } .ds-btn-primary:focus-visible { outline: 2px solid #14496b; outline-offset: 2px; }"
     }
   ],
   "narrative": {
-    "northStar": "Carbon white theme",
-    "overview": "Staff read this app in a bright corridor and at the TU desk. Carbon decides how controls look. The student name, class, and status stay the largest things on the scan screen.",
+    "northStar": "Gerbang pagi",
+    "overview": "Staf memakai aplikasi ini di koridor yang terang dan di meja TU. Dunia visualnya adalah pemeriksaan kedatangan: satu siswa, nama yang terbaca dari jauh, kelas, dan status.",
     "keyCharacteristics": [
-      "White background, grey surfaces, square corners",
-      "Blue only for the main action, links, and focus",
-      "Attendance status has an icon and a word",
-      "Plain Indonesian with Anda"
+      "UI terang untuk koridor dan kelas",
+      "Rel navy sekolah, bidang kerja putih",
+      "Hasil nama, kelas, dan status lebih besar daripada kontrol lain",
+      "Status kehadiran memakai warna dan teks",
+      "Sentence case, sapaan Anda"
     ],
     "rules": [
       {
-        "name": "Status colour",
-        "body": "Green, orange, and red are only for attendance status or errors.",
+        "name": "The Status Color Rule",
+        "body": "Hijau, jingga, dan merah hanya untuk status kehadiran atau galat. Jangan dipakai sebagai hiasan.",
         "section": "colors"
       },
       {
-        "name": "One main action",
-        "body": "One filled blue button per view and per dialog.",
-        "section": "components"
+        "name": "The Light Corridor Rule",
+        "body": "Halaman kerja tetap terang. Mode gelap tidak dipakai.",
+        "section": "colors"
       },
       {
-        "name": "No box in a box",
-        "body": "Space separates sections. A border or a grey surface is for a table, a list, or a scan result.",
-        "section": "layout"
+        "name": "The Scale First Rule",
+        "body": "Hierarki datang dari ukuran. Nama siswa pada hasil pindai jauh lebih besar daripada label.",
+        "section": "typography"
       }
     ],
     "dos": [
-      "Do use a Carbon component before writing one.",
-      "Do write dates like 4 Juni 2026 and times like 07.00.",
-      "Do give each Carbon part its Indonesian label."
+      "Do pakai lambang public/brand/logo-smp-1-dawe-square.jpg di navigasi ringkas dan logo landscape public/brand/logo-prima-landscape.png di halaman masuk, sampai Admin mengunggah pengganti.",
+      "Do tulis tanggal seperti 4 Juni 2026 dan jam seperti 10.00.",
+      "Do tampilkan tabel absensi dan rekap dari data sekolah. Unduhan memakai filter saat ini dan setiap baris yang tersaring."
     ],
     "donts": [
-      "Don't invent a PRIMA landscape logo.",
-      "Don't show task IDs, Firestore, R2, or Hono to staff.",
-      "Don't place an illustration on the scan result.",
-      "Don't add another colour, shadow, or rounded corner."
+      "Don't membuat tiruan logo landscape PRIMA.",
+      "Don't menampilkan ID tugas, Firestore, R2, atau Hono kepada staf.",
+      "Don't menaruh ilustrasi di hasil pindai guru piket.",
+      "Don't memakai tampilan situs pemasaran."
     ]
   }
 }
