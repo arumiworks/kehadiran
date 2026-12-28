@@ -23,11 +23,79 @@ const INDONESIAN_MONTHS = [
   "Desember",
 ] as const;
 
-const NAVY: [number, number, number] = [20, 73, 107];
-const INK: [number, number, number] = [16, 36, 50];
-const MUTED: [number, number, number] = [61, 85, 102];
+const BLUE: [number, number, number] = [15, 98, 254];
+const INK: [number, number, number] = [22, 22, 22];
+const MUTED: [number, number, number] = [82, 82, 82];
+const RULE: [number, number, number] = [224, 224, 224];
+const SURFACE: [number, number, number] = [244, 244, 244];
+
+const PDF_FONT_REGULAR_URL = "/fonts/ibm-plex-sans-regular.ttf";
+const PDF_FONT_SEMIBOLD_URL = "/fonts/ibm-plex-sans-semibold.ttf";
+const PDF_FONT_FAMILY = "IBMPlexSans";
 
 type PdfDoc = InstanceType<typeof import("jspdf").jsPDF>;
+type PdfFontFamily = "IBMPlexSans" | "helvetica";
+
+interface LoadedPdfFonts {
+  regularBase64: string;
+  semiboldBase64: string;
+}
+
+let cachedPdfFonts: LoadedPdfFonts | null = null;
+
+export function resetPdfFontCacheForTest(): void {
+  cachedPdfFonts = null;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let index = 0; index < bytes.length; index += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
+  }
+  return btoa(binary);
+}
+
+async function fetchFontBase64(url: string): Promise<string> {
+  const response = await fetch(url, { credentials: "same-origin" });
+  if (!response.ok) {
+    throw new Error(`Font PDF gagal dimuat (${response.status}).`);
+  }
+  const buffer = await response.arrayBuffer();
+  return bytesToBase64(new Uint8Array(buffer));
+}
+
+async function loadIbmPlexPdfFonts(): Promise<LoadedPdfFonts | null> {
+  if (cachedPdfFonts) {
+    return cachedPdfFonts;
+  }
+  try {
+    const [regularBase64, semiboldBase64] = await Promise.all([
+      fetchFontBase64(PDF_FONT_REGULAR_URL),
+      fetchFontBase64(PDF_FONT_SEMIBOLD_URL),
+    ]);
+    cachedPdfFonts = { regularBase64, semiboldBase64 };
+    return cachedPdfFonts;
+  } catch {
+    return null;
+  }
+}
+
+async function applyPdfFont(pdf: PdfDoc): Promise<PdfFontFamily> {
+  const fonts = await loadIbmPlexPdfFonts();
+  if (!fonts) {
+    return "helvetica";
+  }
+  try {
+    pdf.addFileToVFS("IBMPlexSans-Regular.ttf", fonts.regularBase64);
+    pdf.addFont("IBMPlexSans-Regular.ttf", PDF_FONT_FAMILY, "normal");
+    pdf.addFileToVFS("IBMPlexSans-SemiBold.ttf", fonts.semiboldBase64);
+    pdf.addFont("IBMPlexSans-SemiBold.ttf", PDF_FONT_FAMILY, "bold");
+    return PDF_FONT_FAMILY;
+  } catch {
+    return "helvetica";
+  }
+}
 
 function formatExportDate(dateKey: string): string {
   const parts = dateKey.split("-");
@@ -63,13 +131,8 @@ function schoolAssetUrl(key: string): string {
 async function blobToDataUrl(blob: Blob): Promise<string> {
   const buffer = await blob.arrayBuffer();
   const bytes = new Uint8Array(buffer);
-  let binary = "";
-  const chunk = 0x8000;
-  for (let index = 0; index < bytes.length; index += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
-  }
   const mime = blob.type?.startsWith("image/") ? blob.type : "image/png";
-  return `data:${mime};base64,${btoa(binary)}`;
+  return `data:${mime};base64,${bytesToBase64(bytes)}`;
 }
 
 async function fetchLogoDataUrl(url: string): Promise<string> {
@@ -121,6 +184,7 @@ function detectImageFormat(dataUrl: string): "PNG" | "JPEG" | "WEBP" {
 function drawPdfHeader(
   pdf: PdfDoc,
   options: {
+    fontName: PdfFontFamily;
     logoDataUrl: string;
     schoolName: string;
     title: string;
@@ -141,19 +205,19 @@ function drawPdfHeader(
     }
   }
 
-  pdf.setFont("helvetica", "bold");
+  pdf.setFont(options.fontName, "bold");
   pdf.setFontSize(11);
   pdf.setTextColor(...INK);
   pdf.text(options.schoolName, 14, cursorY);
   cursorY += 6;
 
-  pdf.setFont("helvetica", "bold");
+  pdf.setFont(options.fontName, "bold");
   pdf.setFontSize(14);
-  pdf.setTextColor(...NAVY);
+  pdf.setTextColor(...BLUE);
   pdf.text(options.title, 14, cursorY);
   cursorY += 6;
 
-  pdf.setFont("helvetica", "normal");
+  pdf.setFont(options.fontName, "normal");
   pdf.setFontSize(9);
   pdf.setTextColor(...MUTED);
   const scopeLines = pdf.splitTextToSize(options.scope, pageWidth - 28) as string[];
@@ -165,13 +229,13 @@ function drawPdfHeader(
   return cursorY;
 }
 
-function addPageNumbers(pdf: PdfDoc): void {
+function addPageNumbers(pdf: PdfDoc, fontName: PdfFontFamily): void {
   const pageCount = pdf.getNumberOfPages();
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
   for (let page = 1; page <= pageCount; page += 1) {
     pdf.setPage(page);
-    pdf.setFont("helvetica", "normal");
+    pdf.setFont(fontName, "normal");
     pdf.setFontSize(8);
     pdf.setTextColor(...MUTED);
     pdf.text(`Halaman ${page} dari ${pageCount}`, pageWidth - 14, pageHeight - 8, {
@@ -188,31 +252,33 @@ function pdfBlob(pdf: PdfDoc): Blob {
   return new Blob([blob], { type: "application/pdf" });
 }
 
-const TABLE_STYLES = {
-  theme: "grid" as const,
-  showHead: "everyPage" as const,
-  styles: {
-    font: "helvetica",
-    fontSize: 8,
-    cellPadding: 1.6,
-    textColor: INK,
-    lineColor: [197, 212, 222] as [number, number, number],
-    lineWidth: 0.2,
-  },
-  headStyles: {
-    fillColor: NAVY,
-    textColor: [255, 255, 255] as [number, number, number],
-    fontStyle: "bold" as const,
-  },
-  footStyles: {
-    fillColor: [228, 237, 242] as [number, number, number],
-    textColor: INK,
-    fontStyle: "bold" as const,
-  },
-  alternateRowStyles: {
-    fillColor: [238, 243, 246] as [number, number, number],
-  },
-};
+function buildTableStyles(fontName: PdfFontFamily) {
+  return {
+    theme: "grid" as const,
+    showHead: "everyPage" as const,
+    styles: {
+      font: fontName,
+      fontSize: 8,
+      cellPadding: 1.8,
+      textColor: INK,
+      lineColor: RULE,
+      lineWidth: 0.2,
+    },
+    headStyles: {
+      fillColor: RULE,
+      textColor: INK,
+      fontStyle: "bold" as const,
+    },
+    footStyles: {
+      fillColor: RULE,
+      textColor: INK,
+      fontStyle: "bold" as const,
+    },
+    alternateRowStyles: {
+      fillColor: SURFACE,
+    },
+  };
+}
 
 function formatClosedDaysNote(closedDays: readonly ClosedDaySummary[]): string {
   const preview = closedDays
@@ -237,12 +303,14 @@ export async function buildRecapPdfBlob(input: {
 }): Promise<Blob> {
   const { jsPDF, autoTable } = await loadPdfLibs();
   const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
+  const fontName = await applyPdfFont(pdf);
   const baseScope = `Tahun ajaran ${input.academicYear} · ${formatExportPeriod(input.fromDate, input.toDate)} · ${input.classLabel}`;
   const scope =
     input.closedDays && input.closedDays.length > 0
       ? `${baseScope}\n${formatClosedDaysNote(input.closedDays)}`
       : baseScope;
   const startY = drawPdfHeader(pdf, {
+    fontName,
     logoDataUrl: input.logoDataUrl,
     schoolName: input.schoolName,
     title: "Rekap kehadiran",
@@ -251,11 +319,18 @@ export async function buildRecapPdfBlob(input: {
   });
 
   autoTable(pdf, {
-    ...TABLE_STYLES,
+    ...buildTableStyles(fontName),
     startY,
     margin: { top: 14, right: 14, bottom: 14, left: 14 },
     columnStyles: {
       0: { cellWidth: 12, halign: "right" },
+      3: { halign: "right" },
+      4: { halign: "right" },
+      5: { halign: "right" },
+      6: { halign: "right" },
+      7: { halign: "right" },
+      8: { halign: "right" },
+      9: { halign: "right" },
     },
     head: [
       [
@@ -300,7 +375,7 @@ export async function buildRecapPdfBlob(input: {
     showFoot: "lastPage",
   });
 
-  addPageNumbers(pdf);
+  addPageNumbers(pdf, fontName);
   return pdfBlob(pdf);
 }
 
@@ -329,7 +404,9 @@ export async function buildClassReportPdfBlob(input: {
 }): Promise<Blob> {
   const { jsPDF, autoTable } = await loadPdfLibs();
   const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
+  const fontName = await applyPdfFont(pdf);
   const startY = drawPdfHeader(pdf, {
+    fontName,
     logoDataUrl: input.logoDataUrl,
     schoolName: input.schoolName,
     title: "Laporan kehadiran kelas",
@@ -338,7 +415,7 @@ export async function buildClassReportPdfBlob(input: {
   });
 
   autoTable(pdf, {
-    ...TABLE_STYLES,
+    ...buildTableStyles(fontName),
     startY,
     margin: { top: 14, right: 14, bottom: 14, left: 14 },
     columnStyles: {
@@ -355,7 +432,7 @@ export async function buildClassReportPdfBlob(input: {
     ]),
   });
 
-  addPageNumbers(pdf);
+  addPageNumbers(pdf, fontName);
   return pdfBlob(pdf);
 }
 
@@ -371,7 +448,9 @@ export async function buildStudentsPdfBlob(input: {
 }): Promise<Blob> {
   const { jsPDF, autoTable } = await loadPdfLibs();
   const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
+  const fontName = await applyPdfFont(pdf);
   const startY = drawPdfHeader(pdf, {
+    fontName,
     logoDataUrl: input.logoDataUrl,
     schoolName: input.schoolName,
     title: "Daftar siswa",
@@ -380,7 +459,7 @@ export async function buildStudentsPdfBlob(input: {
   });
 
   autoTable(pdf, {
-    ...TABLE_STYLES,
+    ...buildTableStyles(fontName),
     startY,
     margin: { top: 14, right: 14, bottom: 14, left: 14 },
     columnStyles: {
@@ -408,7 +487,7 @@ export async function buildStudentsPdfBlob(input: {
     ]),
   });
 
-  addPageNumbers(pdf);
+  addPageNumbers(pdf, fontName);
   return pdfBlob(pdf);
 }
 
@@ -421,7 +500,9 @@ export async function buildClassesPdfBlob(input: {
 }): Promise<Blob> {
   const { jsPDF, autoTable } = await loadPdfLibs();
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+  const fontName = await applyPdfFont(pdf);
   const startY = drawPdfHeader(pdf, {
+    fontName,
     logoDataUrl: input.logoDataUrl,
     schoolName: input.schoolName,
     title: "Daftar kelas",
@@ -430,7 +511,7 @@ export async function buildClassesPdfBlob(input: {
   });
 
   autoTable(pdf, {
-    ...TABLE_STYLES,
+    ...buildTableStyles(fontName),
     startY,
     margin: { top: 14, right: 14, bottom: 14, left: 14 },
     columnStyles: {
@@ -445,6 +526,6 @@ export async function buildClassesPdfBlob(input: {
     ]),
   });
 
-  addPageNumbers(pdf);
+  addPageNumbers(pdf, fontName);
   return pdfBlob(pdf);
 }

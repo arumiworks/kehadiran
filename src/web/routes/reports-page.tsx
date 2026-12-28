@@ -175,6 +175,13 @@ export function ReportsPage({ session }: { session: MePayload }) {
     />
   );
 
+  const singleClosedDay =
+    periodMode === "single"
+      ? (reportQuery.data?.closedDays?.find((day) => day.dateKey === dateKey) ??
+        reportQuery.data?.closedDays?.[0] ??
+        null)
+      : null;
+
   return (
     <>
       <PageHeader title="Rekap kehadiran">
@@ -281,6 +288,7 @@ export function ReportsPage({ session }: { session: MePayload }) {
         sortDir={sortDir}
         filterError={filterError}
         exportReady={exportReady}
+        closedDay={singleClosedDay}
       />
 
       <p role="status" className="sr-only">

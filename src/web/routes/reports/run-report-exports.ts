@@ -6,7 +6,12 @@ import { buildRecapPdfBlob, loadLandscapeLogoDataUrl } from "@/lib/report-pdf";
 import { buildRecapXlsxBlob } from "@/lib/report-xlsx";
 import { completeStaffDownload } from "./complete-staff-download";
 import { fetchAttendanceReportAll } from "./fetch-attendance-report";
-import { formatGeneratedAtLabel, formatReportDate } from "./format";
+import {
+  formatClosedDayFlyerReason,
+  formatFlyerGeneratedAtLabel,
+  formatGeneratedAtLabel,
+  formatReportDateWithWeekday,
+} from "./format";
 
 export type ReportExportKind = "xlsx" | "pdf" | "flyer";
 
@@ -157,11 +162,16 @@ export async function downloadFlyerJpg(options: {
     loadReportForExport(options.filters),
     loadLandscapeLogoDataUrl(options.session.school.logoLandscapeKey),
   ]);
+  const closedDay = report.closedDays?.[0];
+  if (closedDay) {
+    throw new Error(formatClosedDayFlyerReason(closedDay));
+  }
   const blob = await buildFlyerJpegBlob({
     schoolName: options.session.school.schoolName,
     dateKey: report.fromDate,
-    dateLabel: formatReportDate(report.fromDate),
+    dateLabel: formatReportDateWithWeekday(report.fromDate),
     scopeLabel: flyerScopeLabel(options.filters),
+    generatedAtLabel: formatFlyerGeneratedAtLabel(options.session.school.timezone),
     logoDataUrl,
     totals: report.totals,
     classRows: report.rows,
