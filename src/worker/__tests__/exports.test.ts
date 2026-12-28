@@ -800,6 +800,142 @@ describe("Exports API ABS-09 (limit=all dan arsip R2)", () => {
     expect(unassignedDenied.status).toBe(403);
   });
 
+  it("menolak arsip rekap wali kelas lama di luar periode penugasan dan tetap mengizinkan tanggal dalam periode", async () => {
+    seedAssignment({
+      id: "asg-wali-lama-7a",
+      staffUid: "staff-wali-lama",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: "2026/2027",
+      startDate: "2026-07-15",
+      endDate: "2026-08-10",
+      active: false,
+    });
+    seedAssignment({
+      id: "asg-hendro-7a",
+      staffUid: "staff-wali-hendro",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: "2026/2027",
+      startDate: "2026-07-15",
+      endDate: null,
+      active: true,
+    });
+
+    const pdfBytes = new TextEncoder().encode("%PDF-1.4 rekap kelas contoh");
+    const formerHeaders = await makeStaffAuthHeaders({
+      uid: "staff-wali-lama",
+      name: "Wali Lama Contoh",
+      username: "wali.lama",
+      roles: ["homeroom_teacher"],
+    });
+
+    const formerAfterPeriod = await archiveExport({
+      headers: formerHeaders,
+      query:
+        "kind=recap_pdf&dateKey=2026-08-17&classId=2026-2027_7a&filename=rekap-7a-2026-08-17.pdf",
+      contentType: EXPORT_CONTENT_TYPES.recap_pdf,
+      body: pdfBytes,
+    });
+    expect(formerAfterPeriod.status).toBe(403);
+    expect(((await formerAfterPeriod.json()) as { message: string }).message).toBe(
+      "Anda tidak memiliki izin untuk mengarsipkan berkas kelas ini.",
+    );
+
+    const formerClassReportAfterPeriod = await archiveExport({
+      headers: formerHeaders,
+      query:
+        "kind=class_report_pdf&dateKey=2026-08-17&classId=2026-2027_7a&filename=laporan-kelas-7a-2026-08-17.pdf",
+      contentType: EXPORT_CONTENT_TYPES.class_report_pdf,
+      body: pdfBytes,
+    });
+    expect(formerClassReportAfterPeriod.status).toBe(403);
+    expect(((await formerClassReportAfterPeriod.json()) as { message: string }).message).toBe(
+      "Anda tidak memiliki izin untuk mengarsipkan berkas kelas ini.",
+    );
+
+    const formerDuringPeriod = await archiveExport({
+      headers: formerHeaders,
+      query:
+        "kind=recap_pdf&dateKey=2026-08-10&classId=2026-2027_7a&filename=rekap-7a-2026-08-10.pdf",
+      contentType: EXPORT_CONTENT_TYPES.recap_pdf,
+      body: pdfBytes,
+    });
+    expect(formerDuringPeriod.status).toBe(201);
+
+    const formerClassReportDuringPeriod = await archiveExport({
+      headers: formerHeaders,
+      query:
+        "kind=class_report_pdf&dateKey=2026-08-10&classId=2026-2027_7a&filename=laporan-kelas-7a-2026-08-10.pdf",
+      contentType: EXPORT_CONTENT_TYPES.class_report_pdf,
+      body: pdfBytes,
+    });
+    expect(formerClassReportDuringPeriod.status).toBe(201);
+
+    const formerRangeOverlap = await archiveExport({
+      headers: formerHeaders,
+      query:
+        "kind=recap_xlsx&fromDate=2026-08-10&toDate=2026-08-17&classId=2026-2027_7a&filename=rekap-7a-2026-08-10-sampai-2026-08-17.xlsx",
+      contentType: EXPORT_CONTENT_TYPES.recap_xlsx,
+      body: new TextEncoder().encode("PK rekap excel contoh"),
+    });
+    expect(formerRangeOverlap.status).toBe(201);
+
+    const formerRangeAfterPeriod = await archiveExport({
+      headers: formerHeaders,
+      query:
+        "kind=recap_pdf&fromDate=2026-08-11&toDate=2026-08-17&classId=2026-2027_7a&filename=rekap-7a-2026-08-11-sampai-2026-08-17.pdf",
+      contentType: EXPORT_CONTENT_TYPES.recap_pdf,
+      body: pdfBytes,
+    });
+    expect(formerRangeAfterPeriod.status).toBe(403);
+
+    const activeHeaders = await makeStaffAuthHeaders({
+      uid: "staff-wali-hendro",
+      name: "Hendro Wijaya, S.Pd.",
+      username: "hendro.wali",
+      roles: ["homeroom_teacher"],
+    });
+    const activeArchived = await archiveExport({
+      headers: activeHeaders,
+      query:
+        "kind=recap_pdf&dateKey=2026-08-17&classId=2026-2027_7a&filename=rekap-7a-aktif-2026-08-17.pdf",
+      contentType: EXPORT_CONTENT_TYPES.recap_pdf,
+      body: pdfBytes,
+    });
+    expect(activeArchived.status).toBe(201);
+
+    const tuHeaders = await makeStaffAuthHeaders({
+      uid: "staff-tu-siti",
+      name: "Siti Rahmawati",
+      username: "siti.tu",
+      roles: ["tu"],
+    });
+    const tuArchived = await archiveExport({
+      headers: tuHeaders,
+      query:
+        "kind=recap_pdf&dateKey=2026-08-17&classId=2026-2027_7a&filename=rekap-7a-tu-2026-08-17.pdf",
+      contentType: EXPORT_CONTENT_TYPES.recap_pdf,
+      body: pdfBytes,
+    });
+    expect(tuArchived.status).toBe(201);
+
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "rina.admin",
+      roles: ["admin"],
+    });
+    const adminArchived = await archiveExport({
+      headers: adminHeaders,
+      query:
+        "kind=class_report_pdf&dateKey=2026-08-17&classId=2026-2027_8b&filename=laporan-kelas-8b-admin-2026-08-17.pdf",
+      contentType: EXPORT_CONTENT_TYPES.class_report_pdf,
+      body: pdfBytes,
+    });
+    expect(adminArchived.status).toBe(201);
+  });
+
   it("menolak nama berkas yang memuat jalur dan berkas kosong", async () => {
     const tuHeaders = await makeStaffAuthHeaders({
       uid: "staff-tu-siti",
