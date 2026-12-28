@@ -19,7 +19,7 @@ Daily attendance summaries run at 17:00 Asia/Jakarta (`0 10 * * *`). Automatic b
 
 ## Run locally
 
-Use Node.js `>=26.0.0` and `pnpm >=12.0.0`.
+Use Node.js `>=26.0.0` and `pnpm >=12.0.0`. On Windows, enable symlinks before cloning (`git config core.symlinks true`) so `.claude/skills` resolves to `.agents/skills`.
 
 1. Copy the local configuration examples. Git ignores both copies.
 

@@ -5,9 +5,9 @@ This file is the **only mandatory read** when starting a session (D-91). Read [D
 ## Product and status
 
 - **PRIMA Absensi** is the student arrival app for **SMP Negeri 1 Dawe Kudus** (`arumiworks/kehadiran`).
-- **Decisions through D-92** are binding; all interview questions (W-03 through W-11) are closed.
+- **Decisions through D-93** are binding; all interview questions (W-03 through W-11) are closed.
 - **ABS-01 through ABS-33** are merged on `main` (through PR #37). Shipped features: online + local-first offline QR scanning (`prima-absensi-scan-v1` IndexedDB queue, batch sync, 5-wave scan prefetch), single/bulk unrecorded Izin/Sakit/Alfa on school days (arrival overrides with `changes` audit), daily `attendanceSummaries/{date}` (17:00 Asia/Jakarta cron) + lazy Recharts dashboard on Beranda, `/calendar` school calendar with `arumiworks/kalender` import and closed-day handling, class correction, recap parity, automatic `No.` row numbers, Excel/PDF/Option C JPG flyer exports, deduplicated monthly backups (`backups/photo-store/`, last day of month at 22:00 Asia/Jakarta), admin-only restore, and single/bulk student photos.
-- **Audit remediation stacked PR chain** (D-88 to D-92): PR #38 (`AUD-01`) -> PR #39 (`AUD-02`) -> PR #40 (`AUD-03`) -> PR #41 (`AUD-04`) -> current PR (`AUD-05`, pruned `.agents/skills/` to 9 skills keeping `deslopify-ui`). Open follow-up tasks (`AUD-06`–`AUD-08`) live in [TASKS.md](TASKS.md).
+- **Audit remediation stacked PR chain** (D-88 to D-93): PR #38 (`AUD-01`) -> PR #39 (`AUD-02`) -> PR #40 (`AUD-03`) -> PR #41 (`AUD-04`) -> PR #42 (`AUD-05`) -> current PR (`AUD-06`, Claude Code parity & `scripts/agent-setup.sh`). Open follow-up tasks (`AUD-07`–`AUD-08`) live in [TASKS.md](TASKS.md).
 
 ## Stack and design
 
