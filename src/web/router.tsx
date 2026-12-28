@@ -8,28 +8,66 @@ import {
   Outlet,
   useNavigate,
 } from "@tanstack/react-router";
-import { type ReactNode, useEffect } from "react";
+import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hasAnyRole, type MePayload, meQueryOptions } from "@/lib/auth";
-import { AdminPage } from "@/routes/admin-page";
-import { AttendancePage } from "@/routes/attendance-page";
-import { CalendarPage } from "@/routes/calendar-page";
-import {
-  AbsensiRekapCoverPage,
-  CadanganPemulihanCoverPage,
-  ChangelogCoverPage,
-  FotoSiswaCoverPage,
-} from "@/routes/changelog-cover-page";
 import { HomePage } from "@/routes/home-page";
 import { LoginPage } from "@/routes/login-page";
-import { OgLoginPage } from "@/routes/og-login-page";
-import { ReportsPage } from "@/routes/reports-page";
 import { ScanPage } from "@/routes/scan-page";
-import { StudentsPage } from "@/routes/students-page";
+
+const AdminPage = lazy(() =>
+  import("@/routes/admin-page").then((mod) => ({ default: mod.AdminPage })),
+);
+const AttendancePage = lazy(() =>
+  import("@/routes/attendance-page").then((mod) => ({ default: mod.AttendancePage })),
+);
+const CalendarPage = lazy(() =>
+  import("@/routes/calendar-page").then((mod) => ({ default: mod.CalendarPage })),
+);
+const ReportsPage = lazy(() =>
+  import("@/routes/reports-page").then((mod) => ({ default: mod.ReportsPage })),
+);
+const StudentsPage = lazy(() =>
+  import("@/routes/students-page").then((mod) => ({ default: mod.StudentsPage })),
+);
+const OgLoginPage = lazy(() =>
+  import("@/routes/og-login-page").then((mod) => ({ default: mod.OgLoginPage })),
+);
+const ChangelogCoverPage = lazy(() =>
+  import("@/routes/changelog-cover-page").then((mod) => ({ default: mod.ChangelogCoverPage })),
+);
+const AbsensiRekapCoverPage = lazy(() =>
+  import("@/routes/changelog-cover-page").then((mod) => ({
+    default: mod.AbsensiRekapCoverPage,
+  })),
+);
+const CadanganPemulihanCoverPage = lazy(() =>
+  import("@/routes/changelog-cover-page").then((mod) => ({
+    default: mod.CadanganPemulihanCoverPage,
+  })),
+);
+const FotoSiswaCoverPage = lazy(() =>
+  import("@/routes/changelog-cover-page").then((mod) => ({ default: mod.FotoSiswaCoverPage })),
+);
+
+function RouteSkeleton({ fullPage = false }: { fullPage?: boolean }) {
+  return (
+    <div className={fullPage ? "px-4 py-16 lg:px-8" : "py-4"} aria-busy="true">
+      <div className={fullPage ? "mx-auto max-w-6xl space-y-8" : "space-y-6"}>
+        <Skeleton className="h-9 w-64" />
+        <Skeleton className="h-44 w-full" />
+      </div>
+    </div>
+  );
+}
+
+function LazyRoute({ children, fullPage = false }: { children: ReactNode; fullPage?: boolean }) {
+  return <Suspense fallback={<RouteSkeleton fullPage={fullPage} />}>{children}</Suspense>;
+}
 
 function ProtectedLayout({
   allowedRoles,
@@ -50,14 +88,7 @@ function ProtectedLayout({
   }, [isUnauthenticated, navigate]);
 
   if (meQuery.isPending) {
-    return (
-      <div className="px-4 py-16 lg:px-8" aria-busy="true">
-        <div className="mx-auto max-w-6xl space-y-8">
-          <Skeleton className="h-9 w-64" />
-          <Skeleton className="h-44 w-full" />
-        </div>
-      </div>
-    );
+    return <RouteSkeleton fullPage />;
   }
 
   if (meQuery.isError) {
@@ -109,31 +140,51 @@ const loginRoute = createRoute({
 const ogLoginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/og/login",
-  component: OgLoginPage,
+  component: () => (
+    <LazyRoute fullPage>
+      <OgLoginPage />
+    </LazyRoute>
+  ),
 });
 
 const changelogCoverRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/cover/gerbang-pagi",
-  component: ChangelogCoverPage,
+  component: () => (
+    <LazyRoute fullPage>
+      <ChangelogCoverPage />
+    </LazyRoute>
+  ),
 });
 
 const absensiRekapCoverRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/cover/absensi-rekap-ekspor",
-  component: AbsensiRekapCoverPage,
+  component: () => (
+    <LazyRoute fullPage>
+      <AbsensiRekapCoverPage />
+    </LazyRoute>
+  ),
 });
 
 const cadanganPemulihanCoverRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/cover/cadangan-pemulihan",
-  component: CadanganPemulihanCoverPage,
+  component: () => (
+    <LazyRoute fullPage>
+      <CadanganPemulihanCoverPage />
+    </LazyRoute>
+  ),
 });
 
 const fotoSiswaCoverRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/cover/foto-siswa",
-  component: FotoSiswaCoverPage,
+  component: () => (
+    <LazyRoute fullPage>
+      <FotoSiswaCoverPage />
+    </LazyRoute>
+  ),
 });
 
 const homeRoute = createRoute({
@@ -174,11 +225,13 @@ const attendanceRoute = createRoute({
     return (
       <ProtectedLayout allowedRoles={["homeroom_teacher", "tu", "headmaster", "admin"]}>
         {(session) => (
-          <AttendancePage
-            session={session}
-            initialDateKey={search.dateKey}
-            initialClassId={search.classId}
-          />
+          <LazyRoute>
+            <AttendancePage
+              session={session}
+              initialDateKey={search.dateKey}
+              initialClassId={search.classId}
+            />
+          </LazyRoute>
         )}
       </ProtectedLayout>
     );
@@ -190,7 +243,11 @@ const studentsRoute = createRoute({
   path: "/students",
   component: () => (
     <ProtectedLayout allowedRoles={["tu", "admin"]}>
-      {(session) => <StudentsPage session={session} />}
+      {(session) => (
+        <LazyRoute>
+          <StudentsPage session={session} />
+        </LazyRoute>
+      )}
     </ProtectedLayout>
   ),
 });
@@ -200,7 +257,11 @@ const reportsRoute = createRoute({
   path: "/reports",
   component: () => (
     <ProtectedLayout allowedRoles={["headmaster", "tu", "homeroom_teacher", "admin"]}>
-      {(session) => <ReportsPage session={session} />}
+      {(session) => (
+        <LazyRoute>
+          <ReportsPage session={session} />
+        </LazyRoute>
+      )}
     </ProtectedLayout>
   ),
 });
@@ -210,7 +271,11 @@ const calendarRoute = createRoute({
   path: "/calendar",
   component: () => (
     <ProtectedLayout allowedRoles={["admin"]}>
-      {(session) => <CalendarPage session={session} />}
+      {(session) => (
+        <LazyRoute>
+          <CalendarPage session={session} />
+        </LazyRoute>
+      )}
     </ProtectedLayout>
   ),
 });
@@ -220,7 +285,11 @@ const adminRoute = createRoute({
   path: "/admin",
   component: () => (
     <ProtectedLayout allowedRoles={["admin"]}>
-      {(session) => <AdminPage session={session} />}
+      {(session) => (
+        <LazyRoute>
+          <AdminPage session={session} />
+        </LazyRoute>
+      )}
     </ProtectedLayout>
   ),
 });

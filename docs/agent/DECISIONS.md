@@ -97,3 +97,4 @@ Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](de
 | D-91 | Active     | Slimmed agent read path: indexed DECISIONS, open-only TASKS, recent PROGRESS, AGENTS single rule source.                     | [Full](decisions/D-81-D-120.md#d-91) |
 | D-92 | Active     | Pruned 13 unused skills from `.agents/skills/`; kept 9 skills including `deslopify-ui` (D-68).                               | [Full](decisions/D-81-D-120.md#d-92) |
 | D-93 | Active     | Added Claude Code parity (`CLAUDE.md`, `.claude/skills`, `.claude/settings.json`) and `scripts/agent-setup.sh`.              | [Full](decisions/D-81-D-120.md#d-93) |
+| D-94 | Active     | Lazy-loaded non-hot routes with shadcn `Skeleton` fallback and added CI client bundle size summary.                          | [Full](decisions/D-81-D-120.md#d-94) |

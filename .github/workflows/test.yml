@@ -87,6 +87,54 @@ jobs:
       - name: Lint, typecheck, test, check visuals, and build
         run: pnpm verify
 
+      - name: Report client bundle sizes
+        if: always()
+        run: |
+          node -e '
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const zlib = require("node:zlib");
+          const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+          const candidates = [
+            ".cloudflare/output/v1/workers/default/assets/assets",
+            "dist/assets",
+            "dist",
+          ];
+          const assetDir = candidates.find((dir) => fs.existsSync(dir));
+          if (!assetDir) {
+            console.log("No client asset directory found; skipping bundle report.");
+            process.exit(0);
+          }
+          const files = fs
+            .readdirSync(assetDir)
+            .filter((name) => name.endsWith(".js") || name.endsWith(".css"))
+            .map((name) => {
+              const raw = fs.readFileSync(path.join(assetDir, name));
+              const gzip = zlib.gzipSync(raw);
+              return { name, rawBytes: raw.length, gzipBytes: gzip.length };
+            })
+            .sort((a, b) => b.gzipBytes - a.gzipBytes);
+          const kb = (bytes) => `${(bytes / 1024).toFixed(2)} kB`;
+          const totalRaw = files.reduce((sum, item) => sum + item.rawBytes, 0);
+          const totalGzip = files.reduce((sum, item) => sum + item.gzipBytes, 0);
+          const lines = [
+            "## Client bundle assets",
+            "",
+            `Directory: \`${assetDir}\``,
+            "",
+            "| Asset | Raw | Gzip |",
+            "| --- | ---: | ---: |",
+            ...files.map((item) => `| \`${item.name}\` | ${kb(item.rawBytes)} | ${kb(item.gzipBytes)} |`),
+            `| **Total (${files.length} files)** | **${kb(totalRaw)}** | **${kb(totalGzip)}** |`,
+            "",
+          ];
+          const report = lines.join("\n");
+          console.log(report);
+          if (summaryPath) {
+            fs.appendFileSync(summaryPath, report, "utf8");
+          }
+          '
+
   docs-lint:
     name: Lint and check docs
     needs: changes
