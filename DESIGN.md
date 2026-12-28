@@ -64,6 +64,7 @@ Plus Jakarta Sans stays loaded for student QR cards (`src/web/lib/student-qr-car
 
 - Use `AppModal` (Radix `Dialog`, `data-modal-dialog="true"`) for every dialog. Its contents mount only while open, focus returns to the trigger, and outside clicks are prevented when locked.
 - Use `Notice` (flat `Alert` without colored left borders) for a problem that stays on the page. It states what happened and what to do next, with `"Coba lagi"` placed below it.
+- A failed restore says whether school data was returned from the safety backup, or that data may be incomplete and names that backup. It does not say data was unchanged after writes have started.
 - Use a flat `sonner` toast (`src/web/components/toast.tsx` with Lucide icons) only for something that already succeeded or that staff cannot fix on this page.
 - An empty list says it is empty and offers the first step.
 
