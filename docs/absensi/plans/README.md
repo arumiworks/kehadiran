@@ -30,4 +30,4 @@ Each stage is usable on its own. ABS-25, ABS-28, ABS-30, and ABS-32 shipped toge
 
 ## Questions for the user
 
-All open questions (W-09, W-10, and W-11) are closed in [decisions](../../agent/DECISIONS.md). The user selected Opsi C (**Matriks Dua Zona**) for ABS-31 (D-86), and all planned stages are complete. Later corrections to shipped scan behavior are recorded in the attendance design. Stages stay Done.
+All open questions (W-09, W-10, and W-11) are closed in [decisions](../../agent/DECISIONS.md). The user selected Opsi C (**Matriks Dua Zona**) for ABS-31 (D-86), and all planned stages are complete. Later corrections to shipped scan, backup, and restore behavior are recorded in the attendance design. Stages stay Done.

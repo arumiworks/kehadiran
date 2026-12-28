@@ -28,6 +28,9 @@ import {
 import { readApiErrorMessage, readCsrfToken } from "@/lib/api";
 import { formatBackupDateTime, formatCount } from "./backup-format";
 
+const RESTORE_RESULT_UNKNOWN_MESSAGE =
+  "Pemulihan gagal. Muat ulang halaman, lalu periksa data sekolah.";
+
 interface RestoreBackupDialogProps {
   backup: BackupSummary | null;
   timeZone: string;
@@ -113,12 +116,7 @@ async function restoreBackup(
   });
 
   if (!response.ok) {
-    throw new Error(
-      await readApiErrorMessage(
-        response,
-        "Pemulihan gagal. Data sekolah belum diganti. Periksa koneksi, lalu coba lagi.",
-      ),
-    );
+    throw new Error(await readApiErrorMessage(response, RESTORE_RESULT_UNKNOWN_MESSAGE));
   }
 
   const parsed = BackupRestoreResponseSchema.safeParse(await response.json());
@@ -167,10 +165,7 @@ export function RestoreBackupDialog({
       toast.success("Data sekolah sudah dipulihkan dari cadangan.");
     },
     onError: (error) => {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Pemulihan gagal. Data sekolah belum diganti. Periksa koneksi, lalu coba lagi.";
+      const message = error instanceof Error ? error.message : RESTORE_RESULT_UNKNOWN_MESSAGE;
       setRestoreError(message);
       toast.error(message);
     },

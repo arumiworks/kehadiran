@@ -593,6 +593,25 @@ async function copyStudentPhotosToBackup(
   return photoRefs;
 }
 
+/**
+ * A Firestore `photoUpdatedAt` without a copied object would make restore look
+ * like the student still has a photo. Clear it on the snapshot copy only.
+ */
+function clearSnapshotPhotoTimestampsWithoutCopies(
+  students: readonly SnapshotDoc[],
+  photoRefs: readonly BackupPhotoRef[],
+): void {
+  const copiedStudentIds = new Set(photoRefs.map((ref) => ref.studentId));
+  for (const student of students) {
+    if (typeof student.photoUpdatedAt !== "string" || student.photoUpdatedAt.trim().length === 0) {
+      continue;
+    }
+    if (!copiedStudentIds.has(student.id)) {
+      student.photoUpdatedAt = null;
+    }
+  }
+}
+
 function backupIdsFromKeys(keys: readonly string[]): string[] {
   const ids = new Set<string>();
   for (const key of keys) {
@@ -761,6 +780,7 @@ async function writeBackup(options: {
 }): Promise<BackupSummary> {
   const collected = await collectSchoolBackupSnapshot(options.firestore);
   const photoRefs = await copyStudentPhotosToBackup(options.storage, collected.snapshot.students);
+  clearSnapshotPhotoTimestampsWithoutCopies(collected.snapshot.students, photoRefs);
   collected.counts.photos = photoRefs.length;
   const schoolDate = formatSchoolDateKey(options.now, collected.settings.timezone);
   const snapshotJson = `${JSON.stringify(collected.snapshot, null, 2)}\n`;
