@@ -186,3 +186,8 @@ Back to [Open task list](../TASKS.md). All completed tasks preserved verbatim.
 
 - **Status:** Done
 - **Owner and acceptance:** Follows D-91. Converted `docs/agent/DECISIONS.md` to a compact index with verbatim archives under `docs/agent/decisions/`, moved Done tasks to `docs/agent/archive/TASKS-done.md`, moved older progress history to `docs/agent/archive/PROGRESS-history.md`, kept `docs/agent/CONTEXT.md` under 8 KB, made `AGENTS.md` the single rule source, and updated `scripts/doc-sync.ts` plus `doc-sync.test.ts`.
+
+## AUD-05 — Prune 13 unused skills from `.agents/skills/` (keep `deslopify-ui` per D-68)
+
+- **Status:** Done
+- **Owner and acceptance:** Follows D-92. Removed 13 owner-approved unused skills (`og-image-animated`, `og-image-live`, `product-demo`, `narrated-feature-video`, `website-scroll`, `website-screenshot-reel`, `saas-logo`, `saas-dashboard`, `landing-page`, `bento-features`, `pulse-repo-stats`, `article-image`, `low-res-mockup`), kept 9 skills (`bahasa-indonesia-plain`, `deslop-ui`, `deslopify-ui`, `impeccable`, `install-visual`, `og-image`, `request-visual`, `sync-docs`, `write-changelog`), updated `AGENTS.md`, `DECISIONS.md` (D-38 updated, D-92 added), and verified zero remaining references to removed skills outside archives plus `pnpm verify`.

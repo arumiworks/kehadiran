@@ -41,7 +41,7 @@ Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](de
 | D-35 | Active     | Manual arrival requires a 3–300 character free-text reason with no quick-choice chips.                                       | [Full](decisions/D-01-D-40.md#d-35)  |
 | D-36 | Active     | Scanner uses Web Audio tones (present/late/rejected) and ignores duplicate NISN for 3 seconds.                               | [Full](decisions/D-01-D-40.md#d-36)  |
 | D-37 | Active     | Impeccable design hooks enabled; `impeccable detect --json` runs after UI changes.                                           | [Full](decisions/D-01-D-40.md#d-37)  |
-| D-38 | Active     | 16 skills from `paralect/saas-skills` installed under `.agents/skills/`; `out/` gitignored.                                  | [Full](decisions/D-01-D-40.md#d-38)  |
+| D-38 | Updated    | 16 skills from `paralect/saas-skills` installed under `.agents/skills/` (pruned to 9 skills by D-92).                        | [Full](decisions/D-01-D-40.md#d-38)  |
 | D-39 | Updated    | CI/deploy use Node.js 26; square SMP 1 Dawe emblem is UI/favicon/QR fallback (D-46, D-77).                                   | [Full](decisions/D-01-D-40.md#d-39)  |
 | D-40 | Superseded | Supporting illustrations via `.agents/illustration/` (replaced by `visuals/` in D-71).                                       | [Full](decisions/D-01-D-40.md#d-40)  |
 | D-41 | Active     | Staff UI copy is plain Indonesian (`bahasa-indonesia-plain`), addressing staff as "Anda".                                    | [Full](decisions/D-41-D-80.md#d-41)  |
@@ -95,3 +95,4 @@ Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](de
 | D-89 | Active     | Pinned all GitHub Actions to full commit SHAs and added weekly grouped Dependabot.                                           | [Full](decisions/D-81-D-120.md#d-89) |
 | D-90 | Active     | Added docs-only path classifier to skip heavy CI/deploy on docs-only changes.                                                | [Full](decisions/D-81-D-120.md#d-90) |
 | D-91 | Active     | Slimmed agent read path: indexed DECISIONS, open-only TASKS, recent PROGRESS, AGENTS single rule source.                     | [Full](decisions/D-81-D-120.md#d-91) |
+| D-92 | Active     | Pruned 13 unused skills from `.agents/skills/`; kept 9 skills including `deslopify-ui` (D-68).                               | [Full](decisions/D-81-D-120.md#d-92) |
