@@ -19,7 +19,7 @@ Daily attendance summaries run at 17:00 Asia/Jakarta (`0 10 * * *`). Automatic b
 
 ## Run locally
 
-Use Node.js `>=26.0.0` and `pnpm >=10`.
+Use Node.js `>=26.0.0` and `pnpm >=12.0.0`.
 
 1. Copy the local configuration examples. Git ignores both copies.
 
@@ -41,12 +41,13 @@ Use Node.js `>=26.0.0` and `pnpm >=10`.
 | Command                                          | Purpose                                                        |
 | ------------------------------------------------ | -------------------------------------------------------------- |
 | `pnpm dev`                                       | Run Vite and the local Cloudflare Worker                       |
+| `pnpm verify:static`                             | Run lint, typecheck, tests, and visual checks (no build)       |
 | `pnpm verify`                                    | Run everything the Test check runs, before you push            |
 | `pnpm lint`                                      | Run Biome lint and format checks                               |
 | `pnpm lint:fix`                                  | Fix Biome lint and format issues                               |
 | `pnpm typecheck`                                 | Regenerate Cloudflare types and check TypeScript               |
 | `pnpm test`                                      | Run the Vitest suite                                           |
-| `pnpm build`                                     | Build the React and Worker bundles and check TypeScript        |
+| `pnpm build`                                     | Build the React and Worker bundles (`vite build`)              |
 | `pnpm calendar:pull`                             | Refresh `src/shared/calendar/kalender.json` from pinned source |
 | `pnpm secrets:sync -- --from-dev-vars --dry-run` | Dry-run secret sync to Cloudflare Workers                      |
 | `pnpm run cf:deploy`                             | Build and deploy the Worker and secrets to Cloudflare          |

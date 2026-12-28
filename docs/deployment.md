@@ -1,13 +1,44 @@
 # Test and deploy
 
-| Workflow | Runs                                       | Does                                |
-| -------- | ------------------------------------------ | ----------------------------------- |
-| Test     | On every pull request, and before a deploy | `pnpm verify`                       |
-| Deploy   | On `main`, after Test                      | Deploys Worker `spensada-kehadiran` |
+| Workflow | Runs                                      | Does                                                                                                                   |
+| -------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Test     | On every pull request                     | Runs `pnpm verify` (`pnpm verify:static && pnpm build`)                                                                |
+| Deploy   | On push to `main` and `workflow_dispatch` | Single job (`Verify and deploy`): `pnpm verify:static`, `pnpm build`, `pnpm run cf:deploy -- --prebuilt`, health check |
 
-A merge to `main` deploys to the school. Do not auto-merge.
+A merge to `main` deploys straight to the school production Worker (`spensada-kehadiran`). Do not auto-merge.
 
 There is no pull-request preview (D-72).
+
+## Post-deploy health check
+
+After `pnpm run cf:deploy -- --prebuilt` succeeds, Deploy reads the GitHub repository variable `PRODUCTION_URL` (the production base URL without a trailing slash or `/api/health`).
+
+- If `PRODUCTION_URL` is unset or empty, the step prints a `::warning::` notice and exits 0 without failing the deploy.
+- If `PRODUCTION_URL` is set, the step requests `${PRODUCTION_URL}/api/health` up to 6 times, 10 seconds apart, and passes only when the Worker returns HTTP 200 with JSON `status == "ok"`. If all 6 attempts fail, the job fails and points to the rollback steps below.
+
+## Roll back
+
+### 1. Redeploy the previous good commit from `main`
+
+1. Create a revert pull request against `main` (`git revert <bad-commit>`), wait for Test to pass, and merge it. Merging to `main` automatically runs Deploy with the reverted code.
+2. If you need to re-run Deploy manually on the current `main` tip (for example after a transient Cloudflare outage), open **Actions -> Deploy to Cloudflare Workers -> Run workflow** (`workflow_dispatch`) on branch `main`.
+
+### 2. Immediate Cloudflare Worker version rollback
+
+If the school needs traffic restored immediately while preparing a revert PR, roll back to a previous Worker version in Cloudflare:
+
+- **Cloudflare dashboard:** open **Workers & Pages -> `spensada-kehadiran` -> Deployments** (or **Version History**) and roll back to the previous known-good version.
+- **`cf` CLI:** list recent versions and route 100% of traffic back to a known-good version ID:
+
+  ```sh
+  pnpm exec cf workers versions list
+  pnpm exec cf workers deployments create \
+    --worker spensada-kehadiran \
+    --strategy percentage \
+    --versions '[{"version_id":"<previous-version-id>","percentage":100}]'
+  ```
+
+  Add `--bypass-deployment-checks` if a Worker secret changed between the two versions.
 
 ## Scheduled triggers
 
