@@ -11,6 +11,7 @@ This file is the **only mandatory read** when starting a session (D-91). Read [D
 - **Local scan gate:** On the device, a homeroom correction that already has an arrival time is already recorded. A later scan can still override an absence that has no arrival time.
 - **Backup and restore honesty:** A backup snapshot does not claim a student photo that was not copied. Restore checks backup photo files before changing school data, and returns data from the safety backup if a later step fails.
 - **Export archive period:** A homeroom teacher can archive a class recap or class report only for dates their assignment covers, matching the attendance report.
+- **Living docs:** The decision index, README, deployment classifier note, changelog image notes, and dashboard plan match `arumiworks/kehadiran` and the shadcn/studio screens. `changelog-cover` remains an open visual layer and is not installed in the app.
 
 ## Stack and design
 

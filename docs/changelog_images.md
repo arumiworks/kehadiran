@@ -26,9 +26,9 @@ If port 5173 is taken, use the port Vite actually serves.
 
 Copy the result to `public/changelog/<slug>/cover.png`.
 
-Cover routes work without signing in. They use the Carbon screens. Keep the front panel fully inside the 1200×630 frame.
+Cover routes work without signing in. They use the current shadcn/studio screens (ABS-33, D-87). Keep the front panel fully inside the 1200×630 frame.
 
-All four `cover.png` files and `public/og-login.png` were recaptured at 2400×1260 in the Carbon white theme with IBM Plex Sans and the transparent PNG square emblem (ABS-25, D-83).
+All four `cover.png` files and `public/og-login.png` were recaptured at 2400×1260 with IBM Plex Sans and the transparent PNG square emblem (ABS-25, D-83). Cover routes now render the current shadcn/studio screens.
 
 Cover data is fictional:
 
