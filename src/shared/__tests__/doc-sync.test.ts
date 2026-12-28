@@ -47,4 +47,16 @@ describe("doc-sync affected document detection", () => {
     expect(reports.some((item) => item.doc === "visuals/INDEX.md")).toBe(true);
     expect(output).toContain("pnpm visuals:index");
   });
+
+  it("never marks archives as always docs and maps decisions/ edits to DECISIONS.md and PRODUCT.md", () => {
+    const reports = findAffectedDocs(["docs/agent/decisions/D-81-D-120.md"]);
+    const alwaysDocs = reports.filter((item) => item.always).map((item) => item.doc);
+    const allDocs = reports.map((item) => item.doc);
+
+    expect(alwaysDocs.some((doc) => doc.includes("/archive/") || doc.includes("/decisions/"))).toBe(
+      false,
+    );
+    expect(allDocs).toContain("docs/agent/DECISIONS.md");
+    expect(allDocs).toContain("PRODUCT.md");
+  });
 });
