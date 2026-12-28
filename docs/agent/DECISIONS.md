@@ -1,101 +1,106 @@
 # Attendance app decisions
 
-Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](decisions/D-01-D-40.md), [D-41–D-80](decisions/D-41-D-80.md), and [D-81–D-120](decisions/D-81-D-120.md). All open interview questions (W-03 through W-11) are closed.
+Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](decisions/D-01-D-40.md), [D-41–D-80](decisions/D-41-D-80.md), and [D-81–D-120](decisions/D-81-D-120.md). Interview questions W-03 through W-12 are closed. Adaptation questions W-13 onward stay open in [open questions](../adaptasi/open-questions.md).
 
-| ID   | Status     | Rule                                                                                                                         | Link                                 |
-| ---- | ---------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| D-01 | Active     | Duty teacher scans NISN QR on arrival; one record per student per day; threshold separates Present and Late.                 | [Full](decisions/D-01-D-40.md#d-01)  |
-| D-02 | Active     | Five staff roles (Admin, TU, duty teacher, homeroom teacher, headmaster); students have no accounts.                         | [Full](decisions/D-01-D-40.md#d-02)  |
-| D-03 | Active     | Single-school deployment; Admin sets time zone and late threshold during initial setup.                                      | [Full](decisions/D-01-D-40.md#d-03)  |
-| D-04 | Active     | Admin assigns a unique username and allowed staff Google email.                                                              | [Full](decisions/D-01-D-40.md#d-04)  |
-| D-05 | Active     | Design and decision log preceded implementation.                                                                             | [Full](decisions/D-01-D-40.md#d-05)  |
-| D-06 | Updated    | QR code holds only the NISN (UI stack later updated by D-87).                                                                | [Full](decisions/D-01-D-40.md#d-06)  |
-| D-07 | Active     | API uses Hono.js and TypeScript on Cloudflare Workers.                                                                       | [Full](decisions/D-01-D-40.md#d-07)  |
-| D-08 | Superseded | Initial repo name `sigrak/spensada-kehadiran` (updated by D-14) and official logos.                                          | [Full](decisions/D-01-D-40.md#d-08)  |
-| D-09 | Active     | Browser camera scans NISN on laptop or phone; tables support sort and filter.                                                | [Full](decisions/D-01-D-40.md#d-09)  |
-| D-10 | Active     | JPG flyer is a one-day recap with logo, date, counts, and class summary (no names/NISN).                                     | [Full](decisions/D-01-D-40.md#d-10)  |
-| D-11 | Active     | PDF downloads follow staff roles (TU operational, headmaster recap, homeroom assigned class).                                | [Full](decisions/D-01-D-40.md#d-11)  |
-| D-12 | Active     | Duty teacher can enter NISN manually with reason if camera/card fails; 1/day rule holds.                                     | [Full](decisions/D-01-D-40.md#d-12)  |
-| D-13 | Active     | Use existing development Firebase project for local configuration.                                                           | [Full](decisions/D-01-D-40.md#d-13)  |
-| D-14 | Active     | Official repo is `akubapakmu/kehadiran` (now `arumiworks/kehadiran`), 1 prod env + local dev.                                | [Full](decisions/D-01-D-40.md#d-14)  |
-| D-15 | Active     | Backend stack: Hono, Zod, Hono RPC, Firestore REST + service account, Firebase Auth, and `jose`.                             | [Full](decisions/D-01-D-40.md#d-15)  |
-| D-16 | Updated    | Frontend core: React, Vite, TanStack Router/Query/Table, Tailwind CSS v4, RHF, Zod, Sonner (UI updated by D-87).             | [Full](decisions/D-01-D-40.md#d-16)  |
-| D-17 | Active     | One private R2 bucket per environment served via Worker (`school-assets/`, `exports/`, `imports/`, `students/`, `backups/`). | [Full](decisions/D-01-D-40.md#d-17)  |
-| D-18 | Active     | Single-package repo (`src/web`, `src/worker`, `src/shared`) with date-fns, barcode-detector, qrcode, lazy exceljs, jspdf.    | [Full](decisions/D-01-D-40.md#d-18)  |
-| D-19 | Active     | Repository tooling: `pnpm`, Biome, Vitest, and GitHub Actions.                                                               | [Full](decisions/D-01-D-40.md#d-19)  |
-| D-20 | Active     | Config examples, Zod env validation in Worker/Vite, and secret-sync script to Cloudflare Workers.                            | [Full](decisions/D-01-D-40.md#d-20)  |
-| D-21 | Active     | Excel supports student import (with existing-NISN diff preview) and recap export.                                            | [Full](decisions/D-01-D-40.md#d-21)  |
-| D-22 | Active     | Homeroom teacher records Excused/Sick/Absent with required reason; no auto-lock; every change audited.                       | [Full](decisions/D-01-D-40.md#d-22)  |
-| D-23 | Active     | Arrival at threshold is Present; after threshold is Late; scanning on holidays is rejected.                                  | [Full](decisions/D-01-D-40.md#d-23)  |
-| D-24 | Active     | Staff may hold multiple roles; homeroom visibility follows active/historical `classAssignments`.                             | [Full](decisions/D-01-D-40.md#d-24)  |
-| D-25 | Active     | Firestore Standard in `asia-southeast2`/`1`; retain records >=3 years + R2.                                                  | [Full](decisions/D-01-D-40.md#d-25)  |
-| D-26 | Active     | All 13 infrastructure/auth secrets live in GitHub secrets; `cloudflare.config.ts` reads `R2_BUCKET_NAME`.                    | [Full](decisions/D-01-D-40.md#d-26)  |
-| D-27 | Active     | First admin created once via `/api/auth/setup-status` and `/api/auth/setup`, locking atomically.                             | [Full](decisions/D-01-D-40.md#d-27)  |
-| D-28 | Active     | Public cached `GET /api/assets/school/:filename` and admin `PUT` (<=2 MB).                                                   | [Full](decisions/D-01-D-40.md#d-28)  |
-| D-29 | Active     | `GET /api/me` reads active homeroom assignments; staff form can sync optional `homeroomClassName`.                           | [Full](decisions/D-01-D-40.md#d-29)  |
-| D-30 | Active     | Student/XLSX schema: NISN, NIS, name, class, sex (`L`/`P`), birth date, active.                                              | [Full](decisions/D-01-D-40.md#d-30)  |
-| D-31 | Active     | QR cards generated in browser as A4 PDF and PNG/ZIP showing emblem, name, class, NISN, and 10-digit QR.                      | [Full](decisions/D-01-D-40.md#d-31)  |
-| D-32 | Active     | Graduated/transferred students are deactivated; permanent delete only when `lastAttendanceDate` is null.                     | [Full](decisions/D-01-D-40.md#d-32)  |
-| D-33 | Active     | Classes belong to active school year; older attendance keeps the class recorded at the time.                                 | [Full](decisions/D-01-D-40.md#d-33)  |
-| D-34 | Active     | ABS-06 and ABS-07 built in parallel by subagents with exclusive file boundaries.                                             | [Full](decisions/D-01-D-40.md#d-34)  |
-| D-35 | Active     | Manual arrival requires a 3–300 character free-text reason with no quick-choice chips.                                       | [Full](decisions/D-01-D-40.md#d-35)  |
-| D-36 | Active     | Scanner uses Web Audio tones (present/late/rejected) and ignores duplicate NISN for 3 seconds.                               | [Full](decisions/D-01-D-40.md#d-36)  |
-| D-37 | Active     | Impeccable design hooks enabled; `impeccable detect --json` runs after UI changes.                                           | [Full](decisions/D-01-D-40.md#d-37)  |
-| D-38 | Updated    | 16 skills from `paralect/saas-skills` installed under `.agents/skills/` (pruned to 9 skills by D-92).                        | [Full](decisions/D-01-D-40.md#d-38)  |
-| D-39 | Updated    | CI/deploy use Node.js 26; square SMP 1 Dawe emblem is UI/favicon/QR fallback (D-46, D-77).                                   | [Full](decisions/D-01-D-40.md#d-39)  |
-| D-40 | Superseded | Supporting illustrations via `.agents/illustration/` (replaced by `visuals/` in D-71).                                       | [Full](decisions/D-01-D-40.md#d-40)  |
-| D-41 | Active     | Staff UI copy is plain Indonesian (`bahasa-indonesia-plain`), addressing staff as "Anda".                                    | [Full](decisions/D-41-D-80.md#d-41)  |
-| D-42 | Active     | Home prioritizes Scan QR when a multi-role user holds `duty_teacher`.                                                        | [Full](decisions/D-41-D-80.md#d-42)  |
-| D-43 | Active     | On duty-teacher phones, student name, class, and status are the largest elements.                                            | [Full](decisions/D-41-D-80.md#d-43)  |
-| D-44 | Active     | UI must feel like a school work tool, not a marketing site.                                                                  | [Full](decisions/D-41-D-80.md#d-44)  |
-| D-45 | Superseded | Gerbang pagi navy-rail visual world (superseded by D-67, then D-87).                                                         | [Full](decisions/D-41-D-80.md#d-45)  |
-| D-46 | Active     | Cropped PRIMA landscape logo at `public/brand/logo-prima-landscape.png` used on sign-in.                                     | [Full](decisions/D-41-D-80.md#d-46)  |
-| D-47 | Active     | Role access matrix for scan/manual, attendance view, and reports.                                                            | [Full](decisions/D-41-D-80.md#d-47)  |
-| D-48 | Active     | Correction limited to active homeroom teacher for that class plus Admin.                                                     | [Full](decisions/D-41-D-80.md#d-48)  |
-| D-49 | Active     | Correction requires 3–300 character free-text reason and applies to existing records.                                        | [Full](decisions/D-41-D-80.md#d-49)  |
-| D-50 | Active     | Present and Late are disjoint counts; Total arrivals sums them; unrecorded is separate.                                      | [Full](decisions/D-41-D-80.md#d-50)  |
-| D-51 | Active     | Browser exports match `GET /api/reports/attendance` for full filtered scope and archive to R2.                               | [Full](decisions/D-41-D-80.md#d-51)  |
-| D-52 | Active     | ABS-10 finished with fake Chrome camera, attendance changelog note, and `PRODUCT.md` cleanup.                                | [Full](decisions/D-41-D-80.md#d-52)  |
-| D-53 | Updated    | Periodic backup shipped as ABS-14 with 1,095-day retention (schedule updated to monthly by D-55).                            | [Full](decisions/D-41-D-80.md#d-53)  |
-| D-54 | Active     | Do not create videos as part of a task unless the user explicitly asks for one.                                              | [Full](decisions/D-41-D-80.md#d-54)  |
-| D-55 | Active     | Automatic backup runs on the last day of each month at 22:00 Asia/Jakarta; manual backup stays.                              | [Full](decisions/D-41-D-80.md#d-55)  |
-| D-56 | Active     | Deleted archived UI overhaul prompt and condensed old progress log.                                                          | [Full](decisions/D-41-D-80.md#d-56)  |
-| D-57 | Active     | Repository docs, commits, PRs, and agent prompts are English; staff UI stays Indonesian.                                     | [Full](decisions/D-41-D-80.md#d-57)  |
-| D-58 | Active     | Prioritized backup restore and student photos under `students/` after ABS-19.                                                | [Full](decisions/D-41-D-80.md#d-58)  |
-| D-59 | Active     | Restore is admin-only, replaces full Firestore snapshot and student photos after safety backup and school-name check.        | [Full](decisions/D-41-D-80.md#d-59)  |
-| D-60 | Active     | R2 `students/` stores uploaded student photos (TU/admin upload); QR cards remain browser-generated.                          | [Full](decisions/D-41-D-80.md#d-60)  |
-| D-61 | Active     | User confirmed laptop/phone camera field test worked; ABS-15 closed.                                                         | [Full](decisions/D-41-D-80.md#d-61)  |
-| D-62 | Active     | User confirmed printed PDF, JPG flyer, and QR card check worked; ABS-16 closed.                                              | [Full](decisions/D-41-D-80.md#d-62)  |
-| D-63 | Active     | Do not restore live school data during agent sessions.                                                                       | [Full](decisions/D-41-D-80.md#d-63)  |
-| D-64 | Active     | Upgraded runtime to Node.js 26 and latest direct package versions.                                                           | [Full](decisions/D-41-D-80.md#d-64)  |
-| D-65 | Active     | Owner restores live school data themselves; agents never touch live school data.                                             | [Full](decisions/D-41-D-80.md#d-65)  |
-| D-66 | Active     | Added backup/restore and student-photo changelog notes and cleaned stale docs.                                               | [Full](decisions/D-41-D-80.md#d-66)  |
-| D-67 | Superseded | Carbon white theme for screens (replaced by D-87; flyer D-80/D-86).                                                          | [Full](decisions/D-41-D-80.md#d-67)  |
-| D-68 | Active     | Keep `bahasa-indonesia-plain` and `deslopify-ui`; require `deslop-ui` for screen cleaning.                                   | [Full](decisions/D-41-D-80.md#d-68)  |
-| D-69 | Active     | Adapt referensiweb agent workflow without Pusat IFP content, clay cast, 3D, or video.                                        | [Full](decisions/D-41-D-80.md#d-69)  |
-| D-70 | Dropped    | Pull-request preview Worker/R2/Firebase request (dropped by D-72).                                                           | [Full](decisions/D-41-D-80.md#d-70)  |
-| D-71 | Active     | Replaced `.agents/illustration/` with the `visuals/` pipeline (`MASTER.md`, `AGENTS.md`, `pnpm visuals`).                    | [Full](decisions/D-41-D-80.md#d-71)  |
-| D-72 | Active     | Dropped pull-request preview; never use production Firebase/R2 or live snapshots in dev/tests.                               | [Full](decisions/D-41-D-80.md#d-72)  |
-| D-73 | Active     | Write feature plans in `docs/absensi/plans/` before implementing the next feature round.                                     | [Full](decisions/D-41-D-80.md#d-73)  |
-| D-74 | Active     | Import national holidays/joint leave from `kalender`; `/calendar` UI; closed days skip Alfa.                                 | [Full](decisions/D-41-D-80.md#d-74)  |
-| D-75 | Active     | Local-first QR scanning with lighter server prefetch, IndexedDB queue, and batch sync.                                       | [Full](decisions/D-41-D-80.md#d-75)  |
-| D-76 | Active     | Bulk student photo upload by NISN filename plus deduplicated backup photo storage.                                           | [Full](decisions/D-41-D-80.md#d-76)  |
-| D-77 | Active     | Square school emblem must have a transparent background without altering interior artwork.                                   | [Full](decisions/D-41-D-80.md#d-77)  |
-| D-78 | Active     | Automatic `No.` row numbers across screen tables, Excel exports, and PDF tables.                                             | [Full](decisions/D-41-D-80.md#d-78)  |
-| D-79 | Active     | Beranda dashboard draws real attendance charts lazily; invented `attendance-chart` stays banned.                             | [Full](decisions/D-41-D-80.md#d-79)  |
-| D-80 | Active     | Redesign recap flyer look while preserving D-10/D-51 content rules.                                                          | [Full](decisions/D-41-D-80.md#d-80)  |
-| D-81 | Active     | Shipped ABS-23, 24, 26, 27, 29 in PR #34; transparent emblem exterior only (W-11).                                           | [Full](decisions/D-81-D-120.md#d-81) |
-| D-82 | Active     | Active homeroom teachers and Admin may record Izin/Sakit/Alfa for unrecorded students on school days (W-09).                 | [Full](decisions/D-81-D-120.md#d-82) |
-| D-83 | Active     | Approved local headless Chrome recapture of 4 covers and `og-login.png` via fictional routes (W-10).                         | [Full](decisions/D-81-D-120.md#d-83) |
-| D-84 | Active     | Generated three fictional-data layout previews for ABS-31 recap flyer before coding.                                         | [Full](decisions/D-81-D-120.md#d-84) |
-| D-85 | Active     | Shipped ABS-25, 28, 30, 32 together in PR #35 via coordinator and 4 parallel subagents.                                      | [Full](decisions/D-81-D-120.md#d-85) |
-| D-86 | Active     | Selected Opsi C (Matriks Dua Zona) recap flyer and white IBM Plex Sans report PDFs in PR #36.                                | [Full](decisions/D-81-D-120.md#d-86) |
-| D-87 | Active     | Removed Carbon completely and migrated staff React screens to shadcn/studio neutral monochrome (PR #37).                     | [Full](decisions/D-81-D-120.md#d-87) |
-| D-88 | Active     | Approved stacked 8-PR audit remediation; PR 1 single-job Deploy, setup action, and health check.                             | [Full](decisions/D-81-D-120.md#d-88) |
-| D-89 | Active     | Pinned all GitHub Actions to full commit SHAs and added weekly grouped Dependabot.                                           | [Full](decisions/D-81-D-120.md#d-89) |
-| D-90 | Active     | Added docs-only path classifier to skip heavy CI/deploy on docs-only changes.                                                | [Full](decisions/D-81-D-120.md#d-90) |
-| D-91 | Active     | Slimmed agent read path: indexed DECISIONS, open-only TASKS, recent PROGRESS, AGENTS single rule source.                     | [Full](decisions/D-81-D-120.md#d-91) |
-| D-92 | Active     | Pruned 13 unused skills from `.agents/skills/`; kept 9 skills including `deslopify-ui` (D-68).                               | [Full](decisions/D-81-D-120.md#d-92) |
-| D-93 | Active     | Added Claude Code parity (`CLAUDE.md`, `.claude/skills`, `.claude/settings.json`) and `scripts/agent-setup.sh`.              | [Full](decisions/D-81-D-120.md#d-93) |
-| D-94 | Active     | Lazy-loaded non-hot routes with shadcn `Skeleton` fallback and added CI client bundle size summary.                          | [Full](decisions/D-81-D-120.md#d-94) |
-| D-95 | Active     | Centralized aliases (`config/aliases.ts`, removed `@web`), added shadcn token rule (`DESIGN.md`), documented secret maps.    | [Full](decisions/D-81-D-120.md#d-95) |
+| ID    | Status     | Rule                                                                                                                         | Link                                  |
+| ----- | ---------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| D-01  | Active     | Duty teacher scans NISN QR on arrival; one record per student per day; threshold separates Present and Late.                 | [Full](decisions/D-01-D-40.md#d-01)   |
+| D-02  | Active     | Five staff roles (Admin, TU, duty teacher, homeroom teacher, headmaster); students have no accounts.                         | [Full](decisions/D-01-D-40.md#d-02)   |
+| D-03  | Active     | Single-school deployment; Admin sets time zone and late threshold during initial setup.                                      | [Full](decisions/D-01-D-40.md#d-03)   |
+| D-04  | Active     | Admin assigns a unique username and allowed staff Google email.                                                              | [Full](decisions/D-01-D-40.md#d-04)   |
+| D-05  | Active     | Design and decision log preceded implementation.                                                                             | [Full](decisions/D-01-D-40.md#d-05)   |
+| D-06  | Updated    | QR code holds only the NISN (UI stack later updated by D-87).                                                                | [Full](decisions/D-01-D-40.md#d-06)   |
+| D-07  | Active     | API uses Hono.js and TypeScript on Cloudflare Workers.                                                                       | [Full](decisions/D-01-D-40.md#d-07)   |
+| D-08  | Superseded | Initial repo name `sigrak/spensada-kehadiran` (updated by D-14) and official logos.                                          | [Full](decisions/D-01-D-40.md#d-08)   |
+| D-09  | Active     | Browser camera scans NISN on laptop or phone; tables support sort and filter.                                                | [Full](decisions/D-01-D-40.md#d-09)   |
+| D-10  | Active     | JPG flyer is a one-day recap with logo, date, counts, and class summary (no names/NISN).                                     | [Full](decisions/D-01-D-40.md#d-10)   |
+| D-11  | Active     | PDF downloads follow staff roles (TU operational, headmaster recap, homeroom assigned class).                                | [Full](decisions/D-01-D-40.md#d-11)   |
+| D-12  | Active     | Duty teacher can enter NISN manually with reason if camera/card fails; 1/day rule holds.                                     | [Full](decisions/D-01-D-40.md#d-12)   |
+| D-13  | Active     | Use existing development Firebase project for local configuration.                                                           | [Full](decisions/D-01-D-40.md#d-13)   |
+| D-14  | Active     | Official repo is `akubapakmu/kehadiran` (now `arumiworks/kehadiran`), 1 prod env + local dev.                                | [Full](decisions/D-01-D-40.md#d-14)   |
+| D-15  | Active     | Backend stack: Hono, Zod, Hono RPC, Firestore REST + service account, Firebase Auth, and `jose`.                             | [Full](decisions/D-01-D-40.md#d-15)   |
+| D-16  | Updated    | Frontend core: React, Vite, TanStack Router/Query/Table, Tailwind CSS v4, RHF, Zod, Sonner (UI updated by D-87).             | [Full](decisions/D-01-D-40.md#d-16)   |
+| D-17  | Active     | One private R2 bucket per environment served via Worker (`school-assets/`, `exports/`, `imports/`, `students/`, `backups/`). | [Full](decisions/D-01-D-40.md#d-17)   |
+| D-18  | Active     | Single-package repo (`src/web`, `src/worker`, `src/shared`) with date-fns, barcode-detector, qrcode, lazy exceljs, jspdf.    | [Full](decisions/D-01-D-40.md#d-18)   |
+| D-19  | Active     | Repository tooling: `pnpm`, Biome, Vitest, and GitHub Actions.                                                               | [Full](decisions/D-01-D-40.md#d-19)   |
+| D-20  | Active     | Config examples, Zod env validation in Worker/Vite, and secret-sync script to Cloudflare Workers.                            | [Full](decisions/D-01-D-40.md#d-20)   |
+| D-21  | Active     | Excel supports student import (with existing-NISN diff preview) and recap export.                                            | [Full](decisions/D-01-D-40.md#d-21)   |
+| D-22  | Active     | Homeroom teacher records Excused/Sick/Absent with required reason; no auto-lock; every change audited.                       | [Full](decisions/D-01-D-40.md#d-22)   |
+| D-23  | Active     | Arrival at threshold is Present; after threshold is Late; scanning on holidays is rejected.                                  | [Full](decisions/D-01-D-40.md#d-23)   |
+| D-24  | Active     | Staff may hold multiple roles; homeroom visibility follows active/historical `classAssignments`.                             | [Full](decisions/D-01-D-40.md#d-24)   |
+| D-25  | Active     | Firestore Standard in `asia-southeast2`/`1`; retain records >=3 years + R2.                                                  | [Full](decisions/D-01-D-40.md#d-25)   |
+| D-26  | Active     | All 13 infrastructure/auth secrets live in GitHub secrets; `cloudflare.config.ts` reads `R2_BUCKET_NAME`.                    | [Full](decisions/D-01-D-40.md#d-26)   |
+| D-27  | Active     | First admin created once via `/api/auth/setup-status` and `/api/auth/setup`, locking atomically.                             | [Full](decisions/D-01-D-40.md#d-27)   |
+| D-28  | Active     | Public cached `GET /api/assets/school/:filename` and admin `PUT` (<=2 MB).                                                   | [Full](decisions/D-01-D-40.md#d-28)   |
+| D-29  | Active     | `GET /api/me` reads active homeroom assignments; staff form can sync optional `homeroomClassName`.                           | [Full](decisions/D-01-D-40.md#d-29)   |
+| D-30  | Active     | Student/XLSX schema: NISN, NIS, name, class, sex (`L`/`P`), birth date, active.                                              | [Full](decisions/D-01-D-40.md#d-30)   |
+| D-31  | Active     | QR cards generated in browser as A4 PDF and PNG/ZIP showing emblem, name, class, NISN, and 10-digit QR.                      | [Full](decisions/D-01-D-40.md#d-31)   |
+| D-32  | Active     | Graduated/transferred students are deactivated; permanent delete only when `lastAttendanceDate` is null.                     | [Full](decisions/D-01-D-40.md#d-32)   |
+| D-33  | Active     | Classes belong to active school year; older attendance keeps the class recorded at the time.                                 | [Full](decisions/D-01-D-40.md#d-33)   |
+| D-34  | Active     | ABS-06 and ABS-07 built in parallel by subagents with exclusive file boundaries.                                             | [Full](decisions/D-01-D-40.md#d-34)   |
+| D-35  | Active     | Manual arrival requires a 3–300 character free-text reason with no quick-choice chips.                                       | [Full](decisions/D-01-D-40.md#d-35)   |
+| D-36  | Active     | Scanner uses Web Audio tones (present/late/rejected) and ignores duplicate NISN for 3 seconds.                               | [Full](decisions/D-01-D-40.md#d-36)   |
+| D-37  | Active     | Impeccable design hooks enabled; `impeccable detect --json` runs after UI changes.                                           | [Full](decisions/D-01-D-40.md#d-37)   |
+| D-38  | Updated    | 16 skills from `paralect/saas-skills` installed under `.agents/skills/` (pruned to 9 skills by D-92).                        | [Full](decisions/D-01-D-40.md#d-38)   |
+| D-39  | Updated    | CI/deploy use Node.js 26; square SMP 1 Dawe emblem is UI/favicon/QR fallback (D-46, D-77).                                   | [Full](decisions/D-01-D-40.md#d-39)   |
+| D-40  | Superseded | Supporting illustrations via `.agents/illustration/` (replaced by `visuals/` in D-71).                                       | [Full](decisions/D-01-D-40.md#d-40)   |
+| D-41  | Active     | Staff UI copy is plain Indonesian (`bahasa-indonesia-plain`), addressing staff as "Anda".                                    | [Full](decisions/D-41-D-80.md#d-41)   |
+| D-42  | Active     | Home prioritizes Scan QR when a multi-role user holds `duty_teacher`.                                                        | [Full](decisions/D-41-D-80.md#d-42)   |
+| D-43  | Active     | On duty-teacher phones, student name, class, and status are the largest elements.                                            | [Full](decisions/D-41-D-80.md#d-43)   |
+| D-44  | Active     | UI must feel like a school work tool, not a marketing site.                                                                  | [Full](decisions/D-41-D-80.md#d-44)   |
+| D-45  | Superseded | Gerbang pagi navy-rail visual world (superseded by D-67, then D-87).                                                         | [Full](decisions/D-41-D-80.md#d-45)   |
+| D-46  | Active     | Cropped PRIMA landscape logo at `public/brand/logo-prima-landscape.png` used on sign-in.                                     | [Full](decisions/D-41-D-80.md#d-46)   |
+| D-47  | Active     | Role access matrix for scan/manual, attendance view, and reports.                                                            | [Full](decisions/D-41-D-80.md#d-47)   |
+| D-48  | Active     | Correction limited to active homeroom teacher for that class plus Admin.                                                     | [Full](decisions/D-41-D-80.md#d-48)   |
+| D-49  | Active     | Correction requires 3–300 character free-text reason and applies to existing records.                                        | [Full](decisions/D-41-D-80.md#d-49)   |
+| D-50  | Active     | Present and Late are disjoint counts; Total arrivals sums them; unrecorded is separate.                                      | [Full](decisions/D-41-D-80.md#d-50)   |
+| D-51  | Active     | Browser exports match `GET /api/reports/attendance` for full filtered scope and archive to R2.                               | [Full](decisions/D-41-D-80.md#d-51)   |
+| D-52  | Active     | ABS-10 finished with fake Chrome camera, attendance changelog note, and `PRODUCT.md` cleanup.                                | [Full](decisions/D-41-D-80.md#d-52)   |
+| D-53  | Updated    | Periodic backup shipped as ABS-14 with 1,095-day retention (schedule updated to monthly by D-55).                            | [Full](decisions/D-41-D-80.md#d-53)   |
+| D-54  | Active     | Do not create videos as part of a task unless the user explicitly asks for one.                                              | [Full](decisions/D-41-D-80.md#d-54)   |
+| D-55  | Active     | Automatic backup runs on the last day of each month at 22:00 Asia/Jakarta; manual backup stays.                              | [Full](decisions/D-41-D-80.md#d-55)   |
+| D-56  | Active     | Deleted archived UI overhaul prompt and condensed old progress log.                                                          | [Full](decisions/D-41-D-80.md#d-56)   |
+| D-57  | Active     | Repository docs, commits, PRs, and agent prompts are English; staff UI stays Indonesian.                                     | [Full](decisions/D-41-D-80.md#d-57)   |
+| D-58  | Active     | Prioritized backup restore and student photos under `students/` after ABS-19.                                                | [Full](decisions/D-41-D-80.md#d-58)   |
+| D-59  | Active     | Restore is admin-only, replaces full Firestore snapshot and student photos after safety backup and school-name check.        | [Full](decisions/D-41-D-80.md#d-59)   |
+| D-60  | Active     | R2 `students/` stores uploaded student photos (TU/admin upload); QR cards remain browser-generated.                          | [Full](decisions/D-41-D-80.md#d-60)   |
+| D-61  | Active     | User confirmed laptop/phone camera field test worked; ABS-15 closed.                                                         | [Full](decisions/D-41-D-80.md#d-61)   |
+| D-62  | Active     | User confirmed printed PDF, JPG flyer, and QR card check worked; ABS-16 closed.                                              | [Full](decisions/D-41-D-80.md#d-62)   |
+| D-63  | Active     | Do not restore live school data during agent sessions.                                                                       | [Full](decisions/D-41-D-80.md#d-63)   |
+| D-64  | Active     | Upgraded runtime to Node.js 26 and latest direct package versions.                                                           | [Full](decisions/D-41-D-80.md#d-64)   |
+| D-65  | Active     | Owner restores live school data themselves; agents never touch live school data.                                             | [Full](decisions/D-41-D-80.md#d-65)   |
+| D-66  | Active     | Added backup/restore and student-photo changelog notes and cleaned stale docs.                                               | [Full](decisions/D-41-D-80.md#d-66)   |
+| D-67  | Superseded | Carbon white theme for screens (replaced by D-87; flyer D-80/D-86).                                                          | [Full](decisions/D-41-D-80.md#d-67)   |
+| D-68  | Active     | Keep `bahasa-indonesia-plain` and `deslopify-ui`; require `deslop-ui` for screen cleaning.                                   | [Full](decisions/D-41-D-80.md#d-68)   |
+| D-69  | Active     | Adapt referensiweb agent workflow without Pusat IFP content, clay cast, 3D, or video.                                        | [Full](decisions/D-41-D-80.md#d-69)   |
+| D-70  | Dropped    | Pull-request preview Worker/R2/Firebase request (dropped by D-72).                                                           | [Full](decisions/D-41-D-80.md#d-70)   |
+| D-71  | Active     | Replaced `.agents/illustration/` with the `visuals/` pipeline (`MASTER.md`, `AGENTS.md`, `pnpm visuals`).                    | [Full](decisions/D-41-D-80.md#d-71)   |
+| D-72  | Active     | Dropped pull-request preview; never use production Firebase/R2 or live snapshots in dev/tests.                               | [Full](decisions/D-41-D-80.md#d-72)   |
+| D-73  | Active     | Write feature plans in `docs/absensi/plans/` before implementing the next feature round.                                     | [Full](decisions/D-41-D-80.md#d-73)   |
+| D-74  | Active     | Import national holidays/joint leave from `kalender`; `/calendar` UI; closed days skip Alfa.                                 | [Full](decisions/D-41-D-80.md#d-74)   |
+| D-75  | Active     | Local-first QR scanning with lighter server prefetch, IndexedDB queue, and batch sync.                                       | [Full](decisions/D-41-D-80.md#d-75)   |
+| D-76  | Active     | Bulk student photo upload by NISN filename plus deduplicated backup photo storage.                                           | [Full](decisions/D-41-D-80.md#d-76)   |
+| D-77  | Active     | Square school emblem must have a transparent background without altering interior artwork.                                   | [Full](decisions/D-41-D-80.md#d-77)   |
+| D-78  | Active     | Automatic `No.` row numbers across screen tables, Excel exports, and PDF tables.                                             | [Full](decisions/D-41-D-80.md#d-78)   |
+| D-79  | Active     | Beranda dashboard draws real attendance charts lazily; invented `attendance-chart` stays banned.                             | [Full](decisions/D-41-D-80.md#d-79)   |
+| D-80  | Active     | Redesign recap flyer look while preserving D-10/D-51 content rules.                                                          | [Full](decisions/D-41-D-80.md#d-80)   |
+| D-81  | Active     | Shipped ABS-23, 24, 26, 27, 29 in PR #34; transparent emblem exterior only (W-11).                                           | [Full](decisions/D-81-D-120.md#d-81)  |
+| D-82  | Active     | Active homeroom teachers and Admin may record Izin/Sakit/Alfa for unrecorded students on school days (W-09).                 | [Full](decisions/D-81-D-120.md#d-82)  |
+| D-83  | Active     | Approved local headless Chrome recapture of 4 covers and `og-login.png` via fictional routes (W-10).                         | [Full](decisions/D-81-D-120.md#d-83)  |
+| D-84  | Active     | Generated three fictional-data layout previews for ABS-31 recap flyer before coding.                                         | [Full](decisions/D-81-D-120.md#d-84)  |
+| D-85  | Active     | Shipped ABS-25, 28, 30, 32 together in PR #35 via coordinator and 4 parallel subagents.                                      | [Full](decisions/D-81-D-120.md#d-85)  |
+| D-86  | Active     | Selected Opsi C (Matriks Dua Zona) recap flyer and white IBM Plex Sans report PDFs in PR #36.                                | [Full](decisions/D-81-D-120.md#d-86)  |
+| D-87  | Active     | Removed Carbon completely and migrated staff React screens to shadcn/studio neutral monochrome (PR #37).                     | [Full](decisions/D-81-D-120.md#d-87)  |
+| D-88  | Active     | Approved stacked 8-PR audit remediation; PR 1 single-job Deploy, setup action, and health check.                             | [Full](decisions/D-81-D-120.md#d-88)  |
+| D-89  | Active     | Pinned all GitHub Actions to full commit SHAs and added weekly grouped Dependabot.                                           | [Full](decisions/D-81-D-120.md#d-89)  |
+| D-90  | Active     | Added docs-only path classifier to skip heavy CI/deploy on docs-only changes.                                                | [Full](decisions/D-81-D-120.md#d-90)  |
+| D-91  | Active     | Slimmed agent read path: indexed DECISIONS, open-only TASKS, recent PROGRESS, AGENTS single rule source.                     | [Full](decisions/D-81-D-120.md#d-91)  |
+| D-92  | Active     | Pruned 13 unused skills from `.agents/skills/`; kept 9 skills including `deslopify-ui` (D-68).                               | [Full](decisions/D-81-D-120.md#d-92)  |
+| D-93  | Active     | Added Claude Code parity (`CLAUDE.md`, `.claude/skills`, `.claude/settings.json`) and `scripts/agent-setup.sh`.              | [Full](decisions/D-81-D-120.md#d-93)  |
+| D-94  | Active     | Lazy-loaded non-hot routes with shadcn `Skeleton` fallback and added CI client bundle size summary.                          | [Full](decisions/D-81-D-120.md#d-94)  |
+| D-95  | Active     | Centralized aliases (`config/aliases.ts`, removed `@web`), added shadcn token rule (`DESIGN.md`), documented secret maps.    | [Full](decisions/D-81-D-120.md#d-95)  |
+| D-96  | Active     | Spensada product scope is the target, rewritten for the current Workers stack; docs first, implementation later.             | [Full](decisions/D-81-D-120.md#d-96)  |
+| D-97  | Active     | Selected adaptation topics: checkout, automatic Alfa, Dispensasi, leave flow, richer calendar, public pages, WhatsApp.       | [Full](decisions/D-81-D-120.md#d-97)  |
+| D-98  | Active     | Adaptation docs may propose decision replacements; each replacement needs owner approval; live rules stay until then.        | [Full](decisions/D-81-D-120.md#d-98)  |
+| D-99  | Active     | Adaptation documents are English; staff UI copy stays Indonesian.                                                            | [Full](decisions/D-81-D-120.md#d-99)  |
+| D-100 | Active     | First adaptation batch is the index, gap map, and open questions only.                                                       | [Full](decisions/D-81-D-120.md#d-100) |

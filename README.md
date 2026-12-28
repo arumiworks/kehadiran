@@ -73,6 +73,7 @@ These 13 secrets are stored in GitHub repository secrets for `arumiworks/kehadir
 
 - [Attendance design](docs/absensi/rancangan.md)
 - [Feature plans](docs/absensi/plans/README.md)
+- [Spensada adaptation](docs/adaptasi/README.md)
 - [Session context](docs/agent/CONTEXT.md)
 - [Decisions](docs/agent/DECISIONS.md)
 - [Task list and remaining work](docs/agent/TASKS.md)
