@@ -8,7 +8,11 @@ import type {
 } from "@shared/attendance";
 import { ATTENDANCE_REJECTION_CODES } from "@shared/attendance";
 import { evaluateArrivalStatus } from "@shared/domain";
-import { type BatchScanItemResult, computeCorrectedDate } from "@shared/scan-offline";
+import {
+  type BatchScanItemResult,
+  computeCorrectedDate,
+  rosterArrivalIsAlreadyFinal,
+} from "@shared/scan-offline";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Volume2, VolumeX } from "lucide-react";
@@ -566,11 +570,7 @@ export function ScanPage({ session }: { session: MePayload }) {
       if (activeRoster) {
         const student = activeRoster.roster.students.find((item) => item.nisn === submission.nisn);
         if (student) {
-          if (
-            student.recordedStatus !== null &&
-            student.recordedSource !== "correction" &&
-            student.recordedArrivalTime !== null
-          ) {
+          if (rosterArrivalIsAlreadyFinal(student)) {
             const existingEntry: AttendanceEntryRecord = {
               id: student.id,
               dateKey: activeRoster.roster.dateKey,

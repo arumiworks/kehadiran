@@ -285,6 +285,52 @@ describe("Local-first /scan queue and sync UI (ABS-28)", () => {
     );
   });
 
+  it("does not queue a scan over a homeroom correction that already has an arrival time", async () => {
+    const roster = structuredClone(BASE_ROSTER);
+    const corrected = roster.students[1];
+    if (!corrected) {
+      throw new Error("Roster uji tidak punya siswa kedua.");
+    }
+    corrected.recordedStatus = "excused";
+    corrected.recordedSource = "correction";
+    corrected.recordedArrivalTime = "07:10";
+    rosterHandler = async () => Response.json(roster);
+
+    await openScanPage();
+    fireEvent.change(screen.getByLabelText("NISN siswa"), { target: { value: "0091234562" } });
+    fireEvent.change(screen.getByLabelText("Alasan"), {
+      target: { value: "Kartu tertinggal di rumah" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan kehadiran" }));
+
+    await screen.findByText("Siswa ini sudah tercatat hari ini. Catatan pertama tidak berubah.");
+    expect(await listQueueItems()).toHaveLength(0);
+    expect(batchRequests).toHaveLength(0);
+  });
+
+  it("still queues a scan that overrides an absence without an arrival time", async () => {
+    const roster = structuredClone(BASE_ROSTER);
+    const absent = roster.students[1];
+    if (!absent) {
+      throw new Error("Roster uji tidak punya siswa kedua.");
+    }
+    absent.recordedStatus = "absent";
+    absent.recordedSource = "correction";
+    absent.recordedArrivalTime = null;
+    rosterHandler = async () => Response.json(roster);
+
+    await openScanPage();
+    fireEvent.change(screen.getByLabelText("NISN siswa"), { target: { value: "0091234562" } });
+    fireEvent.change(screen.getByLabelText("Alasan"), {
+      target: { value: "Siswa datang setelah izin dicatat" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan kehadiran" }));
+
+    await screen.findByText("Tersimpan di perangkat, sedang dikirim.");
+    await waitFor(() => expect(batchRequests.length).toBeGreaterThanOrEqual(1));
+    expect(batchRequests[0]?.items[0]?.nisn).toBe("0091234562");
+  });
+
   it("flushes 10 queued scans after reload without losing or duplicating records", async () => {
     for (let i = 0; i < 10; i += 1) {
       await enqueueLocalScan({
