@@ -2,7 +2,7 @@
 
 This folder records how [PRIMA Absensi](../absensi/rancangan.md) can grow toward the product described in [`arumiforge/spensada` `docs/`](https://github.com/arumiforge/spensada/tree/main/docs), rewritten for the current Workers stack.
 
-Read this file first. Then read the [gap map](gap-map.md) and [open questions](open-questions.md). Binding answers live in [Decisions](../agent/DECISIONS.md) (D-96 through D-100). Remaining documentation work lives in [Tasks](../agent/TASKS.md).
+Read this file first. Then read the [gap map](gap-map.md), [open questions](open-questions.md), [product overview](product-overview.md), and [roles](roles.md). Binding answers live in [Decisions](../agent/DECISIONS.md) (D-96 through D-104). Remaining documentation work lives in [Tasks](../agent/TASKS.md).
 
 ## Status labels
 
@@ -23,6 +23,13 @@ On 29 December 2026 the owner answered interview W-12:
 - Current decisions stay in force for the live app. Adaptation documents may propose replacements, and the owner approves each replacement one by one (D-98).
 - Adaptation documents are English (D-99).
 - This batch is only the index, gap map, and open questions (D-100).
+
+On 29 December 2026 the owner answered W-13 through W-16:
+
+- Document only the topics already selected in D-97 (D-101).
+- Students keep no accounts; staff record and verify leave (D-102).
+- Add counselor teacher and vice headmaster; vice headmaster matches headmaster (D-103).
+- Scanning stays with the duty teacher or admin (D-104).
 
 Implementation stays closed until the agreed documents are complete.
 
@@ -58,8 +65,8 @@ Write one batch per session. Do not start code in these batches.
 
 | Batch | Task   | Documents                                                              | Status            |
 | ----- | ------ | ---------------------------------------------------------------------- | ----------------- |
-| 1     | ADP-01 | This index, [gap map](gap-map.md), [open questions](open-questions.md) | This pull request |
-| 2     | ADP-02 | Product overview and roles                                             | Waiting           |
+| 1     | ADP-01 | This index, [gap map](gap-map.md), [open questions](open-questions.md) | Pull request #52  |
+| 2     | ADP-02 | [Product overview](product-overview.md) and [roles](roles.md)          | This pull request |
 | 3     | ADP-03 | Business rules for selected topics                                     | Waiting           |
 | 4     | ADP-04 | Data model, Worker API, security, reports                              | Waiting           |
 | 5     | ADP-05 | Feature plans and implementation phases                                | Waiting           |
@@ -73,5 +80,5 @@ Keep the current runtime: Cloudflare Workers, Hono, TypeScript, React, Vite, Clo
 ## Next session
 
 1. Read [Session context](../agent/CONTEXT.md).
-2. Answer the blocking items in [open questions](open-questions.md), starting with W-13.
-3. Then write batch 2: product overview and roles.
+2. Answer W-17 and W-33 in [open questions](open-questions.md) if you want those rules frozen.
+3. Then write batch 3: business rules for the selected topics.
