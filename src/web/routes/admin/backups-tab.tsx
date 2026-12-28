@@ -1,16 +1,4 @@
 import {
-  Button,
-  MenuButton,
-  MenuItem,
-  SkeletonPlaceholder,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@carbon/react";
-import {
   BACKUP_FILE_LABELS,
   BACKUP_FILE_NAMES,
   BACKUP_RETENTION_DAYS,
@@ -23,9 +11,26 @@ import {
   type BackupSummary,
 } from "@shared/backups";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { readApiErrorMessage, readCsrfToken } from "@/lib/api";
 import { downloadBlob } from "@/lib/export-download";
 import { formatBackupDate, formatBackupDateTime, formatCount } from "./backup-format";
@@ -202,7 +207,7 @@ export function BackupsTab({ timeZone }: BackupsTabProps) {
       </div>
 
       {backupsQuery.isPending ? (
-        <SkeletonPlaceholder className="h-48 w-full" aria-label="Memuat daftar cadangan" />
+        <TableSkeleton columnCount={7} rowCount={4} aria-label="Memuat daftar cadangan" />
       ) : null}
 
       {backupsQuery.isError ? (
@@ -222,18 +227,18 @@ export function BackupsTab({ timeZone }: BackupsTabProps) {
       ) : null}
 
       {backups.length > 0 ? (
-        <Table size="lg" aria-label="Daftar cadangan" className="tabular-nums">
-          <TableHead>
-            <TableRow>
-              <TableHeader className="w-12 text-right">No.</TableHeader>
-              <TableHeader>Waktu</TableHeader>
-              <TableHeader>Dibuat</TableHeader>
-              <TableHeader>Siswa</TableHeader>
-              <TableHeader>Staf</TableHeader>
-              <TableHeader>Catatan kehadiran</TableHeader>
-              <TableHeader>Tindakan</TableHeader>
+        <Table aria-label="Daftar cadangan" className="tabular-nums">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="w-12 text-right">No.</TableHead>
+              <TableHead>Waktu</TableHead>
+              <TableHead>Dibuat</TableHead>
+              <TableHead>Siswa</TableHead>
+              <TableHead>Staf</TableHead>
+              <TableHead>Catatan kehadiran</TableHead>
+              <TableHead>Tindakan</TableHead>
             </TableRow>
-          </TableHead>
+          </TableHeader>
           <TableBody>
             {backups.map((backup, index) => {
               const dateLabel = formatBackupDate(backup.schoolDate);
@@ -254,24 +259,32 @@ export function BackupsTab({ timeZone }: BackupsTabProps) {
                   <TableCell>{formatCount(backup.counts.attendanceEntries)}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <MenuButton
-                        kind="ghost"
-                        size="md"
-                        label={downloading ? "Mengunduh…" : "Unduh"}
-                        disabled={downloadingKey !== null}
-                        aria-label={`Unduh berkas cadangan ${dateLabel}`}
-                      >
-                        {backupFileNames(backup).map((filename) => (
-                          <MenuItem
-                            key={filename}
-                            label={BACKUP_FILE_LABELS[filename]}
-                            onClick={() => void handleDownload(backup, filename)}
-                          />
-                        ))}
-                      </MenuButton>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={downloadingKey !== null}
+                            aria-label={`Unduh berkas cadangan ${dateLabel}`}
+                          >
+                            {downloading ? "Mengunduh…" : "Unduh"}
+                            <ChevronDown aria-hidden="true" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {backupFileNames(backup).map((filename) => (
+                            <DropdownMenuItem
+                              key={filename}
+                              onSelect={() => void handleDownload(backup, filename)}
+                            >
+                              {BACKUP_FILE_LABELS[filename]}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                       <Button
-                        kind="ghost"
-                        size="md"
+                        variant="ghost"
+                        size="sm"
                         aria-label={`Pulihkan data dari cadangan ${dateLabel}`}
                         onClick={() => setRestoreBackup(backup)}
                       >

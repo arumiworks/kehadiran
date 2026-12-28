@@ -1,6 +1,6 @@
-import { Button } from "@carbon/react";
 import { useId } from "react";
 import { Notice } from "@/components/notice";
+import { Button } from "@/components/ui/button";
 import type { LocalScanQueueItem } from "@/lib/scan-offline-db";
 import type { ScanSyncStatus } from "@/lib/scan-sync";
 import { formatSchoolTime } from "./types";
@@ -69,7 +69,7 @@ export function QueueStatusPanel({
       {pendingCount > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-4 border-y border-border py-3">
           <p className="type-item tabular-nums">{pendingCount} menunggu dikirim</p>
-          <Button kind="tertiary" size="md" disabled={isSyncing} onClick={onSyncNow}>
+          <Button variant="outline" disabled={isSyncing} onClick={onSyncNow}>
             {isSyncing ? "Mengirim…" : "Kirim sekarang"}
           </Button>
         </div>
@@ -95,7 +95,7 @@ export function QueueStatusPanel({
                   </p>
                   {item.reviewReason ? <p className="type-help">{item.reviewReason}</p> : null}
                 </div>
-                <Button kind="ghost" size="md" onClick={() => onDismissReviewItem(item.clientId)}>
+                <Button variant="ghost" onClick={() => onDismissReviewItem(item.clientId)}>
                   Tandai selesai
                 </Button>
               </li>

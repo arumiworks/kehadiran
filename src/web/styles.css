@@ -1,5 +1,5 @@
-@layer theme, base, carbon, components, utilities;
 @import "tailwindcss";
+@import "tw-animate-css";
 
 @font-face {
   font-family: "IBM Plex Sans";
@@ -27,7 +27,7 @@
     U+2215, U+FEFF, U+FFFD;
 }
 
-/* Print canvases still name Plus Jakarta Sans. Staff UI uses IBM Plex Sans. */
+/* Student QR cards still use Plus Jakarta Sans. Staff UI, flyer, and PDFs use IBM Plex Sans. */
 @font-face {
   font-family: "Plus Jakarta Sans";
   font-style: normal;
@@ -52,40 +52,92 @@
     U+2215, U+FEFF, U+FFFD;
 }
 
-/*
- * Tailwind names that point at Carbon white-theme tokens. Screens use these names only.
- * A colour, font, or corner that is not listed here does not belong on a staff screen.
- */
-@theme {
-  --color-*: initial;
-  --radius-*: initial;
-  --shadow-*: initial;
+:root {
+  --background: #ffffff;
+  --foreground: #09090b;
+  --card: #ffffff;
+  --card-foreground: #09090b;
+  --popover: #ffffff;
+  --popover-foreground: #09090b;
+  --primary: #18181b;
+  --primary-foreground: #fafafa;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #52525b;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #e4e4e7;
+  --border-strong: #a1a1aa;
+  --input: #71717a;
+  --ring: #18181b;
+  --surface: #f4f4f5;
+  --surface-hover: #e4e4e7;
+  --inverse: #18181b;
+  --inverse-foreground: #ffffff;
+  --radius: 0.5rem;
+
+  /* Semantic attendance status tokens only (contrast >= 4.5:1 on white and on tint). */
+  --status-present: #15803d;
+  --status-present-tint: #f0fdf4;
+  --status-late: #b45309;
+  --status-late-tint: #fffbeb;
+  --status-excused: #0369a1;
+  --status-excused-tint: #f0f9ff;
+  --status-sick: #7e22ce;
+  --status-sick-tint: #faf5ff;
+  --status-reject: #b91c1c;
+  --status-reject-tint: #fef2f2;
+  --status-unrecorded: #52525b;
+  --status-unrecorded-tint: #f4f4f5;
+
+  --scrollbar-thumb: #a1a1aa;
+  --scrollbar-track: #f4f4f5;
+}
+
+@theme inline {
   --color-white: #ffffff;
-  --color-background: var(--cds-background, #ffffff);
-  --color-surface: var(--cds-layer, #f4f4f4);
-  --color-surface-hover: var(--cds-layer-hover, #e8e8e8);
-  --color-inverse: var(--cds-background-inverse, #393939);
-  --color-inverse-foreground: var(--cds-text-inverse, #ffffff);
-  --color-foreground: var(--cds-text-primary, #161616);
-  --color-muted-foreground: var(--cds-text-secondary, #525252);
-  --color-border: var(--cds-border-subtle, #c6c6c6);
-  --color-border-strong: var(--cds-border-strong, #8d8d8d);
-  --color-primary: var(--cds-interactive, #0f62fe);
-  --color-ring: var(--cds-focus, #0f62fe);
-  --color-status-present: var(--app-status-present, #198038);
-  --color-status-present-tint: var(--app-status-present-tint, #defbe6);
-  --color-status-late: var(--app-status-late, #ba4e00);
-  --color-status-late-tint: var(--app-status-late-tint, #fff2e8);
-  --color-status-reject: var(--app-status-reject, #da1e28);
-  --color-status-reject-tint: var(--app-status-reject-tint, #fff1f1);
-  --color-status-excused: var(--app-status-excused, #00539a);
-  --color-status-excused-tint: var(--app-status-excused-tint, #e5f6ff);
-  --color-status-sick: var(--app-status-sick, #8a3ffc);
-  --color-status-sick-tint: var(--app-status-sick-tint, #f6f2ff);
-  --color-status-unrecorded: var(--app-status-unrecorded, #6f6f6f);
-  --color-status-unrecorded-tint: var(--app-status-unrecorded-tint, #f4f4f4);
-  /* Carbon breakpoints, so Tailwind and Carbon change at the same widths. */
-  --breakpoint-*: initial;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-inverse: var(--inverse);
+  --color-inverse-foreground: var(--inverse-foreground);
+  --color-status-present: var(--status-present);
+  --color-status-present-tint: var(--status-present-tint);
+  --color-status-late: var(--status-late);
+  --color-status-late-tint: var(--status-late-tint);
+  --color-status-excused: var(--status-excused);
+  --color-status-excused-tint: var(--status-excused-tint);
+  --color-status-sick: var(--status-sick);
+  --color-status-sick-tint: var(--status-sick-tint);
+  --color-status-reject: var(--status-reject);
+  --color-status-reject-tint: var(--status-reject-tint);
+  --color-status-unrecorded: var(--status-unrecorded);
+  --color-status-unrecorded-tint: var(--status-unrecorded-tint);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
   --breakpoint-md: 42rem;
   --breakpoint-lg: 66rem;
   --breakpoint-xl: 82rem;
@@ -93,33 +145,108 @@
 }
 
 @layer base {
+  * {
+    border-color: var(--border);
+  }
+
   html {
     color-scheme: light;
-    background-color: var(--color-background);
-    color: var(--color-foreground);
+    background-color: var(--background);
+    color: var(--foreground);
     font-family: var(--font-sans);
   }
 
   body {
     margin: 0;
     min-height: 100dvh;
-    background-color: var(--color-background);
-    color: var(--color-foreground);
+    background-color: var(--background);
+    color: var(--foreground);
     -webkit-font-smoothing: antialiased;
   }
 
   ::selection {
-    background-color: var(--color-primary);
-    color: #ffffff;
+    background-color: var(--primary);
+    color: var(--primary-foreground);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-ring);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
 }
 
-/* Unlayered on purpose: this wins over the Carbon and Tailwind layers. */
+@layer components {
+  .type-page {
+    font-size: 1.875rem;
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--foreground);
+  }
+
+  .type-section {
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    color: var(--foreground);
+  }
+
+  .type-item {
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--foreground);
+  }
+
+  .type-body {
+    font-size: 0.9375rem;
+    font-weight: 400;
+    line-height: 1.5;
+  }
+
+  .type-help {
+    font-size: 0.8125rem;
+    font-weight: 400;
+    line-height: 1.4;
+  }
+
+  /* Student name on scan result, readable from the queue. */
+  .type-student {
+    font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+    color: var(--foreground);
+  }
+
+  .app-scroller {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  @supports not (scrollbar-color: auto) {
+    .app-scroller {
+      scrollbar-width: auto;
+    }
+
+    .app-scroller::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    .app-scroller::-webkit-scrollbar-thumb {
+      background: var(--scrollbar-thumb);
+      border-radius: 4px;
+    }
+
+    .app-scroller::-webkit-scrollbar-track {
+      background: var(--scrollbar-track);
+    }
+  }
+}
+
+/* Unlayered on purpose: wins over utility and component layers. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

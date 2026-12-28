@@ -44,7 +44,7 @@ Open each `[review]` file reported by `pnpm docs:check` and update only what act
   - `docs/agent/PROGRESS.md`: record exact verification commands, test counts, and browser checks that actually ran; add a short summary to `## History` when a task finishes.
   - `docs/agent/CONTEXT.md`: update the completed task range, active caveats, decision references, and handoff facts the next session needs.
 - **Conditional documents (when triggered by `pnpm docs:check`):**
-  - `DESIGN.md`: sync the component/test table, `src/web/carbon.scss` loading notes, and UI/copy rules when staff screens, Carbon imports, or screen tests change.
+  - `DESIGN.md`: sync the component/test table, `src/web/styles.css` and `components.json` tokens, and UI/copy rules when staff screens, shadcn/studio primitives, or screen tests change.
   - `docs/absensi/rancangan.md`: sync architecture, routes, roles, rules, or data model when Worker/shared code or a planned stage ships.
   - `docs/absensi/plans/README.md`: mark a planned stage done once shipped and move its rules into `docs/absensi/rancangan.md`.
   - `PRODUCT.md`: keep shipped capabilities, constraints, and decision ranges (`D-01` through latest) aligned.

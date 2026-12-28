@@ -1,5 +1,6 @@
-import { Button, PasswordInput, TextInput } from "@carbon/react";
 import { BrandMark } from "@/components/brand-mark";
+import { PasswordField, TextField } from "@/components/form-fields";
+import { Button } from "@/components/ui/button";
 import { ShareFrame } from "@/routes/share-frame";
 
 export function OgLoginPage() {
@@ -13,15 +14,18 @@ export function OgLoginPage() {
             className="max-w-56"
           />
           <h1 className="type-student">Masuk untuk mencatat kedatangan siswa</h1>
-          <TextInput id="og-username" labelText="Username" readOnly value="rina.piket" />
-          <PasswordInput
+          <TextField id="og-username" label="Username" readOnly value="rina.piket" />
+          <PasswordField
             id="og-password"
-            labelText="Kata sandi"
+            label="Kata sandi"
             showPasswordLabel="Tampilkan sandi"
+            hidePasswordLabel="Sembunyikan sandi"
             readOnly
             value="contoh-sandi"
           />
-          <Button className="w-full max-w-none">Masuk</Button>
+          <Button variant="default" className="w-full">
+            Masuk
+          </Button>
         </div>
         <img src="/illustrations/login-scene.png" alt="" className="size-full object-cover" />
       </div>

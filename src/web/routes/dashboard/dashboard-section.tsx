@@ -1,22 +1,20 @@
+import { WEEKDAY_LABELS } from "@shared/domain";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "@tanstack/react-router";
+import { lazy, Suspense, useCallback, useId, useState } from "react";
+import { Facts } from "@/components/facts";
+import { SelectField } from "@/components/form-fields";
+import { Notice } from "@/components/notice";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Button,
-  Select,
-  SelectItem,
-  SkeletonPlaceholder,
-  SkeletonText,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-} from "@carbon/react";
-import { WEEKDAY_LABELS } from "@shared/domain";
-import { useQuery } from "@tanstack/react-query";
-import { useRouter } from "@tanstack/react-router";
-import { lazy, Suspense, useCallback, useId, useState } from "react";
-import { Facts } from "@/components/facts";
-import { Notice } from "@/components/notice";
+} from "@/components/ui/table";
 import type { MePayload } from "@/lib/auth";
 import { fetchDashboard } from "./api";
 
@@ -45,7 +43,7 @@ function attendanceClassHref(dateKey: string, classId: string): string {
 }
 
 function ChartFallback() {
-  return <SkeletonPlaceholder className="h-56 w-full" />;
+  return <Skeleton className="h-56 w-full" />;
 }
 
 function NoRecordsNotice() {
@@ -87,9 +85,9 @@ export function DashboardSection({ session }: DashboardSectionProps) {
   if (dashboardQuery.isPending) {
     return (
       <section aria-label="Ringkasan kehadiran" aria-busy="true" className="space-y-6">
-        <SkeletonText heading width="16rem" />
-        <SkeletonPlaceholder className="h-24 w-full" />
-        <SkeletonPlaceholder className="h-56 w-full" />
+        <Skeleton className="h-7 w-64" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-56 w-full" />
       </section>
     );
   }
@@ -120,17 +118,19 @@ export function DashboardSection({ session }: DashboardSectionProps) {
     <div className="space-y-10">
       {data.scope === "school" && data.visibleClasses.length > 0 ? (
         <div className="max-w-xs">
-          <Select
+          <SelectField
             id={`${baseId}-class-filter`}
-            labelText="Filter kelas"
+            label="Filter kelas"
             value={selectedClassId}
             onChange={(event) => setSelectedClassId(event.target.value)}
           >
-            <SelectItem value="" text="Semua kelas" />
+            <option value="">Semua kelas</option>
             {data.visibleClasses.map((cls) => (
-              <SelectItem key={cls.classId} value={cls.classId} text={cls.className} />
+              <option key={cls.classId} value={cls.classId}>
+                {cls.className}
+              </option>
             ))}
-          </Select>
+          </SelectField>
         </div>
       ) : null}
 
@@ -175,7 +175,11 @@ export function DashboardSection({ session }: DashboardSectionProps) {
                   Bagaimana tiap kelas hari ini?
                 </h2>
                 {data.hasAnyRecords && data.classesToday.length > 0 ? (
-                  <Button kind="ghost" size="sm" onClick={() => setShowClassTable((prev) => !prev)}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowClassTable((prev) => !prev)}
+                  >
                     {showClassTable ? "Lihat sebagai grafik" : "Lihat sebagai tabel"}
                   </Button>
                 ) : null}
@@ -184,57 +188,55 @@ export function DashboardSection({ session }: DashboardSectionProps) {
               {!data.hasAnyRecords || data.classesToday.length === 0 ? (
                 <NoRecordsNotice />
               ) : showClassTable ? (
-                <div className="overflow-x-auto">
-                  <Table aria-label="Ringkasan kehadiran per kelas hari ini" size="md">
-                    <TableHead>
-                      <TableRow>
-                        <TableHeader>No.</TableHeader>
-                        <TableHeader>Kelas</TableHeader>
-                        <TableHeader>Hadir</TableHeader>
-                        <TableHeader>Terlambat</TableHeader>
-                        <TableHeader>Izin</TableHeader>
-                        <TableHeader>Sakit</TableHeader>
-                        <TableHeader>Alfa</TableHeader>
-                        <TableHeader>Belum ada catatan</TableHeader>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {data.classesToday.map((cls, index) => {
-                        const href = attendanceClassHref(data.todayDateKey, cls.classId);
-                        return (
-                          <TableRow key={cls.classId}>
-                            <TableCell className="tabular-nums">{index + 1}</TableCell>
-                            <TableCell>
-                              <a
-                                href={href}
-                                className="cds--link"
-                                onClick={(event) => {
-                                  if (
-                                    !event.metaKey &&
-                                    !event.ctrlKey &&
-                                    !event.shiftKey &&
-                                    !event.altKey
-                                  ) {
-                                    event.preventDefault();
-                                    router.history.push(href);
-                                  }
-                                }}
-                              >
-                                {cls.className}
-                              </a>
-                            </TableCell>
-                            <TableCell className="tabular-nums">{cls.present}</TableCell>
-                            <TableCell className="tabular-nums">{cls.late}</TableCell>
-                            <TableCell className="tabular-nums">{cls.excused}</TableCell>
-                            <TableCell className="tabular-nums">{cls.sick}</TableCell>
-                            <TableCell className="tabular-nums">{cls.absent}</TableCell>
-                            <TableCell className="tabular-nums">{cls.unrecorded}</TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                </div>
+                <Table aria-label="Ringkasan kehadiran per kelas hari ini">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>No.</TableHead>
+                      <TableHead>Kelas</TableHead>
+                      <TableHead>Hadir</TableHead>
+                      <TableHead>Terlambat</TableHead>
+                      <TableHead>Izin</TableHead>
+                      <TableHead>Sakit</TableHead>
+                      <TableHead>Alfa</TableHead>
+                      <TableHead>Belum ada catatan</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.classesToday.map((cls, index) => {
+                      const href = attendanceClassHref(data.todayDateKey, cls.classId);
+                      return (
+                        <TableRow key={cls.classId}>
+                          <TableCell className="tabular-nums">{index + 1}</TableCell>
+                          <TableCell>
+                            <a
+                              href={href}
+                              className="underline underline-offset-4 hover:text-muted-foreground"
+                              onClick={(event) => {
+                                if (
+                                  !event.metaKey &&
+                                  !event.ctrlKey &&
+                                  !event.shiftKey &&
+                                  !event.altKey
+                                ) {
+                                  event.preventDefault();
+                                  router.history.push(href);
+                                }
+                              }}
+                            >
+                              {cls.className}
+                            </a>
+                          </TableCell>
+                          <TableCell className="tabular-nums">{cls.present}</TableCell>
+                          <TableCell className="tabular-nums">{cls.late}</TableCell>
+                          <TableCell className="tabular-nums">{cls.excused}</TableCell>
+                          <TableCell className="tabular-nums">{cls.sick}</TableCell>
+                          <TableCell className="tabular-nums">{cls.absent}</TableCell>
+                          <TableCell className="tabular-nums">{cls.unrecorded}</TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
               ) : (
                 <Suspense fallback={<ChartFallback />}>
                   <LazyClassStackedBarChart
@@ -255,7 +257,7 @@ export function DashboardSection({ session }: DashboardSectionProps) {
               Apakah kehadiran membaik?
             </h2>
             {data.hasAnyRecords && data.trend30Days.length > 0 ? (
-              <Button kind="ghost" size="sm" onClick={() => setShowTrendTable((prev) => !prev)}>
+              <Button variant="ghost" size="sm" onClick={() => setShowTrendTable((prev) => !prev)}>
                 {showTrendTable ? "Lihat sebagai grafik" : "Lihat sebagai tabel"}
               </Button>
             ) : null}
@@ -266,32 +268,30 @@ export function DashboardSection({ session }: DashboardSectionProps) {
           ) : (
             <div className="space-y-2">
               {showTrendTable ? (
-                <div className="overflow-x-auto">
-                  <Table aria-label="Tren kehadiran 30 hari sekolah terakhir" size="md">
-                    <TableHead>
-                      <TableRow>
-                        <TableHeader>No.</TableHeader>
-                        <TableHeader>Tanggal</TableHeader>
-                        <TableHeader>Datang</TableHeader>
-                        <TableHeader>Siswa aktif</TableHeader>
-                        <TableHeader>Persentase datang</TableHeader>
+                <Table aria-label="Tren kehadiran 30 hari sekolah terakhir">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>No.</TableHead>
+                      <TableHead>Tanggal</TableHead>
+                      <TableHead>Datang</TableHead>
+                      <TableHead>Siswa aktif</TableHead>
+                      <TableHead>Persentase datang</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.trend30Days.map((point, index) => (
+                      <TableRow key={point.dateKey}>
+                        <TableCell className="tabular-nums">{index + 1}</TableCell>
+                        <TableCell>{point.label}</TableCell>
+                        <TableCell className="tabular-nums">{point.arrivedCount}</TableCell>
+                        <TableCell className="tabular-nums">{point.activeStudents}</TableCell>
+                        <TableCell className="tabular-nums">
+                          {formatPercentId(point.arrivedPercent)}%
+                        </TableCell>
                       </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {data.trend30Days.map((point, index) => (
-                        <TableRow key={point.dateKey}>
-                          <TableCell className="tabular-nums">{index + 1}</TableCell>
-                          <TableCell>{point.label}</TableCell>
-                          <TableCell className="tabular-nums">{point.arrivedCount}</TableCell>
-                          <TableCell className="tabular-nums">{point.activeStudents}</TableCell>
-                          <TableCell className="tabular-nums">
-                            {formatPercentId(point.arrivedPercent)}%
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+                    ))}
+                  </TableBody>
+                </Table>
               ) : (
                 <Suspense fallback={<ChartFallback />}>
                   <LazyAttendanceTrendLineChart points={data.trend30Days} />
@@ -313,7 +313,11 @@ export function DashboardSection({ session }: DashboardSectionProps) {
               Kapan siswa datang?
             </h2>
             {data.hasAnyRecords && data.arrivalHistogram.length > 0 ? (
-              <Button kind="ghost" size="sm" onClick={() => setShowArrivalTable((prev) => !prev)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowArrivalTable((prev) => !prev)}
+              >
                 {showArrivalTable ? "Lihat sebagai grafik" : "Lihat sebagai tabel"}
               </Button>
             ) : null}
@@ -324,33 +328,31 @@ export function DashboardSection({ session }: DashboardSectionProps) {
           ) : (
             <div className="space-y-2">
               {showArrivalTable ? (
-                <div className="overflow-x-auto">
-                  <Table aria-label="Waktu kedatangan siswa hari ini per sepuluh menit" size="md">
-                    <TableHead>
-                      <TableRow>
-                        <TableHeader>No.</TableHeader>
-                        <TableHeader>Rentang jam</TableHeader>
-                        <TableHeader>Jumlah siswa</TableHeader>
-                        <TableHeader>Kategori</TableHeader>
+                <Table aria-label="Waktu kedatangan siswa hari ini per sepuluh menit">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>No.</TableHead>
+                      <TableHead>Rentang jam</TableHead>
+                      <TableHead>Jumlah siswa</TableHead>
+                      <TableHead>Kategori</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {data.arrivalHistogram.map((bucket, index) => (
+                      <TableRow key={bucket.startHHmm}>
+                        <TableCell className="tabular-nums">{index + 1}</TableCell>
+                        <TableCell className="tabular-nums">
+                          {bucket.startHHmm.replace(":", ".")} sampai{" "}
+                          {bucket.endHHmm.replace(":", ".")}
+                        </TableCell>
+                        <TableCell className="tabular-nums">{bucket.count}</TableCell>
+                        <TableCell>
+                          {bucket.isLateBucket ? "Setelah batas" : "Tepat waktu"}
+                        </TableCell>
                       </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {data.arrivalHistogram.map((bucket, index) => (
-                        <TableRow key={bucket.startHHmm}>
-                          <TableCell className="tabular-nums">{index + 1}</TableCell>
-                          <TableCell className="tabular-nums">
-                            {bucket.startHHmm.replace(":", ".")} sampai{" "}
-                            {bucket.endHHmm.replace(":", ".")}
-                          </TableCell>
-                          <TableCell className="tabular-nums">{bucket.count}</TableCell>
-                          <TableCell>
-                            {bucket.isLateBucket ? "Setelah batas" : "Tepat waktu"}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
+                    ))}
+                  </TableBody>
+                </Table>
               ) : (
                 <Suspense fallback={<ChartFallback />}>
                   <LazyArrivalHistogramChart

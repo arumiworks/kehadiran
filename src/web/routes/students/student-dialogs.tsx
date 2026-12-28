@@ -1,10 +1,13 @@
-import { Button, RadioButton, RadioButtonGroup, Select, SelectItem } from "@carbon/react";
 import type { ClassSummary, StudentRecord } from "@shared/students";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { AppModal } from "@/components/app-modal";
+import { SelectField } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
 import {
   downloadStudentQrPdfSheet,
@@ -65,11 +68,11 @@ export function DeleteStudentDialog({
       onClose={onClose}
       footer={
         <>
-          <Button kind="secondary" disabled={deleteMutation.isPending} onClick={onClose}>
+          <Button variant="outline" disabled={deleteMutation.isPending} onClick={onClose}>
             Batal
           </Button>
           <Button
-            kind="danger"
+            variant="destructive"
             disabled={deleteMutation.isPending}
             onClick={() => {
               if (student) {
@@ -167,7 +170,7 @@ export function MoveStudentsDialog({
       onClose={onClose}
       footer={
         <>
-          <Button kind="secondary" disabled={moveMutation.isPending} onClick={onClose}>
+          <Button variant="outline" disabled={moveMutation.isPending} onClick={onClose}>
             Batal
           </Button>
           <Button
@@ -182,19 +185,21 @@ export function MoveStudentsDialog({
     >
       {errorMessage ? <Notice kind="error" title={errorMessage} /> : null}
       <form id={formId} onSubmit={handleSubmit}>
-        <Select
+        <SelectField
           id={`${baseId}-target-class`}
           data-modal-primary-focus
           name="targetClassId"
-          labelText="Kelas tujuan"
+          label="Kelas tujuan"
           helperText="Catatan kehadiran lama tetap memakai kelas asal."
           value={targetClassId}
           onChange={(event) => setTargetClassId(event.target.value)}
         >
           {classes.map((cls) => (
-            <SelectItem key={cls.id} value={cls.id} text={cls.name} />
+            <option key={cls.id} value={cls.id}>
+              {cls.name}
+            </option>
           ))}
-        </Select>
+        </SelectField>
       </form>
     </AppModal>
   );
@@ -300,7 +305,7 @@ export function QrCardsDialog({
       onClose={onClose}
       footer={
         <>
-          <Button kind="secondary" disabled={disabled} onClick={() => void handleGenerate("png")}>
+          <Button variant="outline" disabled={disabled} onClick={() => void handleGenerate("png")}>
             {busyMode === "png" ? "Menyusun PNG…" : "Unduh PNG"}
           </Button>
           <Button disabled={disabled} onClick={() => void handleGenerate("pdf")}>
@@ -311,44 +316,55 @@ export function QrCardsDialog({
     >
       {errorMessage ? <Notice kind="error" title={errorMessage} /> : null}
 
-      <RadioButtonGroup
-        name={`${baseId}-qr-scope`}
-        legendText="Kartu untuk"
-        orientation="vertical"
-        valueSelected={scope}
-        onChange={(value) => setScope(value === "selected" ? "selected" : "class")}
-      >
-        <RadioButton
-          id={`${baseId}-scope-class`}
-          value="class"
-          labelText="Semua siswa aktif di satu kelas"
-        />
-        <RadioButton
-          id={`${baseId}-scope-selected`}
-          value="selected"
-          disabled={selectedStudents.length === 0}
-          labelText={`Siswa yang dipilih di tabel (${selectedStudents.length})`}
-        />
-      </RadioButtonGroup>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium leading-none text-foreground">Kartu untuk</legend>
+        <RadioGroup
+          value={scope}
+          onValueChange={(value) => setScope(value === "selected" ? "selected" : "class")}
+          className="gap-2.5 pt-1"
+        >
+          <div className="flex min-h-9 items-center gap-2">
+            <RadioGroupItem id={`${baseId}-scope-class`} value="class" />
+            <Label htmlFor={`${baseId}-scope-class`} className="cursor-pointer font-normal">
+              Semua siswa aktif di satu kelas
+            </Label>
+          </div>
+          <div className="flex min-h-9 items-center gap-2">
+            <RadioGroupItem
+              id={`${baseId}-scope-selected`}
+              value="selected"
+              disabled={selectedStudents.length === 0}
+            />
+            <Label
+              htmlFor={`${baseId}-scope-selected`}
+              className={
+                selectedStudents.length === 0
+                  ? "cursor-not-allowed font-normal opacity-60"
+                  : "cursor-pointer font-normal"
+              }
+            >
+              Siswa yang dipilih di tabel ({selectedStudents.length})
+            </Label>
+          </div>
+        </RadioGroup>
+      </fieldset>
 
       {scope === "class" ? (
-        <Select
+        <SelectField
           id={`${baseId}-qr-class`}
           name="classId"
-          labelText="Kelas"
+          label="Kelas"
           value={classId}
           disabled={classes.length === 0}
           onChange={(event) => setClassId(event.target.value)}
         >
-          {classes.length === 0 ? <SelectItem value="" text="Belum ada kelas" /> : null}
+          {classes.length === 0 ? <option value="">Belum ada kelas</option> : null}
           {classes.map((cls) => (
-            <SelectItem
-              key={cls.id}
-              value={cls.id}
-              text={`${cls.name} (${cls.activeStudentCount} siswa aktif)`}
-            />
+            <option key={cls.id} value={cls.id}>
+              {cls.name} ({cls.activeStudentCount} siswa aktif)
+            </option>
           ))}
-        </Select>
+        </SelectField>
       ) : null}
     </AppModal>
   );

@@ -5,7 +5,6 @@ import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
 import { router } from "./router";
 import "./styles.css";
-import "./carbon.scss";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,7 +24,7 @@ createRoot(rootElement).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
-      <Toaster position="top-right" offset={{ top: 56 }} mobileOffset={{ top: 56 }} />
+      <Toaster position="top-right" offset={{ top: 64 }} mobileOffset={{ top: 64 }} />
     </QueryClientProvider>
   </StrictMode>,
 );

@@ -97,10 +97,7 @@ function makeListResponse(options: { canRecordAbsence: boolean }): AttendanceLis
 }
 
 function visible(selector: string, root = document.body): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(selector)].filter((node) => {
-    const modal = node.closest(".cds--modal");
-    return !modal || modal.classList.contains("is-visible");
-  });
+  return [...root.querySelectorAll<HTMLElement>(selector)];
 }
 
 function expectCleanScreen() {
@@ -115,6 +112,7 @@ function expectCleanScreen() {
 
   const unnamed = visible("input, select, textarea").filter(
     (field) =>
+      field.getAttribute("aria-hidden") !== "true" &&
       !(field as HTMLInputElement).labels?.length &&
       !field.getAttribute("aria-label") &&
       !field.getAttribute("aria-labelledby"),
@@ -126,7 +124,7 @@ function expectCleanScreen() {
 }
 
 function primaryButtons(root = document.body) {
-  return visible(".cds--btn--primary:not(.cds--modal-close)", root).map((node) => node.textContent);
+  return visible('[data-primary-action="true"]', root).map((node) => node.textContent);
 }
 
 describe("AttendancePage absence recording (ABS-32)", () => {
@@ -272,12 +270,12 @@ describe("AttendancePage absence recording (ABS-32)", () => {
 
     fireEvent.click(within(table).getByRole("button", { name: "Catat status Bima Adi Nugraha" }));
     const heading = await screen.findByRole("heading", { name: "Catat ketidakhadiran" });
-    const dialog = heading.closest<HTMLElement>(".cds--modal");
+    const dialog = heading.closest<HTMLElement>('[data-modal-dialog="true"]');
     expect(dialog).not.toBeNull();
     if (!dialog) {
       return;
     }
-    await waitFor(() => expect(dialog.classList.contains("is-visible")).toBe(true));
+    await waitFor(() => expect(dialog.isConnected).toBe(true));
     expect(primaryButtons(dialog)).toEqual(["Simpan status"]);
     expectCleanScreen();
 
@@ -329,12 +327,12 @@ describe("AttendancePage absence recording (ABS-32)", () => {
 
     fireEvent.click(within(bar).getByRole("button", { name: "Catat status sekaligus" }));
     const heading = await screen.findByRole("heading", { name: "Catat ketidakhadiran sekaligus" });
-    const dialog = heading.closest<HTMLElement>(".cds--modal");
+    const dialog = heading.closest<HTMLElement>('[data-modal-dialog="true"]');
     expect(dialog).not.toBeNull();
     if (!dialog) {
       return;
     }
-    await waitFor(() => expect(dialog.classList.contains("is-visible")).toBe(true));
+    await waitFor(() => expect(dialog.isConnected).toBe(true));
     expect(primaryButtons(dialog)).toEqual(["Simpan status"]);
     expectCleanScreen();
 

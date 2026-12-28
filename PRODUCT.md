@@ -18,7 +18,7 @@ Staff of SMP Negeri 1 Dawe Kudus. Students have no accounts and do not open the 
 
 One staff member may hold several roles at once.
 
-Roles, tasks, and limits come from decisions D-01 through D-86. The usage scenes, a bright corridor, a duty-teacher phone, and a TU or admin laptop, come from the UI brief and are marked as inference.
+Roles, tasks, and limits come from decisions D-01 through D-87. The usage scenes, a bright corridor, a duty-teacher phone, and a TU or admin laptop, come from the UI brief and are marked as inference.
 
 ## Product Purpose
 
@@ -33,18 +33,18 @@ One school, five staff roles, a NISN QR code, and one arrival record per day. St
 ## Operating Context
 
 - Sign-in: username and password, or a Google account allowed by admin. First-admin setup appears only when no staff account exists.
-- Home dashboard: answers daily arrival progress, per-class status breakdown, 30-school-day trend (omitting closed days), and 10-minute arrival distribution using real records and lazy-loaded Carbon Charts with `"Lihat sebagai tabel"` fallbacks. Duty teachers see today's arrivals only.
+- Home dashboard: answers daily arrival progress, per-class status breakdown, 30-school-day trend (omitting closed days), and 10-minute arrival distribution using real records and lazy-loaded Recharts with `"Lihat sebagai tabel"` fallbacks. Duty teachers see today's arrivals only.
 - Scan QR: laptop or phone camera, device picker, name, class, time, and status, the last 20 scans, manual NISN entry with a reason of 3 to 300 characters, and local-first scanning backed by an IndexedDB queue, device clock offset correction, `"Perlu diperiksa"` review list, colleague isolation, and sign-out warning modal.
 - Student data: table with `No.` row numbers, filters, classes, single or bulk student photo upload named by NISN (files, folder, or `.zip`), XLSX import with a difference preview, and ID-card PDF and PNG QR cards.
 - School calendar: admin menu (`/calendar`) for national holidays and joint leave imported from `arumiworks/kalender`, school-policy days off, and `"Tetap masuk"` overrides. Closed days never count students as Alfa or unrecorded.
 - Administration: school settings, logo upload, staff accounts, homeroom assignment, backups (with deduplicated `backups/photo-store/`), and restore (including legacy backups). Admin can create a backup now, see the latest backup, and download files. The system also creates a backup on the last day of each month at 22:00. Backups are kept for 3 years. Admin can restore a stored backup after a safety backup and by typing the school name.
 - Class attendance: a table with `No.` row numbers for one date, class and status filters, URL search params (`dateKey`, `classId`), sort by name or arrival time, homeroom correction form, and single or bulk Izin, Sakit, or Alfa recording for unrecorded students on school days (with arrival override if scanned later).
-- Recap: counts for Present, Late, Excused, Sick, Absent, and students with no record, reading the same daily summaries as the dashboard. Staff can download Excel, PDF (Carbon white palette with embedded IBM Plex Sans TTF, `No.` row numbers, and closed-day notes), and the Option C **Matriks Dua Zona** JPG flyer (disabled with a reason on closed days) for the current filter.
+- Recap: counts for Present, Late, Excused, Sick, Absent, and students with no record, reading the same daily summaries as the dashboard. Staff can download Excel, PDF (clean white palette with embedded IBM Plex Sans TTF, `No.` row numbers, and closed-day notes), and the Option C **Matriks Dua Zona** JPG flyer (disabled with a reason on closed days) for the current filter.
 - Class report PDF from `/attendance`. Student list and class list PDFs from `/students` for TU and admin.
 
 ## Capabilities and Constraints
 
-Already shipped: sign-in, bootstrap, shell, home dashboard with lazy Carbon Charts, scan (with lighter parallel prefetch, aggregation counts, and local-first offline queue), student data, single and bulk student photos, school calendar with national holiday import, administration, class attendance, correction and unrecorded absence recording (single/bulk) with a required reason, attendance recap with closed-day handling and dashboard parity, automatic `No.` row numbers across tables/Excel/PDF, refreshed Carbon release covers and share image, Option C recap flyer (closed-day guarded), Carbon/IBM Plex Sans report PDFs, and Excel downloads. Class report PDF, student list PDF, and class list PDF can be downloaded by the allowed roles. Admin can create a backup, see the backup list, download files, and restore a stored backup. The system creates a daily attendance summary at 17:00 and a monthly backup with deduplicated student photos kept for 3 years.
+Already shipped: sign-in, bootstrap, shell, home dashboard with lazy Recharts, scan (with lighter parallel prefetch, aggregation counts, and local-first offline queue), student data, single and bulk student photos, school calendar with national holiday import, administration, class attendance, correction and unrecorded absence recording (single/bulk) with a required reason, attendance recap with closed-day handling and dashboard parity, automatic `No.` row numbers across tables/Excel/PDF, Option C recap flyer (closed-day guarded), IBM Plex Sans report PDFs, and Excel downloads, all on the **shadcn/studio** full React neutral monochrome UI (D-87). Class report PDF, student list PDF, and class list PDF can be downloaded by the allowed roles. Admin can create a backup, see the backup list, download files, and restore a stored backup. The system creates a daily attendance summary at 17:00 and a monthly backup with deduplicated student photos kept for 3 years.
 
 The user confirmed the laptop and phone camera field test and the school print check already worked. The full task list is in `docs/agent/TASKS.md`.
 
@@ -54,7 +54,7 @@ Staff interface copy is plain Indonesian and addresses staff as "Anda". Dates lo
 
 Sample data in screens, logs, and screenshots must be fictional. Do not create a video unless the user explicitly asks for one.
 
-Inference for this product: the app is used outdoors and in classrooms, so the interface is light. Staff screens use the Carbon white theme with IBM Plex Sans and Carbon icons (D-67). The Option C recap flyer and report PDFs also use IBM Plex Sans (D-86); Plus Jakarta Sans stays for student QR cards only. [DESIGN.md](DESIGN.md) holds the screen rules.
+Inference for this product: the app is used outdoors and in classrooms, so the interface is light. Staff screens use the shadcn/studio neutral monochrome theme with semantic attendance status colors, Radix UI primitives, IBM Plex Sans, and Lucide icons (D-87). The Option C recap flyer and report PDFs keep IBM Plex Sans and their ABS-31 styling (D-86, D-87); Plus Jakarta Sans stays for student QR cards only. [DESIGN.md](DESIGN.md) holds the screen rules.
 
 ## Brand Commitments
 

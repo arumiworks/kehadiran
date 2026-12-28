@@ -1,11 +1,10 @@
-import ErrorFilled from "@carbon/icons-react/es/ErrorFilled";
-import Renew from "@carbon/icons-react/es/Renew";
-import WarningAltFilled from "@carbon/icons-react/es/WarningAltFilled";
-import { Button, InlineLoading } from "@carbon/react";
 import type { AttendanceEntryRecord } from "@shared/attendance";
+import { AlertTriangle, RefreshCw, XCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { AttendanceStatus } from "@/components/attendance-status";
 import { StudentPhoto } from "@/components/student-photo";
+import { Button } from "@/components/ui/button";
+import { InlineSpinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import {
   formatSchoolTime,
@@ -65,7 +64,7 @@ export function ScanResultCard({ feedback, isRetrying, onRetry }: ScanResultCard
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      className={cn("space-y-4 p-4 lg:p-6", tintClassName(feedback))}
+      className={cn("space-y-4 rounded-lg p-4 lg:p-6", tintClassName(feedback))}
     >
       {feedback.kind === "idle" ? (
         <>
@@ -79,7 +78,7 @@ export function ScanResultCard({ feedback, isRetrying, onRetry }: ScanResultCard
       {feedback.kind === "submitting" ? (
         <>
           <h2 className="type-section tabular-nums">NISN {feedback.submission.nisn}</h2>
-          <InlineLoading description="Menyimpan kedatangan…" iconDescription="Memuat" />
+          <InlineSpinner description="Menyimpan kedatangan…" />
         </>
       ) : null}
 
@@ -109,7 +108,7 @@ export function ScanResultCard({ feedback, isRetrying, onRetry }: ScanResultCard
       {feedback.kind === "rejected" ? (
         <>
           <p className="type-item flex items-center gap-2">
-            <ErrorFilled size={20} aria-hidden="true" className="shrink-0 text-status-reject" />
+            <XCircle aria-hidden="true" className="size-5 shrink-0 text-status-reject" />
             Tidak tercatat
           </p>
           <h2 className="type-section">{feedback.message}</h2>
@@ -124,17 +123,17 @@ export function ScanResultCard({ feedback, isRetrying, onRetry }: ScanResultCard
       {feedback.kind === "unconfirmed_network" ? (
         <>
           <p className="type-item flex items-center gap-2">
-            <WarningAltFilled size={20} aria-hidden="true" className="shrink-0 text-status-late" />
+            <AlertTriangle aria-hidden="true" className="size-5 shrink-0 text-status-late" />
             Belum pasti tersimpan
           </p>
           <h2 className="type-section tabular-nums">NISN {feedback.submission.nisn}</h2>
           <p className="type-body">{feedback.detail}</p>
           <Button
-            kind="tertiary"
-            renderIcon={Renew}
+            variant="outline"
             disabled={isRetrying}
             onClick={() => onRetry(feedback.submission)}
           >
+            <RefreshCw aria-hidden="true" />
             {isRetrying ? "Mengirim ulang…" : "Coba lagi"}
           </Button>
         </>

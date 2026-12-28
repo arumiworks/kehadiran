@@ -1,6 +1,3 @@
-import VolumeMute from "@carbon/icons-react/es/VolumeMute";
-import VolumeUp from "@carbon/icons-react/es/VolumeUp";
-import { Button, SkeletonPlaceholder, SkeletonText } from "@carbon/react";
 import { TZDate } from "@date-fns/tz";
 import type {
   AttendanceEntryRecord,
@@ -14,10 +11,13 @@ import { evaluateArrivalStatus } from "@shared/domain";
 import { type BatchScanItemResult, computeCorrectedDate } from "@shared/scan-offline";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
+import { Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Facts } from "@/components/facts";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
 import type { MePayload } from "@/lib/auth";
 import {
@@ -936,10 +936,10 @@ export function ScanPage({ session }: { session: MePayload }) {
   if (!today && (todayQuery.isPending || !rosterLoaded)) {
     return (
       <div className="space-y-8" aria-busy="true">
-        <SkeletonText heading width="12rem" />
+        <Skeleton className="h-9 w-48" />
         <div className="grid gap-8 lg:grid-cols-2">
-          <SkeletonPlaceholder className="aspect-4/3 h-auto w-full" />
-          <SkeletonPlaceholder className="h-44 w-full" />
+          <Skeleton className="aspect-4/3 w-full rounded-lg" />
+          <Skeleton className="h-44 w-full rounded-lg" />
         </div>
       </div>
     );
@@ -967,12 +967,8 @@ export function ScanPage({ session }: { session: MePayload }) {
       <PageHeader
         title="Pindai QR"
         actions={
-          <Button
-            kind="ghost"
-            renderIcon={soundEnabled ? VolumeUp : VolumeMute}
-            aria-pressed={soundEnabled}
-            onClick={handleToggleSound}
-          >
+          <Button variant="ghost" aria-pressed={soundEnabled} onClick={handleToggleSound}>
+            {soundEnabled ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
             {soundEnabled ? "Suara aktif" : "Suara mati"}
           </Button>
         }
@@ -996,7 +992,7 @@ export function ScanPage({ session }: { session: MePayload }) {
           <img
             src="/illustrations/holiday.png"
             alt=""
-            className="h-40 w-full object-cover lg:h-56"
+            className="h-40 w-full rounded-lg object-cover lg:h-56"
           />
         </div>
       ) : null}

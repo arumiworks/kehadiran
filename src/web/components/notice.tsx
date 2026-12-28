@@ -1,5 +1,7 @@
-import { Button, InlineNotification } from "@carbon/react";
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 type NoticeKind = "error" | "warning" | "info" | "success";
@@ -11,31 +13,39 @@ export const NOTICE_KIND_LABELS: Record<NoticeKind, string> = {
   success: "Berhasil",
 };
 
+const NOTICE_STYLES: Record<
+  NoticeKind,
+  {
+    variant: "destructive" | "warning" | "info" | "success";
+    icon: LucideIcon;
+  }
+> = {
+  error: { variant: "destructive", icon: AlertCircle },
+  warning: { variant: "warning", icon: AlertTriangle },
+  info: { variant: "info", icon: Info },
+  success: { variant: "success", icon: CheckCircle2 },
+};
+
 interface NoticeProps {
   kind: NoticeKind;
   title: string;
-  /** Teks saja. Carbon menolak tombol atau tautan di dalam pemberitahuan. */
   children?: ReactNode;
   retry?: { label?: string; busy?: boolean; onClick: () => void };
   className?: string;
 }
 
 export function Notice({ kind, title, children, retry, className }: NoticeProps) {
+  const { variant, icon: Icon } = NOTICE_STYLES[kind];
+
   return (
     <div className={cn("space-y-2", className)}>
-      <InlineNotification
-        kind={kind}
-        lowContrast
-        hideCloseButton
-        role={kind === "error" ? "alert" : "status"}
-        title={title}
-        statusIconDescription={NOTICE_KIND_LABELS[kind]}
-        className="min-w-0 max-w-none"
-      >
-        {children ? <div className="type-body w-full">{children}</div> : null}
-      </InlineNotification>
+      <Alert variant={variant} role={kind === "error" ? "alert" : "status"}>
+        <Icon aria-label={NOTICE_KIND_LABELS[kind]} />
+        <AlertTitle>{title}</AlertTitle>
+        {children ? <AlertDescription>{children}</AlertDescription> : null}
+      </Alert>
       {retry ? (
-        <Button kind="tertiary" size="md" disabled={retry.busy} onClick={retry.onClick}>
+        <Button variant="outline" size="sm" disabled={retry.busy} onClick={retry.onClick}>
           {retry.label ?? "Coba lagi"}
         </Button>
       ) : null}

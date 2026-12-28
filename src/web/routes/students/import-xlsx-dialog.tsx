@@ -1,28 +1,27 @@
-import Download from "@carbon/icons-react/es/Download";
-import {
-  Button,
-  FileUploaderButton,
-  InlineLoading,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableSelectAll,
-  TableSelectRow,
-} from "@carbon/react";
 import {
   type ImportCommitConflict,
   type ImportPreviewResult,
   STUDENT_IMPORT_COLUMNS,
 } from "@shared/students";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type ChangeEvent, useId, useMemo, useState } from "react";
+import { Download } from "lucide-react";
+import { useId, useMemo, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import { Facts } from "@/components/facts";
+import { FilePickerButton } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { InlineSpinner } from "@/components/ui/spinner";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
 import { downloadStudentImportTemplate, parseStudentImportWorkbook } from "@/lib/student-xlsx";
 
@@ -133,8 +132,8 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
     }
   }
 
-  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+  async function handleFileSelected(files: FileList | null) {
+    const file = files?.[0];
     if (!file) {
       return;
     }
@@ -184,7 +183,7 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
       <Button onClick={closeDialog}>Tutup</Button>
     ) : preview ? (
       <>
-        <Button kind="secondary" disabled={commitMutation.isPending} onClick={resetState}>
+        <Button variant="outline" disabled={commitMutation.isPending} onClick={resetState}>
           Pilih berkas lain
         </Button>
         <Button
@@ -228,7 +227,7 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
         <>
           <section className="space-y-2">
             <h3 className="type-item">1. Isi templat</h3>
-            <p className="type-body">
+            <p className="type-body text-muted-foreground">
               Kolom wajib:{" "}
               {STUDENT_IMPORT_COLUMNS.filter((column) => column.required)
                 .map((column) => column.header)
@@ -236,36 +235,31 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
               . Tulis tanggal lahir seperti 2026-06-04.
             </p>
             <Button
-              kind="tertiary"
-              renderIcon={Download}
+              variant="outline"
               disabled={downloadingTemplate}
               onClick={() => void handleDownloadTemplate()}
             >
+              <Download aria-hidden="true" />
               {downloadingTemplate ? "Menyiapkan…" : "Unduh templat"}
             </Button>
           </section>
 
           <section className="space-y-2">
             <h3 className="type-item">2. Unggah berkas</h3>
-            <p className="type-body">
+            <p className="type-body text-muted-foreground">
               Paling banyak 5.000 siswa. Anda bisa memeriksa perubahannya sebelum disimpan.
             </p>
-            <FileUploaderButton
-              accept={[
-                ".xlsx",
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-              ]}
-              buttonKind="primary"
-              size="lg"
-              disableLabelChanges
-              labelText="Pilih berkas Excel"
-              name="studentXlsxFile"
-              disabled={isBusy}
-              onChange={(event) => void handleFileChange(event)}
-            />
-            {isBusy ? (
-              <InlineLoading description="Memeriksa isi berkas…" iconDescription="Memuat" />
-            ) : null}
+            <div className="flex flex-wrap items-center gap-3">
+              <FilePickerButton
+                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                variant="default"
+                size="lg"
+                label="Pilih berkas Excel"
+                disabled={isBusy}
+                onFiles={(files) => void handleFileSelected(files)}
+              />
+              {isBusy ? <InlineSpinner description="Memeriksa isi berkas…" /> : null}
+            </div>
           </section>
         </>
       ) : null}
@@ -287,7 +281,7 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
 
           {errorRows.length > 0 ? (
             <Notice kind="error" title={`${errorRows.length} baris tidak akan disimpan`}>
-              <ul className="max-h-44 overflow-y-auto">
+              <ul className="app-scroller max-h-44 overflow-y-auto">
                 {errorRows.map((row) => (
                   <li key={row.rowNumber}>
                     Baris {row.rowNumber}
@@ -301,60 +295,67 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
           {updateRows.length > 0 ? (
             <section className="space-y-2">
               <h3 className="type-item">Data yang berubah</h3>
-              <p className="type-body">Hapus centang pada siswa yang tidak ingin Anda perbarui.</p>
-              <Table size="lg" aria-label="Data yang berubah">
-                <TableHead>
+              <p className="type-body text-muted-foreground">
+                Hapus centang pada siswa yang tidak ingin Anda perbarui.
+              </p>
+              <Table aria-label="Data yang berubah" wrapperClassName="border-y border-border">
+                <TableHeader>
                   <TableRow>
-                    <TableSelectAll
-                      id={`${baseId}-select-all-updates`}
-                      name="select-all-updates"
-                      aria-label="Pilih semua perubahan"
-                      checked={allUpdatesSelected}
-                      indeterminate={!allUpdatesSelected && selectedUpdateNisns.size > 0}
-                      onSelect={() =>
-                        setSelectedUpdateNisns(
-                          new Set(
-                            allUpdatesSelected
-                              ? []
-                              : updateRows.flatMap((row) => row.normalized?.nisn ?? []),
-                          ),
-                        )
-                      }
-                    />
-                    <TableHeader className="w-12 text-right">No.</TableHeader>
-                    <TableHeader>Siswa</TableHeader>
-                    <TableHeader>Sebelum</TableHeader>
-                    <TableHeader>Sesudah</TableHeader>
+                    <TableHead className="w-12">
+                      <Checkbox
+                        id={`${baseId}-select-all-updates`}
+                        aria-label="Pilih semua perubahan"
+                        checked={allUpdatesSelected}
+                        indeterminate={!allUpdatesSelected && selectedUpdateNisns.size > 0}
+                        onCheckedChange={() =>
+                          setSelectedUpdateNisns(
+                            new Set(
+                              allUpdatesSelected
+                                ? []
+                                : updateRows.flatMap((row) => row.normalized?.nisn ?? []),
+                            ),
+                          )
+                        }
+                      />
+                    </TableHead>
+                    <TableHead className="w-12 text-right">No.</TableHead>
+                    <TableHead>Siswa</TableHead>
+                    <TableHead>Sebelum</TableHead>
+                    <TableHead>Sesudah</TableHead>
                   </TableRow>
-                </TableHead>
+                </TableHeader>
                 <TableBody>
                   {updateRows.map((row, index) => {
                     const nisn = row.normalized?.nisn ?? "";
+                    const selected = selectedUpdateNisns.has(nisn);
                     return (
-                      <TableRow key={row.rowNumber}>
-                        <TableSelectRow
-                          id={`${baseId}-update-${row.rowNumber}`}
-                          name={`update-${row.rowNumber}`}
-                          aria-label={`Perbarui ${row.normalized?.name ?? nisn}`}
-                          checked={selectedUpdateNisns.has(nisn)}
-                          onSelect={() =>
-                            setSelectedUpdateNisns((prev) => {
-                              const next = new Set(prev);
-                              if (!next.delete(nisn)) {
-                                next.add(nisn);
-                              }
-                              return next;
-                            })
-                          }
-                        />
+                      <TableRow key={row.rowNumber} data-state={selected ? "selected" : undefined}>
+                        <TableCell className="w-12">
+                          <Checkbox
+                            id={`${baseId}-update-${row.rowNumber}`}
+                            aria-label={`Perbarui ${row.normalized?.name ?? nisn}`}
+                            checked={selected}
+                            onCheckedChange={() =>
+                              setSelectedUpdateNisns((prev) => {
+                                const next = new Set(prev);
+                                if (!next.delete(nisn)) {
+                                  next.add(nisn);
+                                }
+                                return next;
+                              })
+                            }
+                          />
+                        </TableCell>
                         <TableCell className="w-12 text-right tabular-nums">{index + 1}</TableCell>
                         <TableCell>
-                          <div className="py-2">
+                          <div>
                             <p className="text-foreground">{row.normalized?.name}</p>
-                            <p className="type-help tabular-nums">NISN {nisn}</p>
+                            <p className="type-help text-muted-foreground tabular-nums">
+                              NISN {nisn}
+                            </p>
                           </div>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="text-muted-foreground">
                           {row.diffs.map((diff) => (
                             <p key={diff.field}>
                               {diff.label}: {diff.before}

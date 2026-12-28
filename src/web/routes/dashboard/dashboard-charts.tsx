@@ -1,21 +1,17 @@
-import "@carbon/charts-react/styles.css";
-import {
-  type BarChartOptions,
-  LineChart,
-  type LineChartOptions,
-  ScaleTypes,
-  SimpleBarChart,
-  StackedBarChart,
-  type StackedBarChartOptions,
-  TruncationTypes,
-} from "@carbon/charts-react";
 import {
   DASHBOARD_STATUS_COLORS,
   type DailyArrivalBucket,
   type DailySummaryClassBucket,
   type DashboardTrendPoint,
 } from "@shared/dashboard";
-import { type ComponentRef, useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
+import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, XAxis, YAxis } from "recharts";
+import {
+  type ChartConfig,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "@/components/ui/chart";
 
 const STATUS_SERIES = [
   { key: "present", label: "Hadir", color: DASHBOARD_STATUS_COLORS.present },
@@ -26,6 +22,28 @@ const STATUS_SERIES = [
   { key: "unrecorded", label: "Belum ada catatan", color: DASHBOARD_STATUS_COLORS.unrecorded },
 ] as const;
 
+const STATUS_CHART_CONFIG: ChartConfig = Object.fromEntries(
+  STATUS_SERIES.map((series) => [series.key, { label: series.label, color: series.color }]),
+);
+
+const TREND_CHART_CONFIG: ChartConfig = {
+  arrivedPercent: {
+    label: "Persentase datang",
+    color: DASHBOARD_STATUS_COLORS.present,
+  },
+};
+
+const ARRIVAL_CHART_CONFIG: ChartConfig = {
+  onTime: {
+    label: "Tepat waktu",
+    color: DASHBOARD_STATUS_COLORS.present,
+  },
+  late: {
+    label: "Setelah batas",
+    color: DASHBOARD_STATUS_COLORS.late,
+  },
+};
+
 const PERCENT_FORMATTER = new Intl.NumberFormat("id-ID", {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
@@ -35,22 +53,30 @@ function formatPercent(value: number): string {
   return PERCENT_FORMATTER.format(value);
 }
 
-function integerTickFormatter(tick: number | Date): string {
-  const numeric = Number(tick);
-  return Number.isInteger(numeric) ? String(numeric) : "";
+interface RawTooltipItem {
+  dataKey?: unknown;
+  name?: unknown;
+  value?: unknown;
+  color?: string;
+  fill?: string;
+  payload?: unknown;
 }
 
-interface BarClickEvent {
-  detail?: {
-    datum?: {
-      classId?: string;
-      key?: string;
-      data?: {
-        classId?: string;
-        key?: string;
-      };
-    };
+function toTooltipEntry(item: RawTooltipItem) {
+  return {
+    dataKey:
+      typeof item.dataKey === "string" || typeof item.dataKey === "number"
+        ? item.dataKey
+        : undefined,
+    name: typeof item.name === "string" ? item.name : undefined,
+    value:
+      typeof item.value === "number" || typeof item.value === "string" ? item.value : undefined,
+    color: item.color ?? item.fill,
   };
+}
+
+function toTooltipPayload(payload: readonly RawTooltipItem[] | undefined) {
+  return payload ? payload.map(toTooltipEntry) : undefined;
 }
 
 interface ClassStackedBarChartProps {
@@ -59,110 +85,86 @@ interface ClassStackedBarChartProps {
 }
 
 export function ClassStackedBarChart({ classes, onSelectClass }: ClassStackedBarChartProps) {
-  const chartRef = useRef<ComponentRef<typeof StackedBarChart> | null>(null);
-
-  const classIdByName = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const cls of classes) {
-      map.set(cls.className, cls.classId);
-    }
-    return map;
-  }, [classes]);
-
-  const data = useMemo(() => {
-    const rows: Array<{ group: string; key: string; value: number; classId: string }> = [];
-    for (const cls of classes) {
-      for (const series of STATUS_SERIES) {
-        rows.push({
-          group: series.label,
-          key: cls.className,
-          value: cls[series.key],
-          classId: cls.classId,
-        });
-      }
-    }
-    return rows;
-  }, [classes]);
-
-  const options = useMemo<StackedBarChartOptions>(
-    () => ({
-      theme: "white",
-      animations: false,
-      resizable: true,
-      height: `${Math.max(220, classes.length * 36 + 60)}px`,
-      toolbar: { enabled: false },
-      accessibility: {
-        svgAriaLabel: "Grafik batang bertumpuk kehadiran per kelas hari ini",
-      },
-      axes: {
-        left: {
-          mapsTo: "key",
-          scaleType: ScaleTypes.LABELS,
-          title: "Kelas",
-        },
-        bottom: {
-          mapsTo: "value",
-          scaleType: ScaleTypes.LINEAR,
-          title: "Jumlah siswa",
-          includeZero: true,
-          ticks: {
-            formatter: integerTickFormatter,
-          },
-        },
-      },
-      color: {
-        scale: Object.fromEntries(STATUS_SERIES.map((series) => [series.label, series.color])),
-      },
-      legend: {
-        enabled: true,
-        position: "bottom",
-        clickable: false,
-        order: STATUS_SERIES.map((series) => series.label),
-        truncation: {
-          type: TruncationTypes.NONE,
-        },
-      },
-      tooltip: {
-        enabled: true,
-        groupLabel: "Status",
-        totalLabel: "Jumlah",
-        valueFormatter: (value: unknown) => `${String(value)} siswa`,
-      },
-      bars: {
-        maxWidth: 24,
-      },
-    }),
-    [classes.length],
-  );
-
-  useEffect(() => {
-    const events = chartRef.current?.chart?.services?.events;
-    if (!events) {
-      return;
-    }
-
-    const handleBarClick = (event: BarClickEvent) => {
-      const datum = event.detail?.datum;
-      const classId =
-        datum?.data?.classId ??
-        datum?.classId ??
-        classIdByName.get(datum?.data?.key ?? datum?.key ?? "");
-      if (classId) {
-        onSelectClass(classId);
-      }
-    };
-
-    events.addEventListener("bar-click", handleBarClick);
-    return () => {
-      if (typeof events.removeEventListener === "function") {
-        events.removeEventListener("bar-click", handleBarClick);
-      }
-    };
-  }, [classIdByName, onSelectClass]);
+  const data = useMemo(() => [...classes], [classes]);
+  const chartHeight = Math.max(220, classes.length * 36 + 68);
 
   return (
-    <div className="w-full overflow-x-auto">
-      <StackedBarChart ref={chartRef} data={data} options={options} />
+    <div className="space-y-3">
+      <div className="w-full min-w-0" style={{ height: `${chartHeight}px` }}>
+        <ChartContainer
+          config={STATUS_CHART_CONFIG}
+          className="h-full"
+          aria-label="Grafik batang bertumpuk kehadiran per kelas hari ini"
+        >
+          <BarChart
+            data={data}
+            layout="vertical"
+            margin={{ top: 8, right: 16, bottom: 8, left: 4 }}
+          >
+            <CartesianGrid horizontal={false} stroke="var(--border)" />
+            <XAxis
+              type="number"
+              allowDecimals={false}
+              tick={{ fill: "var(--muted-foreground)" }}
+              tickLine={false}
+              axisLine={{ stroke: "var(--border)" }}
+            />
+            <YAxis
+              type="category"
+              dataKey="className"
+              width={56}
+              tick={{ fill: "var(--foreground)" }}
+              tickLine={false}
+              axisLine={{ stroke: "var(--border)" }}
+            />
+            <ChartTooltip
+              cursor={{ fill: "var(--muted)", opacity: 0.6 }}
+              content={(tooltipProps) => (
+                <ChartTooltipContent
+                  active={tooltipProps.active}
+                  payload={toTooltipPayload(tooltipProps.payload)}
+                  label={tooltipProps.label}
+                  valueFormatter={(value) => `${String(value)} siswa`}
+                />
+              )}
+            />
+            {STATUS_SERIES.map((series) => (
+              <Bar
+                key={series.key}
+                dataKey={series.key}
+                name={series.label}
+                stackId="status"
+                fill={series.color}
+                isAnimationActive={false}
+                radius={0}
+                maxBarSize={24}
+                style={{ cursor: "pointer" }}
+                onClick={(entry) => {
+                  const payload = entry?.payload as { classId?: unknown } | undefined;
+                  if (typeof payload?.classId === "string" && payload.classId.length > 0) {
+                    onSelectClass(payload.classId);
+                  }
+                }}
+              />
+            ))}
+          </BarChart>
+        </ChartContainer>
+      </div>
+      <ul
+        aria-label="Keterangan status kehadiran"
+        className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground"
+      >
+        {STATUS_SERIES.map((series) => (
+          <li key={series.key} className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="inline-block size-2.5 shrink-0"
+              style={{ backgroundColor: series.color }}
+            />
+            <span>{series.label}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -172,69 +174,52 @@ interface AttendanceTrendLineChartProps {
 }
 
 export function AttendanceTrendLineChart({ points }: AttendanceTrendLineChartProps) {
-  const data = useMemo(
-    () =>
-      points.map((point) => ({
-        group: "Persentase datang",
-        key: point.label,
-        value: point.arrivedPercent,
-      })),
-    [points],
-  );
-
-  const options = useMemo<LineChartOptions>(
-    () => ({
-      theme: "white",
-      animations: false,
-      resizable: true,
-      height: "280px",
-      toolbar: { enabled: false },
-      curve: "curveLinear",
-      points: {
-        enabled: true,
-        radius: 4,
-        filled: true,
-      },
-      accessibility: {
-        svgAriaLabel: "Grafik garis persentase kedatangan 30 hari sekolah terakhir",
-      },
-      axes: {
-        bottom: {
-          mapsTo: "key",
-          scaleType: ScaleTypes.LABELS,
-          title: "Hari sekolah",
-        },
-        left: {
-          mapsTo: "value",
-          scaleType: ScaleTypes.LINEAR,
-          title: "Persentase datang",
-          domain: [0, 100],
-          ticks: {
-            formatter: (tick: number | Date) => `${String(tick)}%`,
-          },
-        },
-      },
-      color: {
-        scale: {
-          "Persentase datang": DASHBOARD_STATUS_COLORS.present,
-        },
-      },
-      legend: {
-        enabled: false,
-      },
-      tooltip: {
-        enabled: true,
-        groupLabel: "Ukuran",
-        valueFormatter: (value: unknown) => `${formatPercent(Number(value))}%`,
-      },
-    }),
-    [],
-  );
+  const data = useMemo(() => [...points], [points]);
 
   return (
-    <div className="w-full overflow-x-auto">
-      <LineChart data={data} options={options} />
-    </div>
+    <ChartContainer
+      config={TREND_CHART_CONFIG}
+      className="h-70"
+      aria-label="Grafik garis persentase kedatangan 30 hari sekolah terakhir"
+    >
+      <LineChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 4 }}>
+        <CartesianGrid vertical={false} stroke="var(--border)" />
+        <XAxis
+          dataKey="label"
+          tick={{ fill: "var(--muted-foreground)" }}
+          tickLine={false}
+          axisLine={{ stroke: "var(--border)" }}
+        />
+        <YAxis
+          domain={[0, 100]}
+          width={48}
+          tickFormatter={(value: number) => `${String(value)}%`}
+          tick={{ fill: "var(--muted-foreground)" }}
+          tickLine={false}
+          axisLine={{ stroke: "var(--border)" }}
+        />
+        <ChartTooltip
+          content={(tooltipProps) => (
+            <ChartTooltipContent
+              active={tooltipProps.active}
+              payload={toTooltipPayload(tooltipProps.payload)}
+              label={tooltipProps.label}
+              valueFormatter={(value) => `${formatPercent(Number(value))}%`}
+            />
+          )}
+        />
+        <Line
+          type="linear"
+          dataKey="arrivedPercent"
+          name="Persentase datang"
+          stroke={DASHBOARD_STATUS_COLORS.present}
+          strokeWidth={2}
+          dot={{ r: 4, fill: DASHBOARD_STATUS_COLORS.present }}
+          activeDot={{ r: 5, fill: DASHBOARD_STATUS_COLORS.present }}
+          isAnimationActive={false}
+        />
+      </LineChart>
+    </ChartContainer>
   );
 }
 
@@ -244,66 +229,91 @@ interface ArrivalHistogramChartProps {
 }
 
 export function ArrivalHistogramChart({ buckets, lateThresholdTime }: ArrivalHistogramChartProps) {
-  const data = useMemo(
-    () =>
-      buckets.map((bucket) => ({
-        group: bucket.isLateBucket ? "Setelah batas" : "Tepat waktu",
-        key: bucket.label,
-        value: bucket.count,
-      })),
-    [buckets],
-  );
-
-  const options = useMemo<BarChartOptions>(
-    () => ({
-      theme: "white",
-      animations: false,
-      resizable: true,
-      height: "260px",
-      toolbar: { enabled: false },
-      accessibility: {
-        svgAriaLabel: "Grafik kolom jumlah kedatangan siswa per sepuluh menit hari ini",
-      },
-      axes: {
-        bottom: {
-          mapsTo: "key",
-          scaleType: ScaleTypes.LABELS,
-          title: `Rentang jam (batas ${lateThresholdTime.replace(":", ".")})`,
-        },
-        left: {
-          mapsTo: "value",
-          scaleType: ScaleTypes.LINEAR,
-          title: "Jumlah siswa",
-          includeZero: true,
-          ticks: {
-            formatter: integerTickFormatter,
-          },
-        },
-      },
-      color: {
-        scale: {
-          "Tepat waktu": DASHBOARD_STATUS_COLORS.present,
-          "Setelah batas": DASHBOARD_STATUS_COLORS.late,
-        },
-      },
-      legend: {
-        enabled: true,
-        position: "bottom",
-        clickable: false,
-        order: ["Tepat waktu", "Setelah batas"],
-      },
-      tooltip: {
-        enabled: true,
-        groupLabel: "Kategori",
-        valueFormatter: (value: unknown) => `${String(value)} siswa`,
-      },
-    }),
-    [lateThresholdTime],
-  );
+  const data = useMemo(() => [...buckets], [buckets]);
 
   return (
-    <div className="w-full overflow-x-auto">
-      <SimpleBarChart data={data} options={options} />
+    <div className="space-y-3">
+      <ChartContainer
+        config={ARRIVAL_CHART_CONFIG}
+        className="h-65"
+        aria-label={`Grafik kolom jumlah kedatangan siswa per sepuluh menit hari ini dengan batas pukul ${lateThresholdTime.replace(":", ".")}`}
+      >
+        <BarChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 4 }}>
+          <CartesianGrid vertical={false} stroke="var(--border)" />
+          <XAxis
+            dataKey="label"
+            tick={{ fill: "var(--muted-foreground)" }}
+            tickLine={false}
+            axisLine={{ stroke: "var(--border)" }}
+          />
+          <YAxis
+            allowDecimals={false}
+            width={36}
+            tick={{ fill: "var(--muted-foreground)" }}
+            tickLine={false}
+            axisLine={{ stroke: "var(--border)" }}
+          />
+          <ChartTooltip
+            cursor={{ fill: "var(--muted)", opacity: 0.6 }}
+            content={(tooltipProps) => {
+              const payload = tooltipProps.payload?.map((item) => {
+                const raw = item.payload as { isLateBucket?: unknown } | undefined;
+                const isLate = raw?.isLateBucket === true;
+                return {
+                  dataKey: isLate ? "late" : "onTime",
+                  name: isLate ? "Setelah batas" : "Tepat waktu",
+                  value:
+                    typeof item.value === "number" || typeof item.value === "string"
+                      ? item.value
+                      : undefined,
+                  color: isLate ? DASHBOARD_STATUS_COLORS.late : DASHBOARD_STATUS_COLORS.present,
+                };
+              });
+              return (
+                <ChartTooltipContent
+                  active={tooltipProps.active}
+                  payload={payload}
+                  label={tooltipProps.label}
+                  valueFormatter={(value) => `${String(value)} siswa`}
+                />
+              );
+            }}
+          />
+          <Bar dataKey="count" name="Jumlah siswa" isAnimationActive={false} radius={0}>
+            {data.map((bucket) => (
+              <Cell
+                key={bucket.startHHmm}
+                fill={
+                  bucket.isLateBucket
+                    ? DASHBOARD_STATUS_COLORS.late
+                    : DASHBOARD_STATUS_COLORS.present
+                }
+              />
+            ))}
+          </Bar>
+        </BarChart>
+      </ChartContainer>
+      <ul
+        aria-label="Keterangan kategori waktu kedatangan"
+        className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground"
+      >
+        <li className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="inline-block size-2.5 shrink-0"
+            style={{ backgroundColor: DASHBOARD_STATUS_COLORS.present }}
+          />
+          <span>Tepat waktu</span>
+        </li>
+        <li className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="inline-block size-2.5 shrink-0"
+            style={{ backgroundColor: DASHBOARD_STATUS_COLORS.late }}
+          />
+          <span>Setelah batas</span>
+        </li>
+      </ul>
     </div>
   );
 }

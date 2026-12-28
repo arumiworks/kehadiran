@@ -1,20 +1,3 @@
-import Add from "@carbon/icons-react/es/Add";
-import {
-  Button,
-  Checkbox,
-  DataTableSkeleton,
-  Select,
-  SelectItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableSelectAll,
-  TableSelectRow,
-  TextInput,
-} from "@carbon/react";
 import {
   addUtcDays,
   inclusiveDayCount,
@@ -27,13 +10,26 @@ import {
   type SchoolDayType,
 } from "@shared/calendar";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import { EmptyState } from "@/components/empty-state";
 import { Facts } from "@/components/facts";
+import { CheckboxField, SelectField, TextField } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { readApiErrorMessage, readCsrfToken } from "@/lib/api";
 import type { MePayload } from "@/lib/auth";
 import { formatAttendanceDate } from "./attendance/format";
@@ -327,7 +323,7 @@ function SchoolDayDialog({ open, initial, onClose, onSaved }: SchoolDayDialogPro
       onClose={onClose}
       footer={
         <>
-          <Button kind="secondary" disabled={saveMutation.isPending} onClick={onClose}>
+          <Button variant="secondary" disabled={saveMutation.isPending} onClick={onClose}>
             Batal
           </Button>
           <Button type="submit" form={formId} disabled={saveMutation.isPending}>
@@ -347,11 +343,11 @@ function SchoolDayDialog({ open, initial, onClose, onSaved }: SchoolDayDialogPro
       >
         {formError ? <Notice kind="error" title={formError} /> : null}
         <div className="grid gap-6 md:grid-cols-2">
-          <TextInput
+          <TextField
             id={`${baseId}-start-date`}
             data-modal-primary-focus
             type="date"
-            labelText="Tanggal mulai"
+            label="Tanggal mulai"
             value={startDate}
             onChange={(event) => {
               const nextStart = event.target.value;
@@ -361,45 +357,45 @@ function SchoolDayDialog({ open, initial, onClose, onSaved }: SchoolDayDialogPro
               }
             }}
           />
-          <TextInput
+          <TextField
             id={`${baseId}-end-date`}
             type="date"
-            labelText="Tanggal akhir"
+            label="Tanggal akhir"
             helperText="Sama dengan tanggal mulai untuk satu hari."
             value={endDate}
             onChange={(event) => setEndDate(event.target.value)}
           />
         </div>
-        <TextInput
+        <TextField
           id={`${baseId}-name`}
-          labelText={type === "open" ? "Keterangan" : "Nama hari libur"}
+          label={type === "open" ? "Keterangan" : "Nama hari libur"}
           helperText={
             type === "open" ? "Contoh: Kegiatan sekolah tetap berjalan" : "Contoh: Libur semester"
           }
           value={name}
           onChange={(event) => setName(event.target.value)}
         />
-        <Select
+        <SelectField
           id={`${baseId}-type`}
-          labelText="Jenis hari"
+          label="Jenis hari"
           value={type}
           onChange={(event) => setType(event.target.value as SchoolDayType)}
         >
-          <SelectItem value="holiday" text="Hari libur" />
-          <SelectItem value="open" text="Tetap masuk" />
-        </Select>
+          <option value="holiday">Hari libur</option>
+          <option value="open">Tetap masuk</option>
+        </SelectField>
         {type === "holiday" ? (
-          <Select
+          <SelectField
             id={`${baseId}-kind`}
-            labelText="Kategori"
+            label="Kategori"
             value={kind}
             onChange={(event) => setKind(event.target.value as SchoolDayKind)}
           >
-            <SelectItem value="school" text="Libur sekolah" />
-            <SelectItem value="national" text="Libur nasional" />
-            <SelectItem value="joint_leave" text="Cuti bersama" />
-            <SelectItem value="regional" text="Libur daerah" />
-          </Select>
+            <option value="school">Libur sekolah</option>
+            <option value="national">Libur nasional</option>
+            <option value="joint_leave">Cuti bersama</option>
+            <option value="regional">Libur daerah</option>
+          </SelectField>
         ) : null}
       </form>
     </AppModal>
@@ -485,7 +481,7 @@ function ImportNationalModal({ academicYear, onClose, onImported }: ImportNation
       onClose={onClose}
       footer={
         <>
-          <Button kind="secondary" disabled={saveMutation.isPending} onClick={onClose}>
+          <Button variant="secondary" disabled={saveMutation.isPending} onClick={onClose}>
             Batal
           </Button>
           <Button
@@ -508,13 +504,7 @@ function ImportNationalModal({ academicYear, onClose, onImported }: ImportNation
       {saveError ? <Notice kind="error" title={saveError} /> : null}
 
       {previewQuery.isPending ? (
-        <DataTableSkeleton
-          columnCount={4}
-          rowCount={6}
-          showHeader={false}
-          showToolbar={false}
-          aria-label="Memuat daftar libur nasional"
-        />
+        <TableSkeleton columnCount={5} rowCount={6} aria-label="Memuat daftar libur nasional" />
       ) : null}
 
       {previewQuery.isError ? (
@@ -551,47 +541,53 @@ function ImportNationalModal({ academicYear, onClose, onImported }: ImportNation
                 Semua hari libur nasional dan cuti bersama tahun ajaran ini sudah ada di kalender.
               </p>
             ) : (
-              <Table size="md" aria-label="Libur nasional yang akan ditambah">
-                <TableHead>
-                  <TableRow>
-                    <TableSelectAll
-                      id={`${baseId}-select-all-national`}
-                      name="select-all-national"
-                      aria-label="Pilih semua hari libur nasional"
-                      checked={allNationalSelected}
-                      indeterminate={someNationalSelected}
-                      onSelect={() =>
-                        setSelectedDates(
-                          new Set(
-                            allNationalSelected ? [] : selectableNational.map((item) => item.date),
-                          ),
-                        )
-                      }
-                    />
-                    <TableHeader className="w-12 text-right">No.</TableHeader>
-                    <TableHeader>Tanggal</TableHeader>
-                    <TableHeader>Keterangan</TableHeader>
-                    <TableHeader>Jenis</TableHeader>
+              <Table aria-label="Libur nasional yang akan ditambah">
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="w-10">
+                      <Checkbox
+                        id={`${baseId}-select-all-national`}
+                        name="select-all-national"
+                        aria-label="Pilih semua hari libur nasional"
+                        checked={allNationalSelected}
+                        indeterminate={someNationalSelected}
+                        onCheckedChange={() =>
+                          setSelectedDates(
+                            new Set(
+                              allNationalSelected
+                                ? []
+                                : selectableNational.map((item) => item.date),
+                            ),
+                          )
+                        }
+                      />
+                    </TableHead>
+                    <TableHead className="w-12 text-right">No.</TableHead>
+                    <TableHead>Tanggal</TableHead>
+                    <TableHead>Keterangan</TableHead>
+                    <TableHead>Jenis</TableHead>
                   </TableRow>
-                </TableHead>
+                </TableHeader>
                 <TableBody>
                   {selectableNational.map((item, index) => (
                     <TableRow key={item.date}>
-                      <TableSelectRow
-                        id={`${baseId}-nat-${item.date}`}
-                        name={`nat-${item.date}`}
-                        aria-label={`Pilih ${item.name} pada ${formatAttendanceDate(item.date)}`}
-                        checked={selectedDates.has(item.date)}
-                        onSelect={() =>
-                          setSelectedDates((prev) => {
-                            const next = new Set(prev);
-                            if (!next.delete(item.date)) {
-                              next.add(item.date);
-                            }
-                            return next;
-                          })
-                        }
-                      />
+                      <TableCell className="w-10">
+                        <Checkbox
+                          id={`${baseId}-nat-${item.date}`}
+                          name={`nat-${item.date}`}
+                          aria-label={`Pilih ${item.name} pada ${formatAttendanceDate(item.date)}`}
+                          checked={selectedDates.has(item.date)}
+                          onCheckedChange={() =>
+                            setSelectedDates((prev) => {
+                              const next = new Set(prev);
+                              if (!next.delete(item.date)) {
+                                next.add(item.date);
+                              }
+                              return next;
+                            })
+                          }
+                        />
+                      </TableCell>
                       <TableCell className="w-12 text-right tabular-nums">{index + 1}</TableCell>
                       <TableCell className="whitespace-nowrap tabular-nums">
                         {formatAttendanceDate(item.date)}
@@ -622,17 +618,17 @@ function ImportNationalModal({ academicYear, onClose, onImported }: ImportNation
                   perkiraan.
                 </p>
               </div>
-              <div className="space-y-3">
+              <div className="space-y-1">
                 {preview.suggestedSchoolBreaks.map((group) => {
                   const hasNewDays = group.dates.length > 0;
                   return (
-                    <Checkbox
+                    <CheckboxField
                       key={group.groupKey}
                       id={`${baseId}-break-${group.groupKey}`}
                       disabled={!hasNewDays}
                       checked={hasNewDays && selectedBreakKeys.has(group.groupKey)}
-                      labelText={`${group.name} (${formatGroupedDate(group.from, group.until)}, ${group.dates.length} hari baru${group.estimate ? ", perkiraan" : ""})`}
-                      onChange={(_event, { checked }) =>
+                      label={`${group.name} (${formatGroupedDate(group.from, group.until)}, ${group.dates.length} hari baru${group.estimate ? ", perkiraan" : ""})`}
+                      onCheckedChange={(checked) =>
                         setSelectedBreakKeys((prev) => {
                           const next = new Set(prev);
                           if (checked) {
@@ -778,11 +774,10 @@ export function CalendarPage({ session }: { session: MePayload }) {
         title="Kalender sekolah"
         actions={
           <>
-            <Button kind="tertiary" onClick={() => setImportOpen(true)}>
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
               Ambil libur nasional
             </Button>
             <Button
-              renderIcon={Add}
               onClick={() =>
                 setDialogInitial({
                   startDate: "",
@@ -794,6 +789,7 @@ export function CalendarPage({ session }: { session: MePayload }) {
                 })
               }
             >
+              <Plus aria-hidden="true" />
               Tambah hari libur
             </Button>
           </>
@@ -812,26 +808,22 @@ export function CalendarPage({ session }: { session: MePayload }) {
       ) : null}
 
       <search aria-label="Filter kalender sekolah" className="grid max-w-xs gap-4">
-        <Select
+        <SelectField
           id={`${baseId}-kind-filter`}
-          labelText="Jenis"
+          label="Jenis"
           value={kindFilter}
           onChange={(event) => setKindFilter(event.target.value as CalendarKindFilter)}
         >
           {KIND_FILTER_OPTIONS.map((option) => (
-            <SelectItem key={option.value} value={option.value} text={option.text} />
+            <option key={option.value} value={option.value}>
+              {option.text}
+            </option>
           ))}
-        </Select>
+        </SelectField>
       </search>
 
       {daysQuery.isPending ? (
-        <DataTableSkeleton
-          columnCount={5}
-          rowCount={6}
-          showHeader={false}
-          showToolbar={false}
-          aria-label="Memuat kalender sekolah"
-        />
+        <TableSkeleton columnCount={5} rowCount={6} aria-label="Memuat kalender sekolah" />
       ) : null}
 
       {daysQuery.isError ? (
@@ -869,16 +861,16 @@ export function CalendarPage({ session }: { session: MePayload }) {
               <h2 id={`${baseId}-month-${section.monthKey}`} className="type-section">
                 {section.monthLabel}
               </h2>
-              <Table size="lg" aria-label={`Kalender ${section.monthLabel}`}>
-                <TableHead>
-                  <TableRow>
-                    <TableHeader className="w-12 text-right">No.</TableHeader>
-                    <TableHeader>Tanggal</TableHeader>
-                    <TableHeader>Keterangan</TableHeader>
-                    <TableHeader>Jenis</TableHeader>
-                    <TableHeader>Tindakan</TableHeader>
+              <Table aria-label={`Kalender ${section.monthLabel}`}>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="w-12 text-right">No.</TableHead>
+                    <TableHead>Tanggal</TableHead>
+                    <TableHead>Keterangan</TableHead>
+                    <TableHead>Jenis</TableHead>
+                    <TableHead>Tindakan</TableHead>
                   </TableRow>
-                </TableHead>
+                </TableHeader>
                 <TableBody>
                   {section.items.map((item, index) => (
                     <TableRow key={item.id}>
@@ -898,8 +890,8 @@ export function CalendarPage({ session }: { session: MePayload }) {
                       <TableCell className="whitespace-nowrap">
                         <div className="flex flex-nowrap items-center gap-1">
                           <Button
-                            kind="ghost"
-                            size="md"
+                            variant="ghost"
+                            size="sm"
                             aria-label={`Ubah ${item.name}`}
                             onClick={() =>
                               setDialogInitial({
@@ -916,8 +908,8 @@ export function CalendarPage({ session }: { session: MePayload }) {
                           </Button>
                           {item.type === "holiday" ? (
                             <Button
-                              kind="ghost"
-                              size="md"
+                              variant="ghost"
+                              size="sm"
                               aria-label={`Tandai ${item.name} tetap masuk`}
                               disabled={quickOpenMutation.isPending}
                               onClick={() => quickOpenMutation.mutate(item)}
@@ -926,8 +918,9 @@ export function CalendarPage({ session }: { session: MePayload }) {
                             </Button>
                           ) : null}
                           <Button
-                            kind="danger--ghost"
-                            size="md"
+                            variant="ghost"
+                            size="sm"
+                            className="text-status-reject hover:bg-status-reject-tint hover:text-status-reject"
                             aria-label={`Hapus ${item.name}`}
                             disabled={deleteMutation.isPending}
                             onClick={() => {
@@ -992,14 +985,14 @@ export function CalendarPage({ session }: { session: MePayload }) {
         footer={
           <>
             <Button
-              kind="secondary"
+              variant="secondary"
               disabled={deleteMutation.isPending}
               onClick={() => setConfirmDelete(null)}
             >
               Batal
             </Button>
             <Button
-              kind="danger"
+              variant="destructive"
               disabled={deleteMutation.isPending || !confirmDelete}
               onClick={() => {
                 if (confirmDelete) {

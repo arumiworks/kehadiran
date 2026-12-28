@@ -1,17 +1,3 @@
-import Download from "@carbon/icons-react/es/Download";
-import {
-  Button,
-  InlineLoading,
-  ProgressBar,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableSelectAll,
-  TableSelectRow,
-} from "@carbon/react";
 import {
   BULK_PHOTO_STATUS_LABELS,
   classifyBulkPhotoFiles,
@@ -21,11 +7,25 @@ import {
 } from "@shared/bulk-photos";
 import type { MatchStudentPhotosResponse } from "@shared/students";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ChangeEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Download } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import { Facts } from "@/components/facts";
+import { FilePickerButton } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Progress } from "@/components/ui/progress";
+import { InlineSpinner } from "@/components/ui/spinner";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { readApiErrorMessage, readCsrfToken } from "@/lib/api";
 import { downloadBlob } from "@/lib/export-download";
 import {
@@ -141,8 +141,6 @@ async function uploadPreparedPhotoWithRetry(
 export function BulkPhotoDialog({ open, onClose }: BulkPhotoDialogProps) {
   const queryClient = useQueryClient();
   const baseId = useId();
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const folderInputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const blobByIdRef = useRef<Map<string, Blob>>(new Map());
   const thumbUrlByIdRef = useRef<Map<string, string>>(new Map());
@@ -197,9 +195,8 @@ export function BulkPhotoDialog({ open, onClose }: BulkPhotoDialogProps) {
     onClose();
   };
 
-  const handleFilesSelected = async (event: ChangeEvent<HTMLInputElement>) => {
-    const fileList = event.target.files ? Array.from(event.target.files) : [];
-    event.target.value = "";
+  const handleFilesSelected = async (files: FileList | null) => {
+    const fileList = files ? Array.from(files) : [];
     if (fileList.length === 0) {
       return;
     }
@@ -386,11 +383,13 @@ export function BulkPhotoDialog({ open, onClose }: BulkPhotoDialogProps) {
     }
   };
 
+  const uploadPercent = progressTotal > 0 ? Math.round((progressDone / progressTotal) * 100) : 0;
+
   const footer = (() => {
     if (step === "preview") {
       return (
         <>
-          <Button kind="secondary" onClick={resetDialog}>
+          <Button variant="outline" onClick={resetDialog}>
             Pilih berkas lain
           </Button>
           <Button disabled={selectedIds.size === 0} onClick={() => void handleStartUpload()}>
@@ -401,7 +400,7 @@ export function BulkPhotoDialog({ open, onClose }: BulkPhotoDialogProps) {
     }
     if (step === "uploading") {
       return (
-        <Button kind="danger--tertiary" onClick={() => abortRef.current?.abort()}>
+        <Button variant="destructive" onClick={() => abortRef.current?.abort()}>
           Hentikan
         </Button>
       );
@@ -411,11 +410,11 @@ export function BulkPhotoDialog({ open, onClose }: BulkPhotoDialogProps) {
         <>
           {skippedRows.length > 0 ? (
             <Button
-              kind="tertiary"
-              renderIcon={Download}
+              variant="outline"
               disabled={exportingSkipped}
               onClick={() => void handleDownloadSkipped()}
             >
+              <Download aria-hidden="true" />
               {exportingSkipped ? "Menyiapkan…" : "Unduh daftar dilewati (Excel)"}
             </Button>
           ) : null}
@@ -445,41 +444,26 @@ export function BulkPhotoDialog({ open, onClose }: BulkPhotoDialogProps) {
             otomatis sebelum dikirim agar lebih ringan.
           </p>
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept=".jpg,.jpeg,.png,.webp,.zip,image/jpeg,image/png,image/webp,application/zip"
-            className="sr-only"
-            aria-label="Pilih berkas foto atau ZIP"
-            onChange={(event) => void handleFilesSelected(event)}
-          />
-          <input
-            ref={folderInputRef}
-            type="file"
-            multiple
-            className="sr-only"
-            aria-label="Pilih folder foto"
-            {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
-            onChange={(event) => void handleFilesSelected(event)}
-          />
-
           <div className="flex flex-wrap gap-3">
-            <Button disabled={matchingBusy} onClick={() => fileInputRef.current?.click()}>
-              Pilih berkas atau ZIP
-            </Button>
-            <Button
-              kind="tertiary"
+            <FilePickerButton
+              accept=".jpg,.jpeg,.png,.webp,.zip,image/jpeg,image/png,image/webp,application/zip"
+              multiple
+              variant="default"
+              label="Pilih berkas atau ZIP"
               disabled={matchingBusy}
-              onClick={() => folderInputRef.current?.click()}
-            >
-              Pilih folder
-            </Button>
+              onFiles={(files) => void handleFilesSelected(files)}
+            />
+            <FilePickerButton
+              multiple
+              directory
+              variant="outline"
+              label="Pilih folder"
+              disabled={matchingBusy}
+              onFiles={(files) => void handleFilesSelected(files)}
+            />
           </div>
 
-          {matchingBusy ? (
-            <InlineLoading description="Memeriksa dan mencocokkan NISN…" iconDescription="Memuat" />
-          ) : null}
+          {matchingBusy ? <InlineSpinner description="Memeriksa dan mencocokkan NISN…" /> : null}
         </div>
       ) : null}
 
@@ -494,53 +478,56 @@ export function BulkPhotoDialog({ open, onClose }: BulkPhotoDialogProps) {
             ]}
           />
 
-          <Table size="md" aria-label="Pratinjau foto siswa">
-            <TableHead>
+          <Table aria-label="Pratinjau foto siswa" wrapperClassName="border-y border-border">
+            <TableHeader>
               <TableRow>
-                <TableSelectAll
-                  id={`${baseId}-select-all`}
-                  name="select-all-photos"
-                  aria-label="Pilih semua foto yang cocok"
-                  checked={allSelectableChecked}
-                  indeterminate={someSelectableChecked}
-                  onSelect={() =>
-                    setSelectedIds(
-                      new Set(allSelectableChecked ? [] : selectableRows.map((row) => row.id)),
-                    )
-                  }
-                />
-                <TableHeader className="w-12 text-right">No.</TableHeader>
-                <TableHeader>Foto</TableHeader>
-                <TableHeader>Nama berkas</TableHeader>
-                <TableHeader>Siswa</TableHeader>
-                <TableHeader>Status</TableHeader>
+                <TableHead className="w-12">
+                  <Checkbox
+                    id={`${baseId}-select-all`}
+                    aria-label="Pilih semua foto yang cocok"
+                    checked={allSelectableChecked}
+                    indeterminate={someSelectableChecked}
+                    onCheckedChange={() =>
+                      setSelectedIds(
+                        new Set(allSelectableChecked ? [] : selectableRows.map((row) => row.id)),
+                      )
+                    }
+                  />
+                </TableHead>
+                <TableHead className="w-12 text-right">No.</TableHead>
+                <TableHead>Foto</TableHead>
+                <TableHead>Nama berkas</TableHead>
+                <TableHead>Siswa</TableHead>
+                <TableHead>Status</TableHead>
               </TableRow>
-            </TableHead>
+            </TableHeader>
             <TableBody>
               {previewRows.map((row, index) => {
                 const canSelect = row.status === "ready" || row.status === "replaces";
+                const selected = canSelect && selectedIds.has(row.id);
                 const thumbUrl = thumbUrlByIdRef.current.get(row.id);
                 return (
-                  <TableRow key={row.id}>
-                    <TableSelectRow
-                      id={`${baseId}-photo-${index}`}
-                      name={`photo-${index}`}
-                      aria-label={`Pilih ${row.fileName}`}
-                      checked={canSelect && selectedIds.has(row.id)}
-                      disabled={!canSelect}
-                      onSelect={() => {
-                        if (!canSelect) {
-                          return;
-                        }
-                        setSelectedIds((prev) => {
-                          const next = new Set(prev);
-                          if (!next.delete(row.id)) {
-                            next.add(row.id);
+                  <TableRow key={row.id} data-state={selected ? "selected" : undefined}>
+                    <TableCell className="w-12">
+                      <Checkbox
+                        id={`${baseId}-photo-${index}`}
+                        aria-label={`Pilih ${row.fileName}`}
+                        checked={selected}
+                        disabled={!canSelect}
+                        onCheckedChange={() => {
+                          if (!canSelect) {
+                            return;
                           }
-                          return next;
-                        });
-                      }}
-                    />
+                          setSelectedIds((prev) => {
+                            const next = new Set(prev);
+                            if (!next.delete(row.id)) {
+                              next.add(row.id);
+                            }
+                            return next;
+                          });
+                        }}
+                      />
+                    </TableCell>
                     <TableCell className="w-12 text-right tabular-nums">{index + 1}</TableCell>
                     <TableCell>
                       {thumbUrl ? (
@@ -558,12 +545,14 @@ export function BulkPhotoDialog({ open, onClose }: BulkPhotoDialogProps) {
                       {row.studentName ? (
                         <div>
                           <p className="text-foreground">{row.studentName}</p>
-                          <p className="type-help tabular-nums">
+                          <p className="type-help text-muted-foreground tabular-nums">
                             {row.className}, NISN {row.nisn}
                           </p>
                         </div>
                       ) : (
-                        <span className="type-help tabular-nums">{row.nisn ?? "Tidak cocok"}</span>
+                        <span className="type-help text-muted-foreground tabular-nums">
+                          {row.nisn ?? "Tidak cocok"}
+                        </span>
                       )}
                     </TableCell>
                     <TableCell>{BULK_PHOTO_STATUS_LABELS[row.status]}</TableCell>
@@ -577,12 +566,16 @@ export function BulkPhotoDialog({ open, onClose }: BulkPhotoDialogProps) {
 
       {step === "uploading" ? (
         <div className="space-y-4">
-          <ProgressBar
-            label="Mengunggah foto siswa"
-            helperText={`${progressDone} dari ${progressTotal} foto diproses.`}
-            value={progressTotal > 0 ? Math.round((progressDone / progressTotal) * 100) : 0}
-            max={100}
-          />
+          <div className="space-y-2">
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="type-item">Mengunggah foto siswa</p>
+              <p className="type-help text-muted-foreground tabular-nums">{uploadPercent}%</p>
+            </div>
+            <Progress value={uploadPercent} max={100} aria-label="Mengunggah foto siswa" />
+            <p className="type-help text-muted-foreground tabular-nums">
+              {progressDone} dari {progressTotal} foto diproses.
+            </p>
+          </div>
           <p className="type-body text-muted-foreground">
             Jangan tutup halaman sampai unggahan selesai atau tekan Hentikan jika ingin membatalkan
             sisa antrean.

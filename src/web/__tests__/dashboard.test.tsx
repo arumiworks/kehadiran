@@ -135,7 +135,7 @@ function expectCleanCopy() {
   expect(words.filter((word) => word && ENGLISH.test(word))).toEqual([]);
   expect(words.filter((word) => word?.includes("—"))).toEqual([]);
   const primaryButtons = [
-    ...document.body.querySelectorAll<HTMLElement>(".cds--btn--primary:not(.cds--modal-close)"),
+    ...document.body.querySelectorAll<HTMLElement>('[data-primary-action="true"]'),
   ];
   expect(primaryButtons.length).toBeLessThanOrEqual(1);
 }

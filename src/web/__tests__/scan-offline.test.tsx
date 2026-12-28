@@ -78,10 +78,7 @@ let todayHandler: () => Promise<Response>;
 let batchHandler: (body: BatchScanRequest) => Promise<Response>;
 
 function expectCleanDom() {
-  const nodes = [...document.body.querySelectorAll<HTMLElement>("*")].filter((node) => {
-    const modal = node.closest(".cds--modal");
-    return !modal || modal.classList.contains("is-visible");
-  });
+  const nodes = [...document.body.querySelectorAll<HTMLElement>("*")];
   const words = nodes.flatMap((node) => [
     ...[...node.childNodes].filter((child) => child.nodeType === 3).map((child) => child.nodeValue),
     node.getAttribute("aria-label"),
@@ -93,12 +90,9 @@ function expectCleanDom() {
 }
 
 function visiblePrimaryButtons(root: HTMLElement = document.body) {
-  return [...root.querySelectorAll<HTMLElement>(".cds--btn--primary:not(.cds--modal-close)")]
-    .filter((node) => {
-      const modal = node.closest(".cds--modal");
-      return !modal || modal.classList.contains("is-visible");
-    })
-    .map((node) => node.textContent);
+  return [...root.querySelectorAll<HTMLElement>('[data-primary-action="true"]')].map(
+    (node) => node.textContent,
+  );
 }
 
 async function openScanPage() {
@@ -458,7 +452,7 @@ describe("Local-first /scan queue and sync UI (ABS-28)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Keluar" }));
     const heading = await screen.findByRole("heading", { name: "Masih ada catatan belum dikirim" });
-    const dialog = heading.closest<HTMLElement>(".cds--modal");
+    const dialog = heading.closest<HTMLElement>('[data-modal-dialog="true"]');
     expect(dialog).not.toBeNull();
     expect(visiblePrimaryButtons(dialog ?? document.body)).toEqual(["Kirim lalu keluar"]);
     expectCleanDom();

@@ -1,4 +1,3 @@
-import { Button, DataTableSkeleton, Select, SelectItem, TextInput } from "@carbon/react";
 import type { AttendanceVisibleClass } from "@shared/attendance";
 import {
   type AttendanceReportQuery,
@@ -9,8 +8,11 @@ import type { SortDirection } from "@shared/students";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { SelectField, TextField } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import type { MePayload } from "@/lib/auth";
 import { ReportExportPanel } from "./reports/export-panel";
 import { fetchAttendanceReport } from "./reports/fetch-attendance-report";
@@ -162,11 +164,11 @@ export function ReportsPage({ session }: { session: MePayload }) {
   const classLabel = classFilter === "all" ? "Semua kelas" : `Kelas ${selectedClassName}`;
 
   const dateField = (id: string, label: string, value: string, onValue: (next: string) => void) => (
-    <TextInput
+    <TextField
       id={`${baseId}-${id}`}
       name={id}
       type="date"
-      labelText={label}
+      label={label}
       value={value}
       onChange={(event) => {
         onValue(event.target.value);
@@ -196,10 +198,10 @@ export function ReportsPage({ session }: { session: MePayload }) {
             : "grid grid-cols-2 items-end gap-4 lg:grid-cols-5"
         }
       >
-        <Select
+        <SelectField
           id={`${baseId}-period`}
           name="period"
-          labelText="Periode"
+          label="Periode"
           value={periodMode}
           onChange={(event) => {
             const nextMode = event.target.value as PeriodMode;
@@ -213,9 +215,9 @@ export function ReportsPage({ session }: { session: MePayload }) {
             resetPaging();
           }}
         >
-          <SelectItem value="single" text="Satu tanggal" />
-          <SelectItem value="range" text="Rentang tanggal" />
-        </Select>
+          <option value="single">Satu tanggal</option>
+          <option value="range">Rentang tanggal</option>
+        </SelectField>
 
         {periodMode === "single" ? (
           dateField("dateKey", "Tanggal", dateKey, setDateKey)
@@ -226,26 +228,28 @@ export function ReportsPage({ session }: { session: MePayload }) {
           </>
         )}
 
-        <Select
+        <SelectField
           id={`${baseId}-class`}
           name="classId"
-          labelText="Kelas"
+          label="Kelas"
           value={classFilter}
           onChange={(event) => {
             setClassFilter(event.target.value);
             resetPaging();
           }}
         >
-          <SelectItem value="all" text="Semua kelas" />
+          <option value="all">Semua kelas</option>
           {classOptions.map((item) => (
-            <SelectItem key={item.classId} value={item.classId} text={item.className} />
+            <option key={item.classId} value={item.classId}>
+              {item.className}
+            </option>
           ))}
-        </Select>
+        </SelectField>
 
-        <Select
+        <SelectField
           id={`${baseId}-limit`}
           name="limit"
-          labelText="Baris per halaman"
+          label="Baris per halaman"
           value={pageSize}
           onChange={(event) => {
             setPageSize(event.target.value as PageSize);
@@ -253,13 +257,15 @@ export function ReportsPage({ session }: { session: MePayload }) {
           }}
         >
           {PAGE_SIZES.map((size) => (
-            <SelectItem key={size} value={size} text={size} />
+            <option key={size} value={size}>
+              {size}
+            </option>
           ))}
-        </Select>
+        </SelectField>
 
         {hasActiveFilters ? (
           <Button
-            kind="ghost"
+            variant="ghost"
             onClick={() => {
               setPeriodMode("single");
               setDateKey(defaultDate);
@@ -296,13 +302,7 @@ export function ReportsPage({ session }: { session: MePayload }) {
       </p>
 
       {reportQuery.isPending && queryInput !== null ? (
-        <DataTableSkeleton
-          columnCount={9}
-          rowCount={6}
-          showHeader={false}
-          showToolbar={false}
-          aria-label="Memuat rekap"
-        />
+        <TableSkeleton columnCount={9} rowCount={6} aria-label="Memuat rekap" />
       ) : null}
 
       {reportQuery.isError ? (

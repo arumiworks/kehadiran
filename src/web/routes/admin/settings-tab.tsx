@@ -1,13 +1,3 @@
-import {
-  Button,
-  Checkbox,
-  CheckboxGroup,
-  FileUploaderButton,
-  Select,
-  SelectItem,
-  SkeletonPlaceholder,
-  TextInput,
-} from "@carbon/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { WEEKDAY_LABELS, WEEKDAYS } from "@shared/domain";
 import {
@@ -19,8 +9,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { BrandMark } from "@/components/brand-mark";
+import { CheckboxField, FilePickerButton, SelectField, TextField } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { FieldSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { apiClient, readApiErrorMessage, readCsrfToken } from "@/lib/api";
 
 const SCHOOL_TIMEZONES = [
@@ -163,7 +156,47 @@ export function SettingsTab() {
   }
 
   if (settingsQuery.isPending) {
-    return <SkeletonPlaceholder className="h-96 w-full" aria-label="Memuat pengaturan" />;
+    return (
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Memuat pengaturan"
+        className="grid gap-12 lg:grid-cols-2 lg:gap-16"
+      >
+        <div className="space-y-6">
+          <Skeleton className="h-7 w-28" />
+          <FieldSkeleton />
+          <FieldSkeleton />
+          <FieldSkeleton />
+          <FieldSkeleton />
+          <div className="space-y-3">
+            <Skeleton className="h-4 w-24" />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {WEEKDAYS.map((day) => (
+                <Skeleton key={day} className="h-6 w-24" />
+              ))}
+            </div>
+          </div>
+          <Skeleton className="h-11 w-40" />
+        </div>
+        <div className="space-y-6">
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-32" />
+            <Skeleton className="h-5 w-72 max-w-full" />
+          </div>
+          <div className="space-y-3">
+            <Skeleton className="h-5 w-36" />
+            <Skeleton className="h-16 w-48" />
+            <Skeleton className="h-11 w-44" />
+          </div>
+          <div className="space-y-3">
+            <Skeleton className="h-5 w-36" />
+            <Skeleton className="size-16" />
+            <Skeleton className="h-11 w-44" />
+          </div>
+        </div>
+      </div>
+    );
   }
 
   if (settingsQuery.isError) {
@@ -204,68 +237,80 @@ export function SettingsTab() {
           className="space-y-6"
           noValidate
         >
-          <TextInput
+          <TextField
             id={`${baseId}-school-name`}
-            labelText="Nama sekolah"
-            invalid={Boolean(errors.schoolName)}
-            invalidText={errors.schoolName?.message}
+            label="Nama sekolah"
+            error={errors.schoolName?.message}
             {...settingsForm.register("schoolName")}
           />
-          <TextInput
+          <TextField
             id={`${baseId}-academic-year`}
-            labelText="Tahun ajaran"
+            label="Tahun ajaran"
             helperText="Contoh: 2026/2027"
-            invalid={Boolean(errors.academicYear)}
-            invalidText={errors.academicYear?.message}
+            error={errors.academicYear?.message}
             {...settingsForm.register("academicYear")}
           />
-          <TextInput
+          <TextField
             id={`${baseId}-late-threshold`}
             type="time"
-            labelText="Batas datang tepat waktu"
+            label="Batas datang tepat waktu"
             helperText="Siswa yang datang tepat pada jam ini masih dicatat Hadir."
-            invalid={Boolean(errors.lateThresholdTime)}
-            invalidText={errors.lateThresholdTime?.message}
+            error={errors.lateThresholdTime?.message}
             {...settingsForm.register("lateThresholdTime")}
           />
-          <Select
+          <SelectField
             id={`${baseId}-timezone`}
-            labelText="Zona waktu"
-            invalid={Boolean(errors.timezone)}
-            invalidText={errors.timezone?.message}
+            label="Zona waktu"
+            error={errors.timezone?.message}
             {...settingsForm.register("timezone")}
           >
             {SCHOOL_TIMEZONES.map((item) => (
-              <SelectItem key={item.value} value={item.value} text={item.text} />
+              <option key={item.value} value={item.value}>
+                {item.text}
+              </option>
             ))}
-            {knownTimezone ? null : <SelectItem value={timezone} text={timezone} />}
-          </Select>
+            {knownTimezone ? null : <option value={timezone}>{timezone}</option>}
+          </SelectField>
 
           <Controller
             control={settingsForm.control}
             name="effectiveDays"
             render={({ field }) => (
-              <CheckboxGroup
-                legendText="Hari sekolah"
-                invalid={Boolean(errors.effectiveDays)}
-                invalidText={errors.effectiveDays?.message}
+              <fieldset
+                aria-invalid={errors.effectiveDays ? true : undefined}
+                aria-describedby={errors.effectiveDays ? `${baseId}-days-error` : undefined}
+                className="space-y-2"
               >
-                {WEEKDAYS.map((day) => (
-                  <Checkbox
-                    key={day}
-                    id={`${baseId}-day-${day}`}
-                    labelText={WEEKDAY_LABELS[day]}
-                    checked={field.value.includes(day)}
-                    onChange={(_event, { checked }) => {
-                      field.onChange(
-                        checked
-                          ? WEEKDAYS.filter((item) => item === day || field.value.includes(item))
-                          : field.value.filter((item) => item !== day),
-                      );
-                    }}
-                  />
-                ))}
-              </CheckboxGroup>
+                <legend className="text-sm font-medium leading-none text-foreground">
+                  Hari sekolah
+                </legend>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 pt-1 sm:grid-cols-3">
+                  {WEEKDAYS.map((day) => (
+                    <CheckboxField
+                      key={day}
+                      id={`${baseId}-day-${day}`}
+                      label={WEEKDAY_LABELS[day]}
+                      checked={field.value.includes(day)}
+                      onCheckedChange={(checked) => {
+                        field.onChange(
+                          checked
+                            ? WEEKDAYS.filter((item) => item === day || field.value.includes(item))
+                            : field.value.filter((item) => item !== day),
+                        );
+                      }}
+                    />
+                  ))}
+                </div>
+                {errors.effectiveDays?.message ? (
+                  <p
+                    id={`${baseId}-days-error`}
+                    role="alert"
+                    className="type-help text-status-reject"
+                  >
+                    {errors.effectiveDays.message}
+                  </p>
+                ) : null}
+              </fieldset>
             )}
           />
 
@@ -298,14 +343,12 @@ export function SettingsTab() {
               logoSquareKey={logoSquareKey}
               className={slot === "square" ? "size-16" : undefined}
             />
-            <FileUploaderButton
-              accept={LOGO_ACCEPT}
-              buttonKind="tertiary"
-              size="md"
-              disableLabelChanges
-              labelText={uploadingSlot === slot ? "Mengunggah…" : `Ganti ${label.toLowerCase()}`}
+            <FilePickerButton
+              accept={LOGO_ACCEPT.join(",")}
+              variant="outline"
+              label={uploadingSlot === slot ? "Mengunggah…" : `Ganti ${label.toLowerCase()}`}
               disabled={uploadingSlot !== null}
-              onChange={(event) => void handleLogoUpload(slot, event.target.files?.[0])}
+              onFiles={(files) => void handleLogoUpload(slot, files?.[0])}
             />
           </div>
         ))}

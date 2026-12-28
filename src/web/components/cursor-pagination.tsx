@@ -1,6 +1,5 @@
-import ChevronLeft from "@carbon/icons-react/es/ChevronLeft";
-import ChevronRight from "@carbon/icons-react/es/ChevronRight";
-import { Button } from "@carbon/react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 interface CursorPaginationProps {
   page: number;
@@ -26,14 +25,13 @@ export function CursorPagination({
     <nav aria-label="Halaman daftar" className="flex items-center justify-between gap-2">
       <p className="type-body text-muted-foreground">Halaman {page}</p>
       <div className="flex gap-2">
-        <Button kind="ghost" disabled={page === 1 || busy} onClick={onPrevious}>
-          <span className="flex items-center gap-2">
-            <ChevronLeft aria-hidden="true" />
-            Sebelumnya
-          </span>
+        <Button variant="ghost" disabled={page === 1 || busy} onClick={onPrevious}>
+          <ChevronLeft aria-hidden="true" />
+          Sebelumnya
         </Button>
-        <Button kind="ghost" renderIcon={ChevronRight} disabled={!hasNext || busy} onClick={onNext}>
+        <Button variant="ghost" disabled={!hasNext || busy} onClick={onNext}>
           Berikutnya
+          <ChevronRight aria-hidden="true" />
         </Button>
       </div>
     </nav>
