@@ -23,6 +23,12 @@
     --app-status-late-tint: #{colors.$orange-10};
     --app-status-reject: #{colors.$red-60};
     --app-status-reject-tint: #{colors.$red-10};
+    --app-status-excused: #{colors.$cyan-70};
+    --app-status-excused-tint: #{colors.$cyan-10};
+    --app-status-sick: #{colors.$purple-60};
+    --app-status-sick-tint: #{colors.$purple-10};
+    --app-status-unrecorded: #{colors.$gray-60};
+    --app-status-unrecorded-tint: #{colors.$gray-10};
   }
   @include grid.css-grid();
   @include meta.load-css("@carbon/react/scss/layer");

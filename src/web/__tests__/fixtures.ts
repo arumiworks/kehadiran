@@ -3,6 +3,7 @@ import type {
   AttendanceListResponse,
   AttendanceTodayContext,
 } from "@shared/attendance";
+import type { DashboardResponse } from "@shared/dashboard";
 import {
   BACKUP_RETENTION_DAYS,
   type BackupListResponse,
@@ -10,6 +11,7 @@ import {
   type StaffRole,
 } from "@shared/domain";
 import type { AttendanceReportResponse } from "@shared/reports";
+import type { AttendanceRosterResponse } from "@shared/scan-offline";
 import { DEFAULT_SCHOOL_SETTINGS, type HolidayEntry, type StaffProfile } from "@shared/schemas";
 import type { ClassSummary, StudentListResponse, StudentRecord } from "@shared/students";
 import type { MePayload } from "@/lib/auth";
@@ -118,6 +120,93 @@ const today: AttendanceTodayContext = {
 
 const visibleClasses = classes.map((item) => ({ classId: item.id, className: item.name }));
 
+const roster: AttendanceRosterResponse = {
+  dateKey: TODAY,
+  weekday: "wed",
+  serverNowIso: STAMP,
+  serverTimeHHmm: "07:20",
+  timezone: "Asia/Jakarta",
+  academicYear: ACADEMIC_YEAR,
+  schoolName: DEFAULT_SCHOOL_SETTINGS.schoolName,
+  lateThresholdTime: "07:00",
+  isSchoolDay: true,
+  closedReasonType: null,
+  closedReasonMessage: null,
+  holidayName: null,
+  students: students.map((item) => ({
+    id: item.id,
+    nisn: item.nisn,
+    name: item.name,
+    classId: item.classId,
+    className: item.className,
+    recordedStatus: item.id === "student-1" ? "late" : null,
+    recordedArrivalTime: item.id === "student-1" ? "07:12" : null,
+    recordedSource: item.id === "student-1" ? "qr_scan" : null,
+  })),
+};
+
+const dashboard: DashboardResponse = {
+  scope: "school",
+  todayDateKey: TODAY,
+  todayWeekday: "wed",
+  academicYear: ACADEMIC_YEAR,
+  lateThresholdTime: "07:00",
+  isSchoolDay: true,
+  closedReasonType: null,
+  holidayName: null,
+  selectedClassId: null,
+  visibleClasses,
+  today: {
+    activeStudents: 2,
+    present: 0,
+    late: 1,
+    excused: 0,
+    sick: 0,
+    absent: 0,
+    unrecorded: 1,
+    arrivedCount: 1,
+    arrivedPercent: 50,
+  },
+  classesToday: [
+    {
+      classId: "2026-2027_7a",
+      className: "7A",
+      activeStudents: 2,
+      present: 0,
+      late: 1,
+      excused: 0,
+      sick: 0,
+      absent: 0,
+      unrecorded: 1,
+    },
+  ],
+  trend30Days: [
+    {
+      dateKey: TODAY,
+      label: "15 Jul",
+      arrivedCount: 1,
+      activeStudents: 2,
+      arrivedPercent: 50,
+      present: 0,
+      late: 1,
+      excused: 0,
+      sick: 0,
+      absent: 0,
+      unrecorded: 1,
+    },
+  ],
+  arrivalHistogram: [
+    {
+      startHHmm: "07:10",
+      endHHmm: "07:20",
+      label: "07.10",
+      count: 1,
+      isLateBucket: true,
+    },
+  ],
+  hasAnyRecords: true,
+};
+
 const attendanceList: AttendanceListResponse = {
   dateKey: TODAY,
   academicYear: ACADEMIC_YEAR,
@@ -136,6 +225,7 @@ const attendanceList: AttendanceListResponse = {
       status: null,
       arrivalTime: null,
       canCorrect: false,
+      canRecordAbsence: true,
     },
   ],
   nextCursor: null,
@@ -212,7 +302,9 @@ export const API_RESPONSES: Record<string, unknown> = {
     passwordAuthReady: true,
     backendError: null,
   },
+  "/api/dashboard": dashboard,
   "/api/attendance/today": today,
+  "/api/attendance/roster": roster,
   "/api/attendance": attendanceList,
   "/api/reports/attendance": report,
   "/api/classes": { classes, academicYear: ACADEMIC_YEAR },

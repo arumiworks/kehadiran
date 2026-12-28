@@ -66,7 +66,11 @@ export function CorrectionDialog({ row, onClose }: CorrectionDialogProps) {
         return;
       }
       setFormError(null);
-      await queryClient.invalidateQueries({ queryKey: ["attendance", "list"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["attendance", "list"] }),
+        queryClient.invalidateQueries({ queryKey: ["reports"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
       toast.success(
         `Status ${row.studentName} diubah menjadi ${ATTENDANCE_STATUS_LABELS[values.status]}.`,
       );

@@ -78,6 +78,12 @@
   --color-status-late-tint: var(--app-status-late-tint, #fff2e8);
   --color-status-reject: var(--app-status-reject, #da1e28);
   --color-status-reject-tint: var(--app-status-reject-tint, #fff1f1);
+  --color-status-excused: var(--app-status-excused, #00539a);
+  --color-status-excused-tint: var(--app-status-excused-tint, #e5f6ff);
+  --color-status-sick: var(--app-status-sick, #8a3ffc);
+  --color-status-sick-tint: var(--app-status-sick-tint, #f6f2ff);
+  --color-status-unrecorded: var(--app-status-unrecorded, #6f6f6f);
+  --color-status-unrecorded-tint: var(--app-status-unrecorded-tint, #f4f4f4);
   /* Carbon breakpoints, so Tailwind and Carbon change at the same widths. */
   --breakpoint-*: initial;
   --breakpoint-md: 42rem;

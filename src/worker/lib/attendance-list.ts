@@ -103,6 +103,7 @@ export function buildAttendanceListRows(options: {
   students: readonly StudentRecord[];
   entries: readonly AttendanceEntryRecord[];
   includeUnrecorded?: boolean;
+  canRecordAbsenceDay?: boolean;
 }): AttendanceListRow[] {
   const includeUnrecorded = options.includeUnrecorded ?? true;
   const entriesByStudentId = new Map(options.entries.map((entry) => [entry.studentId, entry]));
@@ -174,6 +175,16 @@ export function buildAttendanceListRows(options: {
       status: null,
       arrivalTime: null,
       canCorrect: false,
+      canRecordAbsence: Boolean(
+        options.canRecordAbsenceDay &&
+          canCorrectAttendanceClass({
+            staff: options.staff,
+            assignments: options.assignments,
+            classId: student.classId,
+            className: student.className,
+            academicYear: student.academicYear,
+          }),
+      ),
     });
     seenStudentIds.add(student.id);
   }
@@ -412,17 +423,22 @@ export async function listAttendanceForViewer(options: {
     students,
     entries,
     includeUnrecorded: dayStatus.isSchoolDay && !isFuture,
+    canRecordAbsenceDay: dayStatus.isSchoolDay && !isFuture,
   });
 
-  const canCorrectAny = visibleClasses.some((cls) =>
-    canCorrectAttendanceClass({
-      staff: options.staff,
-      assignments: options.assignments,
-      classId: cls.classId,
-      className: cls.className,
-      academicYear: options.academicYear,
-    }),
-  );
+  const canCorrectAny =
+    visibleClasses.some((cls) =>
+      canCorrectAttendanceClass({
+        staff: options.staff,
+        assignments: options.assignments,
+        classId: cls.classId,
+        className: cls.className,
+        academicYear: options.academicYear,
+      }),
+    ) ||
+    rows.some(
+      (row) => row.canCorrect || (row.kind === "unrecorded" && Boolean(row.canRecordAbsence)),
+    );
 
   const paged = filterSortAndPaginateAttendance({
     rows,

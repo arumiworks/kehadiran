@@ -5,6 +5,8 @@ allowBuilds:
   workerd: true
   "@parcel/watcher": false
   # Carbon install scripts only send usage data to IBM.
+  "@carbon/charts": false
+  "@carbon/charts-react": false
   "@carbon/colors": false
   "@carbon/feature-flags": false
   "@carbon/grid": false
@@ -17,6 +19,7 @@ allowBuilds:
   "@carbon/themes": false
   "@carbon/type": false
   "@carbon/utilities": false
+  "@carbon/utils-position": false
 # IBM Plex Sans comes from Fontsource. Skip unused IBM Plex families.
 overrides:
   "@ibm/plex": "-"

@@ -28,7 +28,7 @@ Copy the result to `public/changelog/<slug>/cover.png`.
 
 Cover routes work without signing in. They use the Carbon screens. Keep the front panel fully inside the 1200×630 frame.
 
-The committed `cover.png` files and `public/og-login.png` still show the look before Carbon. Recapture all five from a computer with a browser.
+All four `cover.png` files and `public/og-login.png` were recaptured at 2400×1260 in the Carbon white theme with IBM Plex Sans and the transparent PNG square emblem (ABS-25, D-83).
 
 Cover data is fictional:
 

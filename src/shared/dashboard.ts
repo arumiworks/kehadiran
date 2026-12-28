@@ -1,0 +1,104 @@
+import { z } from "zod";
+import { AttendanceClosedReasonTypeSchema, AttendanceVisibleClassSchema } from "./attendance.ts";
+import { SchoolDayKindSchema } from "./calendar.ts";
+import { WeekdaySchema } from "./domain.ts";
+import { AcademicYearSchema, DateKeySchema, TimeHHmmSchema } from "./schemas.ts";
+
+/** 10:00 UTC = 17:00 WIB (Asia/Jakarta) daily summary job. */
+export const SUMMARY_CRON_UTC = "0 10 * * *";
+
+export const DASHBOARD_STATUS_COLORS = {
+  present: "#198038",
+  late: "#ba4e00",
+  excused: "#00539a",
+  sick: "#8a3ffc",
+  absent: "#da1e28",
+  unrecorded: "#6f6f6f",
+} as const;
+
+export const DailySummaryClassBucketSchema = z.object({
+  classId: z.string().min(1),
+  className: z.string().min(1),
+  activeStudents: z.number().int().nonnegative(),
+  present: z.number().int().nonnegative(),
+  late: z.number().int().nonnegative(),
+  excused: z.number().int().nonnegative(),
+  sick: z.number().int().nonnegative(),
+  absent: z.number().int().nonnegative(),
+  unrecorded: z.number().int().nonnegative(),
+});
+export type DailySummaryClassBucket = z.infer<typeof DailySummaryClassBucketSchema>;
+
+export const DailyArrivalBucketSchema = z.object({
+  startHHmm: TimeHHmmSchema,
+  endHHmm: TimeHHmmSchema,
+  label: z.string().min(1),
+  count: z.number().int().nonnegative(),
+  isLateBucket: z.boolean(),
+});
+export type DailyArrivalBucket = z.infer<typeof DailyArrivalBucketSchema>;
+
+export const DailyAttendanceSummaryDocSchema = z.object({
+  dateKey: DateKeySchema,
+  academicYear: AcademicYearSchema,
+  isSchoolDay: z.boolean(),
+  closedReasonType: AttendanceClosedReasonTypeSchema.nullable(),
+  holidayName: z.string().nullable(),
+  holidayKind: SchoolDayKindSchema.nullable(),
+  lateThresholdTime: TimeHHmmSchema,
+  classes: z.array(DailySummaryClassBucketSchema),
+  arrivalBuckets: z.array(DailyArrivalBucketSchema),
+  arrivalBucketsByClass: z.record(z.string(), z.array(DailyArrivalBucketSchema)).optional(),
+  generatedAt: z.string().min(1),
+});
+export type DailyAttendanceSummaryDoc = z.infer<typeof DailyAttendanceSummaryDocSchema>;
+
+export const DashboardScopeSchema = z.enum(["school", "homeroom", "duty"]);
+export type DashboardScope = z.infer<typeof DashboardScopeSchema>;
+
+export const DashboardTodayOverviewSchema = z.object({
+  activeStudents: z.number().int().nonnegative(),
+  present: z.number().int().nonnegative(),
+  late: z.number().int().nonnegative(),
+  excused: z.number().int().nonnegative(),
+  sick: z.number().int().nonnegative(),
+  absent: z.number().int().nonnegative(),
+  unrecorded: z.number().int().nonnegative(),
+  arrivedCount: z.number().int().nonnegative(),
+  arrivedPercent: z.number().min(0).max(100),
+});
+export type DashboardTodayOverview = z.infer<typeof DashboardTodayOverviewSchema>;
+
+export const DashboardTrendPointSchema = z.object({
+  dateKey: DateKeySchema,
+  label: z.string().min(1),
+  arrivedCount: z.number().int().nonnegative(),
+  activeStudents: z.number().int().nonnegative(),
+  arrivedPercent: z.number().min(0).max(100),
+  present: z.number().int().nonnegative(),
+  late: z.number().int().nonnegative(),
+  excused: z.number().int().nonnegative(),
+  sick: z.number().int().nonnegative(),
+  absent: z.number().int().nonnegative(),
+  unrecorded: z.number().int().nonnegative(),
+});
+export type DashboardTrendPoint = z.infer<typeof DashboardTrendPointSchema>;
+
+export const DashboardResponseSchema = z.object({
+  scope: DashboardScopeSchema,
+  todayDateKey: DateKeySchema,
+  todayWeekday: WeekdaySchema,
+  academicYear: AcademicYearSchema,
+  lateThresholdTime: TimeHHmmSchema,
+  isSchoolDay: z.boolean(),
+  closedReasonType: AttendanceClosedReasonTypeSchema.nullable(),
+  holidayName: z.string().nullable(),
+  selectedClassId: z.string().nullable(),
+  visibleClasses: z.array(AttendanceVisibleClassSchema),
+  today: DashboardTodayOverviewSchema,
+  classesToday: z.array(DailySummaryClassBucketSchema),
+  trend30Days: z.array(DashboardTrendPointSchema),
+  arrivalHistogram: z.array(DailyArrivalBucketSchema),
+  hasAnyRecords: z.boolean(),
+});
+export type DashboardResponse = z.infer<typeof DashboardResponseSchema>;

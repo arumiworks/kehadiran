@@ -16,10 +16,18 @@ interface CachedToken {
 
 const tokenCache = new Map<string, CachedToken>();
 const discoveredDatabaseIds = new Map<string, string>();
+const tokenCacheResetHooks = new Set<() => void>();
+
+export function registerTokenCacheResetHook(hook: () => void): void {
+  tokenCacheResetHooks.add(hook);
+}
 
 export function clearGoogleTokenCache(): void {
   tokenCache.clear();
   discoveredDatabaseIds.clear();
+  for (const hook of tokenCacheResetHooks) {
+    hook();
+  }
 }
 
 export class FirestoreError extends Error {

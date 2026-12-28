@@ -1,7 +1,9 @@
+import Add from "@carbon/icons-react/es/Add";
 import DocumentPdf from "@carbon/icons-react/es/DocumentPdf";
 import Edit from "@carbon/icons-react/es/Edit";
 import {
   Button,
+  Checkbox,
   DataTableSkeleton,
   Select,
   SelectItem,
@@ -26,7 +28,7 @@ import { rowNumberForIndex } from "@shared/row-numbers";
 import type { SortDirection } from "@shared/students";
 import { useQuery } from "@tanstack/react-query";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AttendanceStatus } from "@/components/attendance-status";
 import { CursorPagination } from "@/components/cursor-pagination";
 import { Notice } from "@/components/notice";
@@ -41,6 +43,7 @@ import {
   formatAttendanceTime,
   todayDateKeyInTimeZone,
 } from "./attendance/format";
+import { RecordAbsenceDialog, type RecordAbsenceTarget } from "./attendance/record-absence-dialog";
 import { downloadClassReportPdf } from "./attendance/run-class-report-export";
 
 const attendanceTableFeatures = tableFeatures({});
@@ -76,6 +79,9 @@ const MOBILE_SORTS = [
 const EMPTY_ROWS: AttendanceListRow[] = [];
 const EMPTY_CLASSES: AttendanceVisibleClass[] = [];
 
+type RecordedRow = Extract<AttendanceListRow, { kind: "recorded" }>;
+type UnrecordedRow = Extract<AttendanceListRow, { kind: "unrecorded" }>;
+
 function sortFieldFromColumnId(columnId: string): AttendanceListSortField | null {
   if (columnId === "studentName" || columnId === "arrivalTime") {
     return columnId;
@@ -83,23 +89,50 @@ function sortFieldFromColumnId(columnId: string): AttendanceListSortField | null
   return null;
 }
 
-export function AttendancePage({ session }: { session: MePayload }) {
+export interface AttendancePageProps {
+  session: MePayload;
+  initialDateKey?: string;
+  initialClassId?: string;
+}
+
+export function AttendancePage({ session, initialDateKey, initialClassId }: AttendancePageProps) {
   const baseId = useId();
   const defaultDateKey = todayDateKeyInTimeZone(session.school.timezone);
 
-  const [dateKey, setDateKey] = useState(defaultDateKey);
-  const [classFilter, setClassFilter] = useState("all");
+  const [dateKey, setDateKey] = useState(initialDateKey || defaultDateKey);
+  const [classFilter, setClassFilter] = useState(initialClassId || "all");
   const [statusFilter, setStatusFilter] = useState<AttendanceListStatusFilter>("all");
   const [sortField, setSortField] = useState<AttendanceListSortField>("studentName");
   const [sortDir, setSortDir] = useState<SortDirection>("asc");
   const [pageSize, setPageSize] = useState<"25" | "50" | "100">("25");
   const [cursorStack, setCursorStack] = useState<string[]>([]);
   const [sortAnnouncement, setSortAnnouncement] = useState("");
-  const [correctingRow, setCorrectingRow] = useState<Extract<
-    AttendanceListRow,
-    { kind: "recorded" }
-  > | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [correctingRow, setCorrectingRow] = useState<RecordedRow | null>(null);
+  const [absenceTarget, setAbsenceTarget] = useState<RecordAbsenceTarget | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
+
+  const prevInitialDateKey = useRef(initialDateKey);
+  useEffect(() => {
+    if (prevInitialDateKey.current === initialDateKey) {
+      return;
+    }
+    prevInitialDateKey.current = initialDateKey;
+    setDateKey(initialDateKey || defaultDateKey);
+    setCursorStack([]);
+    setSelectedIds(new Set());
+  }, [defaultDateKey, initialDateKey]);
+
+  const prevInitialClassId = useRef(initialClassId);
+  useEffect(() => {
+    if (prevInitialClassId.current === initialClassId) {
+      return;
+    }
+    prevInitialClassId.current = initialClassId;
+    setClassFilter(initialClassId || "all");
+    setCursorStack([]);
+    setSelectedIds(new Set());
+  }, [initialClassId]);
 
   const currentCursor = cursorStack[cursorStack.length - 1];
   const queryDateKey = dateKey || defaultDateKey;
@@ -148,8 +181,48 @@ export function AttendancePage({ session }: { session: MePayload }) {
     if (!visibleClasses.some((cls) => cls.classId === classFilter)) {
       setClassFilter("all");
       setCursorStack([]);
+      setSelectedIds(new Set());
     }
   }, [classFilter, visibleClasses]);
+
+  const eligibleUnrecordedRows = useMemo(
+    () =>
+      pageRows.filter(
+        (row): row is UnrecordedRow => row.kind === "unrecorded" && Boolean(row.canRecordAbsence),
+      ),
+    [pageRows],
+  );
+  const hasSelectableRows = eligibleUnrecordedRows.length > 0;
+  const selectedRows = useMemo(
+    () => eligibleUnrecordedRows.filter((row) => selectedIds.has(row.studentId)),
+    [eligibleUnrecordedRows, selectedIds],
+  );
+  const allEligibleSelected =
+    hasSelectableRows && selectedRows.length === eligibleUnrecordedRows.length;
+  const someEligibleSelected =
+    selectedRows.length > 0 && selectedRows.length < eligibleUnrecordedRows.length;
+
+  const clearSelection = () => setSelectedIds(new Set());
+
+  const toggleStudentSelection = (studentId: string, checked: boolean) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (checked) {
+        next.add(studentId);
+      } else {
+        next.delete(studentId);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedIds(new Set(eligibleUnrecordedRows.map((row) => row.studentId)));
+    } else {
+      clearSelection();
+    }
+  };
 
   const hasActiveFilters =
     queryDateKey !== defaultDateKey || classFilter !== "all" || statusFilter !== "all";
@@ -158,6 +231,7 @@ export function AttendancePage({ session }: { session: MePayload }) {
     setSortField(field);
     setSortDir(direction);
     setCursorStack([]);
+    clearSelection();
     setSortAnnouncement(
       `Diurutkan menurut ${SORTABLE_COLUMN_LABELS[field]}, ${direction === "asc" ? "menaik" : "menurun"}.`,
     );
@@ -172,6 +246,7 @@ export function AttendancePage({ session }: { session: MePayload }) {
     setClassFilter("all");
     setStatusFilter("all");
     setCursorStack([]);
+    clearSelection();
   };
 
   const currentPage = cursorStack.length + 1;
@@ -180,6 +255,10 @@ export function AttendancePage({ session }: { session: MePayload }) {
   const columns = useMemo(
     () =>
       columnHelper.columns([
+        columnHelper.display({
+          id: "pickRow",
+          header: "Pilih",
+        }),
         columnHelper.display({
           id: "rowNo",
           header: "No.",
@@ -221,7 +300,15 @@ export function AttendancePage({ session }: { session: MePayload }) {
         columnHelper.display({
           id: "actions",
           header: "Tindakan",
-          cell: ({ row }) => <CorrectButton row={row.original} onCorrect={setCorrectingRow} />,
+          cell: ({ row }) => (
+            <RowActionButton
+              row={row.original}
+              onCorrect={setCorrectingRow}
+              onRecordAbsence={(unrecorded) =>
+                setAbsenceTarget({ mode: "single", row: unrecorded })
+              }
+            />
+          ),
         }),
       ]),
     [],
@@ -232,8 +319,18 @@ export function AttendancePage({ session }: { session: MePayload }) {
     columns,
     data: pageRows,
   });
-  // Kolom tindakan hanya tampil bagi staf yang boleh mengoreksi.
-  const showColumn = (columnId: string) => columnId !== "actions" || canCorrectAny;
+
+  // Kolom tindakan hanya tampil bagi staf yang boleh mengoreksi atau mencatat ketidakhadiran.
+  const showActionsColumn = canCorrectAny || hasSelectableRows;
+  const showColumn = (columnId: string) => {
+    if (columnId === "pickRow") {
+      return hasSelectableRows;
+    }
+    if (columnId === "actions") {
+      return showActionsColumn;
+    }
+    return true;
+  };
 
   const emptyMessage = (() => {
     if (visibleClasses.length === 0 && listQuery.isSuccess) {
@@ -304,6 +401,7 @@ export function AttendancePage({ session }: { session: MePayload }) {
           onChange={(event) => {
             setDateKey(event.target.value || defaultDateKey);
             setCursorStack([]);
+            clearSelection();
           }}
         />
         <Select
@@ -314,6 +412,7 @@ export function AttendancePage({ session }: { session: MePayload }) {
           onChange={(event) => {
             setClassFilter(event.target.value);
             setCursorStack([]);
+            clearSelection();
           }}
         >
           <SelectItem value="all" text="Semua kelas" />
@@ -329,6 +428,7 @@ export function AttendancePage({ session }: { session: MePayload }) {
           onChange={(event) => {
             setStatusFilter(event.target.value as AttendanceListStatusFilter);
             setCursorStack([]);
+            clearSelection();
           }}
         >
           {(Object.keys(STATUS_FILTER_LABELS) as AttendanceListStatusFilter[]).map((value) => (
@@ -343,6 +443,7 @@ export function AttendancePage({ session }: { session: MePayload }) {
           onChange={(event) => {
             setPageSize(event.target.value as "25" | "50" | "100");
             setCursorStack([]);
+            clearSelection();
           }}
         >
           <SelectItem value="25" text="25" />
@@ -407,6 +508,34 @@ export function AttendancePage({ session }: { session: MePayload }) {
 
       {listQuery.isSuccess && pageRows.length > 0 ? (
         <section aria-label="Daftar absensi" className="space-y-4">
+          {selectedRows.length > 0 ? (
+            <section
+              aria-label="Tindakan untuk siswa terpilih"
+              className="flex flex-wrap items-center justify-between gap-3 border-y border-border bg-surface px-4 py-3"
+            >
+              <p className="type-body tabular-nums">{selectedRows.length} siswa dipilih</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  kind="tertiary"
+                  size="md"
+                  renderIcon={Add}
+                  onClick={() =>
+                    setAbsenceTarget({
+                      mode: "bulk",
+                      dateKey: resolvedDateKey,
+                      rows: selectedRows,
+                    })
+                  }
+                >
+                  Catat status sekaligus
+                </Button>
+                <Button kind="ghost" size="md" onClick={clearSelection}>
+                  Batal pilih
+                </Button>
+              </div>
+            </section>
+          ) : null}
+
           <div className="space-y-4 md:hidden">
             <Select
               id={`${baseId}-mobile-sort`}
@@ -427,11 +556,27 @@ export function AttendancePage({ session }: { session: MePayload }) {
               {pageRows.map((item, index) => (
                 <li key={item.id} className="space-y-2 py-4">
                   <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <p className="type-item tabular-nums">
-                        {rowNumberForIndex(index, currentPage, currentPageSize)}. {item.studentName}
-                      </p>
-                      <p className="type-body text-muted-foreground">Kelas {item.className}</p>
+                    <div className="flex min-w-0 items-start gap-3">
+                      {item.kind === "unrecorded" && item.canRecordAbsence ? (
+                        <div className="shrink-0 pt-0.5">
+                          <Checkbox
+                            id={`${baseId}-mobile-pick-${item.studentId}`}
+                            labelText={`Pilih ${item.studentName}`}
+                            hideLabel
+                            checked={selectedIds.has(item.studentId)}
+                            onChange={(_event, { checked }) =>
+                              toggleStudentSelection(item.studentId, checked)
+                            }
+                          />
+                        </div>
+                      ) : null}
+                      <div className="min-w-0">
+                        <p className="type-item tabular-nums">
+                          {rowNumberForIndex(index, currentPage, currentPageSize)}.{" "}
+                          {item.studentName}
+                        </p>
+                        <p className="type-body text-muted-foreground">Kelas {item.className}</p>
+                      </div>
                     </div>
                     <div className="type-body flex shrink-0 flex-col items-end">
                       <AttendanceStatus status={recordedStatus(item)} />
@@ -445,7 +590,13 @@ export function AttendancePage({ session }: { session: MePayload }) {
                   <div className="type-body text-muted-foreground">
                     <RecordSource row={item} />
                   </div>
-                  <CorrectButton row={item} onCorrect={setCorrectingRow} />
+                  <RowActionButton
+                    row={item}
+                    onCorrect={setCorrectingRow}
+                    onRecordAbsence={(unrecorded) =>
+                      setAbsenceTarget({ mode: "single", row: unrecorded })
+                    }
+                  />
                 </li>
               ))}
             </ul>
@@ -459,6 +610,20 @@ export function AttendancePage({ session }: { session: MePayload }) {
                     {group.headers
                       .filter((header) => showColumn(header.column.id))
                       .map((header) => {
+                        if (header.column.id === "pickRow") {
+                          return (
+                            <TableHeader key={header.id} className="w-12">
+                              <Checkbox
+                                id={`${baseId}-table-pick-all`}
+                                labelText="Pilih semua siswa tanpa catatan di halaman ini"
+                                hideLabel
+                                checked={allEligibleSelected}
+                                indeterminate={someEligibleSelected}
+                                onChange={(_event, { checked }) => toggleSelectAll(checked)}
+                              />
+                            </TableHeader>
+                          );
+                        }
                         if (header.column.id === "rowNo") {
                           return (
                             <TableHeader key={header.id} className="w-12 text-right">
@@ -492,17 +657,38 @@ export function AttendancePage({ session }: { session: MePayload }) {
                     {row
                       .getAllCells()
                       .filter((cell) => showColumn(cell.column.id))
-                      .map((cell) =>
-                        cell.column.id === "rowNo" ? (
-                          <TableCell key={cell.id} className="w-12 text-right tabular-nums">
-                            {rowNumberForIndex(visibleIndex, currentPage, currentPageSize)}
-                          </TableCell>
-                        ) : (
+                      .map((cell) => {
+                        if (cell.column.id === "pickRow") {
+                          const original = row.original;
+                          return (
+                            <TableCell key={cell.id} className="w-12">
+                              {original.kind === "unrecorded" && original.canRecordAbsence ? (
+                                <Checkbox
+                                  id={`${baseId}-table-pick-${original.studentId}`}
+                                  labelText={`Pilih ${original.studentName}`}
+                                  hideLabel
+                                  checked={selectedIds.has(original.studentId)}
+                                  onChange={(_event, { checked }) =>
+                                    toggleStudentSelection(original.studentId, checked)
+                                  }
+                                />
+                              ) : null}
+                            </TableCell>
+                          );
+                        }
+                        if (cell.column.id === "rowNo") {
+                          return (
+                            <TableCell key={cell.id} className="w-12 text-right tabular-nums">
+                              {rowNumberForIndex(visibleIndex, currentPage, currentPageSize)}
+                            </TableCell>
+                          );
+                        }
+                        return (
                           <TableCell key={cell.id}>
                             <table.FlexRender cell={cell} />
                           </TableCell>
-                        ),
-                      )}
+                        );
+                      })}
                   </TableRow>
                 ))}
               </TableBody>
@@ -513,10 +699,14 @@ export function AttendancePage({ session }: { session: MePayload }) {
             page={cursorStack.length + 1}
             hasNext={nextCursor !== null}
             busy={listQuery.isFetching}
-            onPrevious={() => setCursorStack((prev) => prev.slice(0, -1))}
+            onPrevious={() => {
+              setCursorStack((prev) => prev.slice(0, -1));
+              clearSelection();
+            }}
             onNext={() => {
               if (nextCursor) {
                 setCursorStack((prev) => [...prev, nextCursor]);
+                clearSelection();
               }
             }}
           />
@@ -524,11 +714,14 @@ export function AttendancePage({ session }: { session: MePayload }) {
       ) : null}
 
       <CorrectionDialog row={correctingRow} onClose={() => setCorrectingRow(null)} />
+      <RecordAbsenceDialog
+        target={absenceTarget}
+        onClose={() => setAbsenceTarget(null)}
+        onSuccess={clearSelection}
+      />
     </>
   );
 }
-
-type RecordedRow = Extract<AttendanceListRow, { kind: "recorded" }>;
 
 function recordedStatus(row: AttendanceListRow) {
   return row.kind === "recorded" ? row.status : null;
@@ -548,25 +741,40 @@ function RecordSource({ row }: { row: AttendanceListRow }) {
   );
 }
 
-function CorrectButton({
+function RowActionButton({
   row,
   onCorrect,
+  onRecordAbsence,
 }: {
   row: AttendanceListRow;
   onCorrect: (row: RecordedRow) => void;
+  onRecordAbsence: (row: UnrecordedRow) => void;
 }) {
-  if (row.kind !== "recorded" || !row.canCorrect) {
-    return null;
+  if (row.kind === "recorded" && row.canCorrect) {
+    return (
+      <Button
+        kind="ghost"
+        size="md"
+        renderIcon={Edit}
+        aria-label={`Koreksi catatan ${row.studentName}`}
+        onClick={() => onCorrect(row)}
+      >
+        Koreksi
+      </Button>
+    );
   }
-  return (
-    <Button
-      kind="ghost"
-      size="md"
-      renderIcon={Edit}
-      aria-label={`Koreksi catatan ${row.studentName}`}
-      onClick={() => onCorrect(row)}
-    >
-      Koreksi
-    </Button>
-  );
+  if (row.kind === "unrecorded" && row.canRecordAbsence) {
+    return (
+      <Button
+        kind="ghost"
+        size="md"
+        renderIcon={Add}
+        aria-label={`Catat status ${row.studentName}`}
+        onClick={() => onRecordAbsence(row)}
+      >
+        Catat status
+      </Button>
+    );
+  }
+  return null;
 }

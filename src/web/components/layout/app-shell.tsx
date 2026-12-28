@@ -8,6 +8,7 @@ import Logout from "@carbon/icons-react/es/Logout";
 import QrCode from "@carbon/icons-react/es/QrCode";
 import Settings from "@carbon/icons-react/es/Settings";
 import {
+  Button,
   Content,
   Header,
   HeaderGlobalAction,
@@ -19,14 +20,19 @@ import {
   SideNavLink,
   SkipToContent,
 } from "@carbon/react";
+import { TZDate } from "@date-fns/tz";
 import type { StaffRole } from "@shared/domain";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { format } from "date-fns";
 import { type ReactNode, useState } from "react";
+import { AppModal } from "@/components/app-modal";
 import { BrandMark } from "@/components/brand-mark";
 import { toast } from "@/components/toast";
 import { hasAnyRole, logoutStaff, type MePayload } from "@/lib/auth";
 import { signOutFirebaseClient } from "@/lib/firebase-auth";
+import { clearLocalRoster, getPendingCountForStaff, loadLocalRoster } from "@/lib/scan-offline-db";
+import { flushScanQueue } from "@/lib/scan-sync";
 
 interface NavItem {
   to: string;
@@ -66,26 +72,73 @@ export function AppShell({ session, children }: AppShellProps) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [menuOpen, setMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [pendingLogoutCount, setPendingLogoutCount] = useState(0);
+  const [syncingBeforeLogout, setSyncingBeforeLogout] = useState(false);
 
   const visibleNav = NAV_ITEMS.filter(
     (item) => !item.roles || hasAnyRole(session.user.roles, item.roles),
   );
 
-  async function handleLogout() {
+  async function performLogout() {
     if (loggingOut) {
       return;
     }
     setLoggingOut(true);
     try {
       await Promise.all([logoutStaff(), signOutFirebaseClient()]);
+      await clearLocalRoster();
       queryClient.setQueryData(["me"], null);
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "setup-status" });
+      setLogoutModalOpen(false);
+      setPendingLogoutCount(0);
       toast.success("Anda sudah keluar.");
       await navigate({ to: "/login", replace: true });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Anda belum keluar. Coba lagi.");
     } finally {
       setLoggingOut(false);
+    }
+  }
+
+  async function handleLogout() {
+    if (loggingOut) {
+      return;
+    }
+    const pendingCount = await getPendingCountForStaff(session.user.uid);
+    if (pendingCount > 0) {
+      setPendingLogoutCount(pendingCount);
+      setLogoutModalOpen(true);
+      return;
+    }
+    await performLogout();
+  }
+
+  async function handleSyncThenLogout() {
+    if (syncingBeforeLogout || loggingOut) {
+      return;
+    }
+    setSyncingBeforeLogout(true);
+    try {
+      const localRoster = await loadLocalRoster();
+      const todayDateKey =
+        localRoster?.roster.dateKey ??
+        format(new TZDate(new Date(), session.school.timezone), "yyyy-MM-dd");
+      const result = await flushScanQueue({
+        staffUid: session.user.uid,
+        todayDateKey,
+      });
+      const remaining = await getPendingCountForStaff(session.user.uid);
+      if (result.status !== "idle" || remaining > 0) {
+        setPendingLogoutCount(remaining);
+        toast.error(
+          "Sebagian catatan belum terkirim. Periksa koneksi internet, atau keluar tanpa mengirim.",
+        );
+        return;
+      }
+      await performLogout();
+    } finally {
+      setSyncingBeforeLogout(false);
     }
   }
 
@@ -150,6 +203,47 @@ export function AppShell({ session, children }: AppShellProps) {
       >
         <div className="mx-auto max-w-6xl space-y-8">{children}</div>
       </Content>
+
+      <AppModal
+        open={logoutModalOpen}
+        title="Masih ada catatan belum dikirim"
+        locked={syncingBeforeLogout || loggingOut}
+        onClose={() => setLogoutModalOpen(false)}
+        footer={
+          <>
+            <Button
+              kind="ghost"
+              disabled={syncingBeforeLogout || loggingOut}
+              onClick={() => setLogoutModalOpen(false)}
+            >
+              Batal
+            </Button>
+            <Button
+              kind="secondary"
+              disabled={syncingBeforeLogout || loggingOut}
+              onClick={() => void performLogout()}
+            >
+              Keluar tanpa mengirim
+            </Button>
+            <Button
+              kind="primary"
+              disabled={syncingBeforeLogout || loggingOut}
+              onClick={() => void handleSyncThenLogout()}
+            >
+              {syncingBeforeLogout ? "Mengirim…" : "Kirim lalu keluar"}
+            </Button>
+          </>
+        }
+      >
+        <p className="type-body">
+          Ada <span className="tabular-nums">{pendingLogoutCount}</span> catatan kehadiran yang
+          belum terkirim. Kirim dulu agar langsung tersimpan di sekolah.
+        </p>
+        <p className="type-body text-muted-foreground">
+          Jika Anda keluar tanpa mengirim, catatan tetap aman di perangkat ini sampai Anda masuk
+          lagi.
+        </p>
+      </AppModal>
     </div>
   );
 }

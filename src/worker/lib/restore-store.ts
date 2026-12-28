@@ -6,6 +6,7 @@ import {
   manualBackupId,
   normalizeEmail,
 } from "../../shared/domain.ts";
+import { clearDashboardSummaryCache } from "./attendance-summary.ts";
 import {
   BACKUP_STORAGE_UNAVAILABLE_MESSAGE,
   type BackupActor,
@@ -358,8 +359,14 @@ async function deleteLiveDocsMissingFromSnapshot(
     }
   }
 
+  const summaryRows = await queryCollection(firestore, "attendanceSummaries");
+  for (const row of summaryRows) {
+    stalePaths.push(row.path);
+  }
+
   stalePaths.sort((left, right) => right.split("/").length - left.split("/").length);
   await deletePathsInChunks(firestore, stalePaths);
+  clearDashboardSummaryCache();
 }
 
 function studentIdFromPhotoKey(key: string, prefix: string): string | null {
