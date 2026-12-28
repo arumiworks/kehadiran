@@ -33,12 +33,16 @@ export type AttendanceRosterStudent = z.infer<typeof AttendanceRosterStudentSche
  * Any other existing status, including a homeroom correction that already has an arrival time,
  * stays as the record for the day.
  */
-export function rosterArrivalIsAlreadyFinal(
-  student: Pick<
+export function rosterArrivalIsAlreadyFinal<
+  T extends Pick<
     AttendanceRosterStudent,
     "recordedStatus" | "recordedSource" | "recordedArrivalTime"
   >,
-): boolean {
+>(
+  student: T,
+): student is T & {
+  recordedStatus: NonNullable<AttendanceRosterStudent["recordedStatus"]>;
+} {
   if (student.recordedStatus === null) {
     return false;
   }
