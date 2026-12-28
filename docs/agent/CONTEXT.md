@@ -7,7 +7,7 @@ This file is the **only mandatory read** when starting a session (D-91). Read [D
 - **PRIMA Absensi** is the student arrival app for **SMP Negeri 1 Dawe Kudus** (`arumiworks/kehadiran`).
 - **Decisions through D-95** are binding; all interview questions (W-03 through W-11) are closed.
 - **ABS-01 through ABS-33** are merged on `main` (through PR #37). Shipped features: online + local-first offline QR scanning (`prima-absensi-scan-v1` IndexedDB queue, batch sync, 5-wave scan prefetch), single/bulk unrecorded Izin/Sakit/Alfa on school days (arrival overrides with `changes` audit), daily `attendanceSummaries/{date}` (17:00 Asia/Jakarta cron) + lazy Recharts dashboard on Beranda, `/calendar` school calendar with `arumiworks/kalender` import and closed-day handling, class correction, recap parity, automatic `No.` row numbers, Excel/PDF/Option C JPG flyer exports, deduplicated monthly backups (`backups/photo-store/`, last day of month at 22:00 Asia/Jakarta), admin-only restore, and single/bulk student photos.
-- **Audit remediation stacked PR chain** (D-88 to D-95): PR #38 (`AUD-01`) -> PR #39 (`AUD-02`) -> PR #40 (`AUD-03`) -> PR #41 (`AUD-04`) -> PR #42 (`AUD-05`) -> PR #43 (`AUD-06`) -> PR #44 (`AUD-07`) -> current PR (`AUD-08`, alias cleanup, `DESIGN.md` token rule, secret-mapping docs). All 8 audit tasks are complete and await owner review/merge in order.
+- **Audit remediation series (D-88 to D-95):** All 8 PRs are merged on `main`: PR #38 (`AUD-01`), PR #46 (`AUD-02`, replacing auto-closed #39), PR #40 (`AUD-03`), PR #41 (`AUD-04`), PR #42 (`AUD-05`), PR #43 (`AUD-06`), PR #44 (`AUD-07`), and PR #45 (`AUD-08`). No planned tasks remain open in [TASKS.md](TASKS.md).
 
 ## Stack and design
 
