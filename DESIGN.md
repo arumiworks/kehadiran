@@ -16,6 +16,7 @@ Use Carbon first, plain HTML second, and a component of our own last. Do not add
 | `src/web/__tests__/scan-offline.test.tsx`       | Tests ABS-28 local-first scan queueing, reload flush, `"Perlu diperiksa"`, colleague isolation, stale next-day transition, and sign-out warning modal              |
 | `src/web/__tests__/dashboard.test.tsx`          | Tests ABS-30 Beranda dashboard questions, `"Lihat sebagai tabel"` toggles, closed-day mode, empty state, and duty-teacher scope                                    |
 | `src/web/__tests__/attendance-absence.test.tsx` | Tests ABS-32 single and bulk unrecorded absence recording modal, permissions, and Indonesian copy                                                                  |
+| `src/web/__tests__/reports-flyer.test.tsx`      | Tests ABS-31 closed-day and range-mode flyer button disabling, Indonesian hints, and `downloadFlyerJpg` rejection on closed days                                   |
 
 A Carbon part needs its styles in `carbon.scss` before it can be used (including sub-modules such as `data-table/sort` and `data-table/skeleton`, which `data-table` does not bundle, and `progress-bar` for bulk photo upload). Load only the parts a screen uses.
 
@@ -37,9 +38,9 @@ A Carbon part needs its styles in `carbon.scss` before it can be used (including
 
 ## Type
 
-IBM Plex Sans for all staff screens. Use the `type-*` classes: `type-student` for the name on a scan result, `type-page` for the page title, `type-section`, `type-item`, `type-body`, and `type-help`. Do not set a font size by hand.
+IBM Plex Sans for all staff screens, the Option C recap flyer (D-86), and the report PDFs (embedded static TTF files in `public/fonts/ibm-plex-sans-{regular,semibold}.ttf`). Use the `type-*` classes: `type-student` for the name on a scan result, `type-page` for the page title, `type-section`, `type-item`, `type-body`, and `type-help`. Do not set a font size by hand.
 
-Plus Jakarta Sans stays loaded for the QR cards, the recap PDF, and the flyer. Those printed files did not change.
+Plus Jakarta Sans stays loaded for student QR cards (`src/web/lib/student-qr-cards.ts`) only.
 
 ## Actions
 

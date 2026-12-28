@@ -6,12 +6,19 @@ import ExcelJS from "exceljs";
 import { describe, expect, it, vi } from "vitest";
 import { archiveExportFile } from "@/lib/export-archive";
 import { slugifyExportPart } from "@/lib/export-download";
-import { buildFlyerCopy } from "@/lib/report-flyer";
+import {
+  buildFlyerCopy,
+  computeFlyerLayout,
+  FLYER_BASE_HEIGHT,
+  FLYER_CONTENT_WIDTH,
+  FLYER_WIDTH,
+} from "@/lib/report-flyer";
 import {
   buildClassesPdfBlob,
   buildClassReportPdfBlob,
   buildRecapPdfBlob,
   buildStudentsPdfBlob,
+  resetPdfFontCacheForTest,
 } from "@/lib/report-pdf";
 import { buildRecapXlsxBlob } from "@/lib/report-xlsx";
 
@@ -377,5 +384,318 @@ describe("Generator ekspor ABS-09", () => {
     ).rejects.toThrow(/Layanan sekolah sedang tidak bisa dihubungi|Arsip laporan gagal disimpan/);
 
     vi.unstubAllGlobals();
+  });
+});
+
+function makeClassRows(count: number): {
+  rows: AttendanceReportRow[];
+  totals: AttendanceReportTotals;
+} {
+  const rows: AttendanceReportRow[] = [];
+  const totals: AttendanceReportTotals = {
+    present: 0,
+    late: 0,
+    excused: 0,
+    sick: 0,
+    absent: 0,
+    unrecorded: 0,
+    recordedCount: 0,
+    totalArrivals: 0,
+  };
+  const sections = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"];
+  for (let index = 0; index < count; index += 1) {
+    const grade = 7 + Math.floor(index / sections.length);
+    const section = sections[index % sections.length] ?? "A";
+    const className = `${grade}${section}`;
+    const present = 25 + (index % 4);
+    const late = 1 + (index % 3);
+    const excused = index % 2 === 0 ? 1 : 0;
+    const sick = index % 3 === 0 ? 1 : 0;
+    const absent = index % 7 === 0 ? 1 : 0;
+    const unrecorded = index % 5 === 0 ? 1 : 0;
+    const recordedCount = present + late + excused + sick + absent;
+    const totalArrivals = present + late;
+    rows.push({
+      dateKey: "2026-06-04",
+      classId: `2025-2026_${className.toLowerCase()}`,
+      className,
+      present,
+      late,
+      excused,
+      sick,
+      absent,
+      unrecorded,
+      recordedCount,
+      totalArrivals,
+    });
+    totals.present += present;
+    totals.late += late;
+    totals.excused += excused;
+    totals.sick += sick;
+    totals.absent += absent;
+    totals.unrecorded += unrecorded;
+    totals.recordedCount += recordedCount;
+    totals.totalArrivals += totalArrivals;
+  }
+  return { rows, totals };
+}
+
+function assertCleanLayout(layout: ReturnType<typeof computeFlyerLayout>): void {
+  expect(layout.width).toBe(FLYER_WIDTH);
+  expect(layout.height).toBeGreaterThanOrEqual(FLYER_BASE_HEIGHT);
+
+  let prevSegEnd = layout.contentX - 1;
+  for (const seg of layout.bar.segments) {
+    expect(seg.width).toBeGreaterThanOrEqual(4);
+    expect(seg.x).toBeGreaterThanOrEqual(prevSegEnd);
+    expect(seg.x + seg.width).toBeLessThanOrEqual(layout.contentX + FLYER_CONTENT_WIDTH + 0.01);
+    prevSegEnd = seg.x + seg.width;
+  }
+
+  for (const block of layout.tableBlocks) {
+    let prevColEnd = block.x;
+    for (const col of block.columns) {
+      expect(col.x).toBeGreaterThanOrEqual(prevColEnd - 0.01);
+      prevColEnd = col.x + col.width;
+    }
+    expect(prevColEnd).toBeCloseTo(block.x + block.width, 2);
+
+    let prevRowBottom = layout.tableHeaderBottom;
+    for (const row of block.rows) {
+      expect(row.y).toBeGreaterThanOrEqual(prevRowBottom - 0.01);
+      expect(row.y + row.height).toBeLessThanOrEqual(layout.footer.ruleY);
+      prevRowBottom = row.y + row.height;
+    }
+  }
+
+  let prevSingleBottom = layout.bar.bottomRuleY;
+  for (const item of layout.singleStatusRows) {
+    expect(item.y).toBeGreaterThanOrEqual(prevSingleBottom);
+    expect(item.y + item.height).toBeLessThanOrEqual(layout.footer.ruleY);
+    prevSingleBottom = item.y + item.height;
+  }
+}
+
+describe("Flyer Opsi C dan PDF Carbon IBM Plex Sans (ABS-31)", () => {
+  it("menyamakan total flyer dengan rekap dan memuat metadata Opsi C tanpa nama atau NISN", () => {
+    const { rows, totals } = makeClassRows(24);
+    const totalStudents =
+      totals.present +
+      totals.late +
+      totals.excused +
+      totals.sick +
+      totals.absent +
+      totals.unrecorded;
+    const copy = buildFlyerCopy({
+      schoolName: "SMP Negeri 1 Dawe Kudus",
+      dateKey: "2026-06-04",
+      dateLabel: "Kamis, 4 Juni 2026",
+      scopeLabel: "Semua kelas",
+      generatedAtLabel: "4 Juni 2026, 08.15 WIB",
+      logoDataUrl: TINY_PNG,
+      totals,
+      classRows: rows,
+    });
+
+    expect(copy.statusLines).toEqual([
+      { label: "Hadir", value: String(totals.present) },
+      { label: "Terlambat", value: String(totals.late) },
+      { label: "Izin", value: String(totals.excused) },
+      { label: "Sakit", value: String(totals.sick) },
+      { label: "Alfa", value: String(totals.absent) },
+      { label: "Belum ada catatan", value: String(totals.unrecorded) },
+    ]);
+    expect(copy.totalArrivalsLine).toBe(`Total kedatangan ${totals.totalArrivals}`);
+    expect(copy.arrivalSummaryLine).toBe(
+      `${totals.totalArrivals} dari ${totalStudents} siswa datang`,
+    );
+    expect(copy.proportionCaption).toBe(`Proporsi dari ${totalStudents} siswa aktif`);
+    expect(copy.classCountLabel).toBe("24 kelas");
+    expect(copy.generatedAtLine).toBe("Dibuat 4 Juni 2026, 08.15 WIB");
+    expect(copy.allText.join("\n")).not.toMatch(/NISN/i);
+    expect(copy.allText.join("\n")).not.toContain("Aisyah Putri Ramadhani");
+  });
+
+  it("menghitung tata letak bebas tumpang tindih untuk 1, 12, 16, 17, 24, dan 33 kelas", () => {
+    const single = makeClassRows(1);
+    const singleLayout = computeFlyerLayout({
+      schoolName: "SMP Negeri 1 Dawe Kudus",
+      dateKey: "2026-06-04",
+      dateLabel: "Kamis, 4 Juni 2026",
+      scopeLabel: "Kelas 7A",
+      logoDataUrl: TINY_PNG,
+      totals: single.totals,
+      classRows: single.rows,
+    });
+    expect(singleLayout.tableColumns).toBe(0);
+    expect(singleLayout.height).toBe(FLYER_BASE_HEIGHT);
+    expect(singleLayout.singleStatusRows).toHaveLength(6);
+    assertCleanLayout(singleLayout);
+
+    for (const [count, expectedCols, expectExpanded] of [
+      [1, 1, false],
+      [12, 1, false],
+      [16, 1, false],
+      [17, 2, false],
+      [24, 2, false],
+      [33, 2, true],
+    ] as const) {
+      const sample = makeClassRows(count);
+      const layout = computeFlyerLayout({
+        schoolName: "SMP Negeri 1 Dawe Kudus",
+        dateKey: "2026-06-04",
+        dateLabel: "Kamis, 4 Juni 2026",
+        scopeLabel: "Semua kelas",
+        logoDataUrl: TINY_PNG,
+        totals: sample.totals,
+        classRows: sample.rows,
+      });
+      expect(layout.tableColumns).toBe(expectedCols);
+      if (expectExpanded) {
+        expect(layout.height).toBeGreaterThan(FLYER_BASE_HEIGHT);
+      } else {
+        expect(layout.height).toBe(FLYER_BASE_HEIGHT);
+      }
+      assertCleanLayout(layout);
+    }
+
+    const withBreaks = makeClassRows(24);
+    const breakLayout = computeFlyerLayout({
+      schoolName: "SMP Negeri 1 Dawe Kudus",
+      dateKey: "2026-06-04",
+      dateLabel: "Kamis, 4 Juni 2026",
+      scopeLabel: "Semua kelas",
+      logoDataUrl: TINY_PNG,
+      totals: withBreaks.totals,
+      classRows: withBreaks.rows,
+    });
+    const allBlockRows = breakLayout.tableBlocks.flatMap((block) => block.rows);
+    expect(allBlockRows.some((item) => item.gradeBreak)).toBe(true);
+    const row8a = allBlockRows.find((item) => item.row.className === "8A");
+    const row9a = allBlockRows.find((item) => item.row.className === "9A");
+    expect(row8a?.gradeBreak).toBe(true);
+    expect(row9a?.gradeBreak).toBe(true);
+  });
+
+  it("menangani batas persentase nol datang, semua datang, 999 dari 1000, dan sekolah kosong", () => {
+    const baseInput = {
+      schoolName: "SMP Negeri 1 Dawe Kudus",
+      dateKey: "2026-06-04",
+      dateLabel: "Kamis, 4 Juni 2026",
+      scopeLabel: "Semua kelas",
+      logoDataUrl: TINY_PNG,
+      classRows: RECAP_ROWS,
+    };
+
+    const zeroArrivals = buildFlyerCopy({
+      ...baseInput,
+      totals: {
+        present: 0,
+        late: 0,
+        excused: 1,
+        sick: 1,
+        absent: 0,
+        unrecorded: 8,
+        recordedCount: 2,
+        totalArrivals: 0,
+      },
+    });
+    expect(zeroArrivals.arrivalPercentLabel).toBe("0%");
+
+    const allArrived = buildFlyerCopy({
+      ...baseInput,
+      totals: {
+        present: 28,
+        late: 2,
+        excused: 0,
+        sick: 0,
+        absent: 0,
+        unrecorded: 0,
+        recordedCount: 30,
+        totalArrivals: 30,
+      },
+    });
+    expect(allArrived.arrivalPercentLabel).toBe("100%");
+
+    const almostAll = buildFlyerCopy({
+      ...baseInput,
+      totals: {
+        present: 999,
+        late: 0,
+        excused: 1,
+        sick: 0,
+        absent: 0,
+        unrecorded: 0,
+        recordedCount: 1000,
+        totalArrivals: 999,
+      },
+    });
+    expect(almostAll.arrivalPercentLabel).toBe("99,9%");
+
+    const emptyTotals: AttendanceReportTotals = {
+      present: 0,
+      late: 0,
+      excused: 0,
+      sick: 0,
+      absent: 0,
+      unrecorded: 0,
+      recordedCount: 0,
+      totalArrivals: 0,
+    };
+    const emptyCopy = buildFlyerCopy({ ...baseInput, totals: emptyTotals, classRows: [] });
+    const emptyLayout = computeFlyerLayout({ ...baseInput, totals: emptyTotals, classRows: [] });
+    expect(emptyCopy.arrivalPercentLabel).toBe("0%");
+    expect(emptyLayout.bar.segments).toEqual([]);
+  });
+
+  it("menyematkan font IBM Plex Sans TTF asli ke dalam PDF rekap", async () => {
+    const regularBytes = readFileSync(
+      fileURLToPath(new URL("../../../public/fonts/ibm-plex-sans-regular.ttf", import.meta.url)),
+    );
+    const semiboldBytes = readFileSync(
+      fileURLToPath(new URL("../../../public/fonts/ibm-plex-sans-semibold.ttf", import.meta.url)),
+    );
+
+    resetPdfFontCacheForTest();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("ibm-plex-sans-regular.ttf")) {
+          return new Response(regularBytes, {
+            status: 200,
+            headers: { "Content-Type": "font/ttf" },
+          });
+        }
+        if (url.endsWith("ibm-plex-sans-semibold.ttf")) {
+          return new Response(semiboldBytes, {
+            status: 200,
+            headers: { "Content-Type": "font/ttf" },
+          });
+        }
+        return new Response("Not found", { status: 404 });
+      }),
+    );
+
+    try {
+      const blob = await buildRecapPdfBlob({
+        schoolName: "SMP Negeri 1 Dawe Kudus",
+        academicYear: "2025/2026",
+        fromDate: "2026-06-04",
+        toDate: "2026-06-04",
+        classLabel: "Semua kelas",
+        generatedAtLabel: "4 Juni 2026, 08.15",
+        logoDataUrl: TINY_PNG,
+        totals: TOTALS,
+        rows: RECAP_ROWS,
+      });
+      expect(blob.type).toBe("application/pdf");
+      const raw = Buffer.from(await blob.arrayBuffer()).toString("latin1");
+      expect(raw.startsWith("%PDF-")).toBe(true);
+      expect(raw).toContain("IBMPlexSans");
+    } finally {
+      vi.unstubAllGlobals();
+      resetPdfFontCacheForTest();
+    }
   });
 });

@@ -2,12 +2,14 @@ import DocumentPdf from "@carbon/icons-react/es/DocumentPdf";
 import Image from "@carbon/icons-react/es/Image";
 import TableIcon from "@carbon/icons-react/es/Table";
 import { Button } from "@carbon/react";
+import type { ClosedDaySummary } from "@shared/calendar";
 import { canExportFlyerAllClasses, canExportKind } from "@shared/exports";
 import type { AttendanceReportSortField } from "@shared/reports";
 import type { SortDirection } from "@shared/students";
 import { useState } from "react";
 import { toast } from "@/components/toast";
 import type { MePayload } from "@/lib/auth";
+import { formatClosedDayFlyerReason } from "./format";
 import {
   downloadFlyerJpg,
   downloadRecapPdf,
@@ -34,6 +36,7 @@ interface ReportExportPanelProps {
   sortDir: SortDirection;
   filterError: string | null;
   exportReady: boolean;
+  closedDay?: ClosedDaySummary | null;
 }
 
 export function ReportExportPanel({
@@ -48,6 +51,7 @@ export function ReportExportPanel({
   sortDir,
   filterError,
   exportReady,
+  closedDay = null,
 }: ReportExportPanelProps) {
   const [busyKind, setBusyKind] = useState<ReportExportKind | null>(null);
   const roles = session.user.roles;
@@ -57,11 +61,13 @@ export function ReportExportPanel({
   const flyerAllClasses = canExportFlyerAllClasses(roles);
   const flyerNeedsClass = classFilter === "all" && !flyerAllClasses;
   const flyerBlockedByRange = periodMode !== "single";
+  const flyerBlockedByClosedDay = periodMode === "single" && Boolean(closedDay);
   const flyerDisabled =
     Boolean(filterError) ||
     !exportReady ||
     busyKind !== null ||
     flyerBlockedByRange ||
+    flyerBlockedByClosedDay ||
     flyerNeedsClass;
   const recapDisabled = Boolean(filterError) || !exportReady || busyKind !== null;
 
@@ -109,9 +115,11 @@ export function ReportExportPanel({
     ? null
     : flyerBlockedByRange
       ? "Flyer hanya bisa dibuat untuk satu tanggal."
-      : flyerNeedsClass
-        ? "Pilih satu kelas untuk mengunduh flyer."
-        : null;
+      : flyerBlockedByClosedDay && closedDay
+        ? formatClosedDayFlyerReason(closedDay)
+        : flyerNeedsClass
+          ? "Pilih satu kelas untuk mengunduh flyer."
+          : null;
 
   const buttons = [
     {

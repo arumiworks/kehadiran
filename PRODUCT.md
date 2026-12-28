@@ -18,7 +18,7 @@ Staff of SMP Negeri 1 Dawe Kudus. Students have no accounts and do not open the 
 
 One staff member may hold several roles at once.
 
-Roles, tasks, and limits come from decisions D-01 through D-85 (remaining planned work is ABS-31 in `docs/absensi/plans/flyer.md`). The usage scenes, a bright corridor, a duty-teacher phone, and a TU or admin laptop, come from the UI brief and are marked as inference.
+Roles, tasks, and limits come from decisions D-01 through D-86. The usage scenes, a bright corridor, a duty-teacher phone, and a TU or admin laptop, come from the UI brief and are marked as inference.
 
 ## Product Purpose
 
@@ -39,12 +39,12 @@ One school, five staff roles, a NISN QR code, and one arrival record per day. St
 - School calendar: admin menu (`/calendar`) for national holidays and joint leave imported from `arumiworks/kalender`, school-policy days off, and `"Tetap masuk"` overrides. Closed days never count students as Alfa or unrecorded.
 - Administration: school settings, logo upload, staff accounts, homeroom assignment, backups (with deduplicated `backups/photo-store/`), and restore (including legacy backups). Admin can create a backup now, see the latest backup, and download files. The system also creates a backup on the last day of each month at 22:00. Backups are kept for 3 years. Admin can restore a stored backup after a safety backup and by typing the school name.
 - Class attendance: a table with `No.` row numbers for one date, class and status filters, URL search params (`dateKey`, `classId`), sort by name or arrival time, homeroom correction form, and single or bulk Izin, Sakit, or Alfa recording for unrecorded students on school days (with arrival override if scanned later).
-- Recap: counts for Present, Late, Excused, Sick, Absent, and students with no record, reading the same daily summaries as the dashboard. Staff can download Excel, PDF (with `No.` row numbers and closed-day notes), and a JPG flyer for the current filter.
+- Recap: counts for Present, Late, Excused, Sick, Absent, and students with no record, reading the same daily summaries as the dashboard. Staff can download Excel, PDF (Carbon white palette with embedded IBM Plex Sans TTF, `No.` row numbers, and closed-day notes), and the Option C **Matriks Dua Zona** JPG flyer (disabled with a reason on closed days) for the current filter.
 - Class report PDF from `/attendance`. Student list and class list PDFs from `/students` for TU and admin.
 
 ## Capabilities and Constraints
 
-Already shipped: sign-in, bootstrap, shell, home dashboard with lazy Carbon Charts, scan (with lighter parallel prefetch, aggregation counts, and local-first offline queue), student data, single and bulk student photos, school calendar with national holiday import, administration, class attendance, correction and unrecorded absence recording (single/bulk) with a required reason, attendance recap with closed-day handling and dashboard parity, automatic `No.` row numbers across tables/Excel/PDF, refreshed Carbon release covers and share image, and Excel, PDF, and JPG downloads. Class report PDF, student list PDF, and class list PDF can be downloaded by the allowed roles. Admin can create a backup, see the backup list, download files, and restore a stored backup. The system creates a daily attendance summary at 17:00 and a monthly backup with deduplicated student photos kept for 3 years.
+Already shipped: sign-in, bootstrap, shell, home dashboard with lazy Carbon Charts, scan (with lighter parallel prefetch, aggregation counts, and local-first offline queue), student data, single and bulk student photos, school calendar with national holiday import, administration, class attendance, correction and unrecorded absence recording (single/bulk) with a required reason, attendance recap with closed-day handling and dashboard parity, automatic `No.` row numbers across tables/Excel/PDF, refreshed Carbon release covers and share image, Option C recap flyer (closed-day guarded), Carbon/IBM Plex Sans report PDFs, and Excel downloads. Class report PDF, student list PDF, and class list PDF can be downloaded by the allowed roles. Admin can create a backup, see the backup list, download files, and restore a stored backup. The system creates a daily attendance summary at 17:00 and a monthly backup with deduplicated student photos kept for 3 years.
 
 The user confirmed the laptop and phone camera field test and the school print check already worked. The full task list is in `docs/agent/TASKS.md`.
 
@@ -54,7 +54,7 @@ Staff interface copy is plain Indonesian and addresses staff as "Anda". Dates lo
 
 Sample data in screens, logs, and screenshots must be fictional. Do not create a video unless the user explicitly asks for one.
 
-Inference for this product: the app is used outdoors and in classrooms, so the interface is light. Staff screens use the Carbon white theme with IBM Plex Sans and Carbon icons (D-67). Plus Jakarta Sans stays for printed files only. [DESIGN.md](DESIGN.md) holds the screen rules.
+Inference for this product: the app is used outdoors and in classrooms, so the interface is light. Staff screens use the Carbon white theme with IBM Plex Sans and Carbon icons (D-67). The Option C recap flyer and report PDFs also use IBM Plex Sans (D-86); Plus Jakarta Sans stays for student QR cards only. [DESIGN.md](DESIGN.md) holds the screen rules.
 
 ## Brand Commitments
 
@@ -68,7 +68,7 @@ Inference for this product: the app is used outdoors and in classrooms, so the i
 ## Evidence on Hand
 
 - Square emblem: `public/brand/logo-smp-1-dawe-square.png`, `public/favicon.png`, `public/apple-touch-icon.png`
-- Fonts: IBM Plex Sans from Fontsource for staff screens, and `public/fonts/plus-jakarta-sans-latin.woff2` plus `plus-jakarta-sans-latin-ext.woff2` for printed files
+- Fonts: IBM Plex Sans from Fontsource for staff screens and the recap flyer, static `public/fonts/ibm-plex-sans-regular.ttf` plus `ibm-plex-sans-semibold.ttf` for report PDFs, and `public/fonts/plus-jakarta-sans-latin.woff2` plus `plus-jakarta-sans-latin-ext.woff2` for student QR cards
 - PRIMA landscape logo: `public/brand/logo-prima-landscape.png`
 - Testimonials and usage numbers: none, and they must not be invented
 - Student photos: only files uploaded by TU or admin. Do not invent a student photo.
