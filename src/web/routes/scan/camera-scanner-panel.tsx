@@ -1,8 +1,9 @@
-import Camera from "@carbon/icons-react/es/Camera";
-import StopOutline from "@carbon/icons-react/es/StopOutline";
-import { Button, InlineLoading, Select, SelectItem } from "@carbon/react";
+import { Camera, Square } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { SelectField } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
+import { Button } from "@/components/ui/button";
+import { InlineSpinner } from "@/components/ui/spinner";
 import {
   buildCameraErrorInfo,
   type CameraErrorInfo,
@@ -238,7 +239,7 @@ export function CameraScannerPanel({ disabled, onQrDetected }: CameraScannerPane
         Kamera
       </h2>
 
-      <div className="relative aspect-4/3 w-full overflow-hidden bg-inverse text-inverse-foreground">
+      <div className="relative aspect-4/3 w-full overflow-hidden rounded-lg bg-inverse text-inverse-foreground">
         <video
           ref={videoRef}
           playsInline
@@ -292,10 +293,10 @@ export function CameraScannerPanel({ disabled, onQrDetected }: CameraScannerPane
       ) : null}
 
       {cameras.length > 1 ? (
-        <Select
+        <SelectField
           id={selectId}
           name="cameraDevice"
-          labelText="Kamera yang dipakai"
+          label="Kamera yang dipakai"
           value={selectedDeviceId}
           disabled={disabled || cameraState === "starting"}
           onChange={(event) => {
@@ -307,28 +308,26 @@ export function CameraScannerPanel({ disabled, onQrDetected }: CameraScannerPane
           }}
         >
           {cameras.map((camera) => (
-            <SelectItem key={camera.deviceId} value={camera.deviceId} text={camera.label} />
+            <option key={camera.deviceId} value={camera.deviceId}>
+              {camera.label}
+            </option>
           ))}
-        </Select>
+        </SelectField>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-4">
         {isRunning ? (
-          <Button kind="tertiary" renderIcon={StopOutline} onClick={stopCamera}>
+          <Button variant="outline" onClick={stopCamera}>
+            <Square aria-hidden="true" />
             Hentikan kamera
           </Button>
         ) : (
-          <Button renderIcon={Camera} disabled={disabled} onClick={() => void startCamera()}>
+          <Button disabled={disabled} onClick={() => void startCamera()}>
+            <Camera aria-hidden="true" />
             {cameraState === "error" ? "Coba mulai lagi" : "Mulai kamera"}
           </Button>
         )}
-        {cameraState === "starting" ? (
-          <InlineLoading
-            className="w-auto"
-            description="Menyiapkan kamera…"
-            iconDescription="Memuat"
-          />
-        ) : null}
+        {cameraState === "starting" ? <InlineSpinner description="Menyiapkan kamera…" /> : null}
       </div>
     </section>
   );

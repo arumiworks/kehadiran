@@ -1,74 +1,82 @@
 # Design guide: PRIMA Absensi
 
-Staff screens use [Carbon](https://carbondesignsystem.com/) in the white theme (D-67). Carbon decides how a control looks and behaves. This guide holds only what Carbon does not decide.
+Staff screens use **shadcn/studio** (full React with Radix UI, Lucide icons, `class-variance-authority`, `tw-animate-css`, and lazy Recharts) in the **default neutral monochrome** light theme (D-87, replacing Carbon from D-67). Clean every screen with `deslop-ui` (`.agents/skills/deslop-ui/SKILL.md`). This guide wins when Impeccable conflicts.
 
-Use Carbon first, plain HTML second, and a component of our own last. Do not add another component library, icon set, colour, shadow, or rounded corner.
+Use the local shadcn/studio primitives in `src/web/components/ui/` first, plain semantic HTML second, and custom components last. Do not reintroduce Carbon (`@carbon/*`, `carbon.scss`, `sass`, `.cds--*`), another UI library, gradients, decorative badges, or colored left-border accents.
 
 ## Where things are
 
-| File                                            | Holds                                                                                                                                                              |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/web/carbon.scss`                           | The Carbon parts we load, the white theme, attendance colours, and the `type-*` classes                                                                            |
-| `src/web/styles.css`                            | Fonts and the Tailwind names that point at Carbon tokens                                                                                                           |
-| `src/web/components/`                           | The few shared parts: `PageHeader`, `Notice`, `AppModal`, `AttendanceStatus`, `EmptyState`, `Facts`, `SortHeader`, `CursorPagination`, `BrandMark`, `StudentPhoto` |
-| `src/web/__tests__/screens.test.tsx`            | Opens every screen with fictional data and checks the rules marked "tested" below                                                                                  |
-| `src/web/__tests__/scan-camera.test.tsx`        | Tests the Carbon `/scan` camera lifecycle, QR decode, camera switching, denied permission, holiday lockout, and single-primary-button network retry                |
-| `src/web/__tests__/scan-offline.test.tsx`       | Tests ABS-28 local-first scan queueing, reload flush, `"Perlu diperiksa"`, colleague isolation, stale next-day transition, and sign-out warning modal              |
-| `src/web/__tests__/dashboard.test.tsx`          | Tests ABS-30 Beranda dashboard questions, `"Lihat sebagai tabel"` toggles, closed-day mode, empty state, and duty-teacher scope                                    |
-| `src/web/__tests__/attendance-absence.test.tsx` | Tests ABS-32 single and bulk unrecorded absence recording modal, permissions, and Indonesian copy                                                                  |
-| `src/web/__tests__/reports-flyer.test.tsx`      | Tests ABS-31 closed-day and range-mode flyer button disabling, Indonesian hints, and `downloadFlyerJpg` rejection on closed days                                   |
-
-A Carbon part needs its styles in `carbon.scss` before it can be used (including sub-modules such as `data-table/sort` and `data-table/skeleton`, which `data-table` does not bundle, and `progress-bar` for bulk photo upload). Load only the parts a screen uses.
+| File                                            | Holds                                                                                                                                                                                                                                                                           |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components.json`                               | shadcn/studio config (`style: "new-york"`, `baseColor: "neutral"`, `iconLibrary: "lucide"`, `tailwind.css: "src/web/styles.css"`)                                                                                                                                               |
+| `src/web/styles.css`                            | Font faces, neutral monochrome variables, semantic attendance status tokens, `@theme inline`, `.type-*` classes, `.app-scroller` scrollbar styling, and `prefers-reduced-motion`                                                                                                |
+| `src/web/components/ui/`                        | 21 Radix-backed shadcn/studio primitives: `alert`, `badge`, `button`, `card`, `chart`, `checkbox`, `dialog`, `dropdown-menu`, `input`, `label`, `native-select`, `progress`, `radio-group`, `separator`, `sheet`, `skeleton`, `spinner`, `table`, `tabs`, `textarea`, `tooltip` |
+| `src/web/components/form-fields.tsx`            | Composed accessible form fields: `TextField`, `PasswordField`, `SearchField`, `SelectField`, `TextareaField`, `CheckboxField`, `FilePickerButton`                                                                                                                               |
+| `src/web/components/`                           | Shared domain parts: `PageHeader`, `Notice`, `AppModal`, `AttendanceStatus`, `EmptyState`, `Facts`, `SortHeader`, `CursorPagination`, `BrandMark`, `StudentPhoto`, `toast`, and `layout/app-shell`                                                                              |
+| `src/web/__tests__/screens.test.tsx`            | Opens every screen with fictional data and checks plain Indonesian copy, single primary action, zero `.cds--*` remnants, labels, and duplicate IDs                                                                                                                              |
+| `src/web/__tests__/scan-camera.test.tsx`        | Tests the `/scan` camera lifecycle, QR decode, camera switching, denied permission, holiday lockout, and single-primary-button network retry                                                                                                                                    |
+| `src/web/__tests__/scan-offline.test.tsx`       | Tests ABS-28 local-first scan queueing, reload flush, `"Perlu diperiksa"`, colleague isolation, stale next-day transition, and sign-out warning modal                                                                                                                           |
+| `src/web/__tests__/dashboard.test.tsx`          | Tests ABS-30 Beranda dashboard questions, `"Lihat sebagai tabel"` toggles, closed-day mode, empty state, and duty-teacher scope                                                                                                                                                 |
+| `src/web/__tests__/attendance-absence.test.tsx` | Tests ABS-32 single and bulk unrecorded absence recording modal, permissions, and Indonesian copy                                                                                                                                                                               |
+| `src/web/__tests__/reports-flyer.test.tsx`      | Tests ABS-31 closed-day and range-mode flyer button disabling, Indonesian hints, and `downloadFlyerJpg` rejection on closed days                                                                                                                                                |
 
 ## Layout
 
-- The shell is Carbon UI Shell: a white header, a side menu on a laptop, and a menu button below 66rem.
-- A page is one column of sections with space between them. Do not put a box inside a box. A border or a grey surface is for a thing that needs an edge, such as a table or a scan result.
-- Breakpoints are the Carbon ones: `md` 42rem, `lg` 66rem, `xl` 82rem.
-- Controls are 48px tall, so they can be used with a thumb.
-- A table stays a table on a laptop. On a phone, the attendance list and the recap become a list with the same facts.
+- The shell (`src/web/components/layout/app-shell.tsx`) has a light `h-14` top header, a desktop sidebar rail from `lg` (`66rem`), and a Radix `Sheet` mobile drawer below `lg` (rendered only when open). Active navigation links use subtle surface contrast (`bg-accent`), never a colored left border.
+- A page is one column of sections with space between them. Do not nest boxes inside boxes. Use borders or subtle muted surfaces only where a container needs an edge (tables, dialogs, or scan results).
+- Breakpoints: `md` 42rem, `lg` 66rem, `xl` 82rem.
+- Controls use generous touch height (`h-11` / 44px default on `Button` and inputs, `h-12` `lg`) and readable input font sizing (`text-[max(1rem,1em)]`) to avoid mobile zoom.
+- Tables stay tables on laptops. On phones, attendance and recap switch to readable cards/lists with the same facts.
+- Scroll containers use `.app-scroller` with standard `scrollbar-width: thin` and `scrollbar-color`, plus an `@supports not (scrollbar-color: auto)` WebKit fallback.
 
 ## Colour
 
-- Blue 60 (`#0f62fe`) is for the main action, links, and focus. Everything else is grey.
-- Green 60 (Hadir, `#198038`), orange 60 (Terlambat, `#ba4e00`), cyan 70 (Izin, `#00539a`), purple 60 (Sakit, `#8a3ffc`), red 60 (Alfa and rejected, `#da1e28`), and gray 60 (Belum ada catatan, `#6f6f6f`) are for attendance status and errors only. Each keeps a contrast of at least 4.5:1 as text on white and on its own `-10` tint.
-- Status always has an icon and a word. Never use colour alone.
-- Charts on Beranda load `@carbon/charts-react` lazily inside `src/web/routes/dashboard/dashboard-charts.tsx` only after figures arrive. Keep `toolbar: { enabled: false }`, `animations: false`, `theme: "white"`, `truncation: { type: TruncationTypes.NONE }` on legends, straight lines with visible points, and an Indonesian `"Lihat sebagai tabel"` toggle beside every chart.
-- Work pages are light only. The app is read in a bright corridor.
+- Neutral monochrome palette for chrome and actions: `--background: #ffffff`, `--foreground: #09090b`, `--primary: #18181b`, `--primary-foreground: #fafafa`, `--secondary`/`--muted`/`--accent: #f4f4f5`, `--muted-foreground: #52525b`, `--border: #e4e4e7`, `--border-strong: #a1a1aa`, `--input: #71717a`, `--ring: #18181b`, and `--destructive: #dc2626`.
+- Semantic colors are reserved strictly for attendance status and errors (contrast at least 4.5:1 as text on white and on its own tint):
+  - Hadir: `--status-present: #15803d` on `#f0fdf4`
+  - Terlambat: `--status-late: #b45309` on `#fffbeb`
+  - Izin: `--status-excused: #0369a1` on `#f0f9ff`
+  - Sakit: `--status-sick: #7e22ce` on `#faf5ff`
+  - Alfa and rejected: `--status-reject: #b91c1c` on `#fef2f2`
+  - Belum ada catatan: `--status-unrecorded: #52525b` on `#f4f4f5`
+- Status always has a Lucide icon and a word. Never use colour alone.
+- Charts on Beranda load `recharts` lazily via `src/web/components/ui/chart.tsx` inside `src/web/routes/dashboard/dashboard-charts.tsx` only after figures arrive (`isAnimationActive={false}`, `radius={0}`, straight lines with dots, Indonesian tooltips/legends, and a `"Lihat sebagai tabel"` toggle beside every chart).
+- Work pages are light only (`color-scheme: light`). The app is read in a bright corridor.
 
 ## Type
 
-IBM Plex Sans for all staff screens, the Option C recap flyer (D-86), and the report PDFs (embedded static TTF files in `public/fonts/ibm-plex-sans-{regular,semibold}.ttf`). Use the `type-*` classes: `type-student` for the name on a scan result, `type-page` for the page title, `type-section`, `type-item`, `type-body`, and `type-help`. Do not set a font size by hand.
+IBM Plex Sans (variable Fontsource) for all staff screens and the Option C recap flyer (D-86). Report PDFs embed static TTF files (`public/fonts/ibm-plex-sans-{regular,semibold}.ttf`). Use the `type-*` classes in `src/web/styles.css`: `type-student`, `type-page`, `type-section`, `type-item`, `type-body`, and `type-help`.
 
 Plus Jakarta Sans stays loaded for student QR cards (`src/web/lib/student-qr-cards.ts`) only.
 
-## Actions
+## Actions and anti-slop rules
 
-- One filled blue button per view, and one per dialog (tested). Other actions are `tertiary` or `ghost`.
+- One primary `Button` (`variant="default"`, `data-primary-action="true"`) per view, and one per dialog (tested). `Button` defaults to `type="button"`. Other actions use `outline`, `secondary`, or `ghost`.
 - A button says what it does: "Simpan perubahan", not "OK".
-- Rare actions go in a menu.
-- Deleting or replacing data uses a red button inside a dialog that says what will be lost. Restore stays locked until the school name is typed (tested).
+- Rare actions go in a Radix `DropdownMenu`.
+- Deleting or replacing data uses `variant="destructive"` inside a dialog that says what will be lost. Restore stays locked until the school name is typed (tested).
 - Hide what a role cannot open. Do not show it disabled.
+- Avoid `deslop-ui` anti-patterns: no colored left/start borders (`border-l-2`/`4`), no decorative `Sparkles` icons, no background gradients, no heavy shadows (`shadow-lg`/`shadow-xl`), and no redundant wrapper boxes.
 
 ## Dialogs, messages, and empty lists
 
-- Use `AppModal` for every dialog. Its contents exist only while it is open, and focus returns to the button that opened it.
-- Use `Notice` for a problem that stays on the page. It says what happened and what to do next. Do not put a button inside a Carbon notification, because Carbon throws an error. `Notice` places "Coba lagi" below it.
-- Use a toast only for something that has already worked, or that staff cannot fix on this page.
+- Use `AppModal` (Radix `Dialog`, `data-modal-dialog="true"`) for every dialog. Its contents mount only while open, focus returns to the trigger, and outside clicks are prevented when locked.
+- Use `Notice` (flat `Alert` without colored left borders) for a problem that stays on the page. It states what happened and what to do next, with `"Coba lagi"` placed below it.
+- Use a flat `sonner` toast (`src/web/components/toast.tsx` with Lucide icons) only for something that already succeeded or that staff cannot fix on this page.
 - An empty list says it is empty and offers the first step.
 
 ## Words
 
 - Plain Indonesian, sentence case, and "Anda" (D-68).
 - Dates look like 4 Juni 2026. Times look like 07.00.
-- Carbon has English default labels, such as "Close" and "Show password". Give each part its Indonesian label (tested).
+- Every UI primitive uses explicit Indonesian labels (for example `"Tutup"`, `"Tutup menu"`, `"Tampilkan sandi"`, `"Hapus pencarian"`). Automated tests forbid English defaults and `.cds--*` classes.
 - Do not show Firestore, R2, Hono, or task IDs.
 
 ## Scan result
 
-This is the screen that matters most (D-43). The student name, class, and status are the largest things on it. On a phone the result comes before the camera. The tint of the result shows the status, together with the icon and the word. No illustration goes here.
+This is the screen that matters most (D-43). The student name, class, and status are the largest things on it. On a phone the result comes before the camera. The tint of the result shows the status, together with the Lucide icon and the word. No illustration goes here.
 
-## Brand
+## Exports and brand
 
-- The transparent square emblem `public/brand/logo-smp-1-dawe-square.png` is in the header. The PRIMA landscape logo `public/brand/logo-prima-landscape.png` is on the sign-in page. Both can be replaced by an Admin upload.
-- Do not draw a new version of either logo.
+- Per D-87, ABS-33 keeps existing exports and assets unchanged: Option C recap flyer (`src/web/lib/report-flyer.ts`), report PDFs (`src/web/lib/report-pdf.ts`), student QR cards (`src/web/lib/student-qr-cards.ts`), and existing cover PNGs (`public/og-login.png`, `public/changelog/*/cover.png`).
+- The transparent square emblem `public/brand/logo-smp-1-dawe-square.png` is in the header. The PRIMA landscape logo `public/brand/logo-prima-landscape.png` is on the sign-in page. Both can be replaced by an Admin upload. Do not draw a new version of either logo.

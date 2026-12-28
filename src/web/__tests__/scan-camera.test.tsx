@@ -162,7 +162,7 @@ async function openScanPage() {
   await screen.findByRole("heading", { level: 1, name: "Pindai QR" });
 }
 
-describe("Carbon /scan camera lifecycle on a school day", () => {
+describe("shadcn/studio /scan camera lifecycle on a school day", () => {
   it("starts camera, decodes QR, records arrival, switches camera, and stops tracks on hidden tab", async () => {
     const backCamera = createFakeStream("cam-back");
     const frontCamera = createFakeStream("cam-front");
@@ -270,7 +270,7 @@ describe("Carbon /scan camera lifecycle on a school day", () => {
 
     await screen.findByText("Belum pasti tersimpan");
     const primaryButtons = [
-      ...document.querySelectorAll<HTMLElement>(".cds--btn--primary:not(.cds--modal-close)"),
+      ...document.querySelectorAll<HTMLElement>('[data-primary-action="true"]'),
     ];
     expect(primaryButtons.length).toBeLessThanOrEqual(1);
     expect(screen.getByRole("button", { name: "Coba lagi" })).toBeTruthy();

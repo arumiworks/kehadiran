@@ -1,4 +1,3 @@
-import { Button, Select, SelectItem, TextArea } from "@carbon/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ATTENDANCE_STATUS_LABELS,
@@ -11,8 +10,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { AppModal } from "@/components/app-modal";
+import { SelectField, TextareaField } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
 import { patchAttendanceCorrection } from "./api";
 import { formatAttendanceDate, formatAttendanceTime } from "./format";
 
@@ -91,7 +92,7 @@ export function CorrectionDialog({ row, onClose }: CorrectionDialogProps) {
       onClose={onClose}
       footer={
         <>
-          <Button kind="secondary" disabled={mutation.isPending} onClick={onClose}>
+          <Button variant="outline" disabled={mutation.isPending} onClick={onClose}>
             Batal
           </Button>
           <Button type="submit" form={formId} disabled={mutation.isPending || statusUnchanged}>
@@ -120,29 +121,28 @@ export function CorrectionDialog({ row, onClose }: CorrectionDialogProps) {
 
           {formError ? <Notice kind="error" title={formError} /> : null}
 
-          <Select
+          <SelectField
             id={`${baseId}-status`}
-            data-modal-primary-focus
-            labelText="Status baru"
-            invalid={Boolean(errors.status)}
-            invalidText={errors.status?.message}
+            label="Status baru"
+            error={errors.status?.message}
             disabled={mutation.isPending}
             {...form.register("status")}
           >
             {ATTENDANCE_STATUSES.map((status) => (
-              <SelectItem key={status} value={status} text={ATTENDANCE_STATUS_LABELS[status]} />
+              <option key={status} value={status}>
+                {ATTENDANCE_STATUS_LABELS[status]}
+              </option>
             ))}
-          </Select>
+          </SelectField>
 
-          <TextArea
+          <TextareaField
             id={`${baseId}-reason`}
-            labelText="Alasan"
+            label="Alasan"
             helperText="Contoh: surat izin dari orang tua sudah diterima"
             rows={3}
             maxLength={300}
             disabled={mutation.isPending}
-            invalid={Boolean(errors.reason)}
-            invalidText={errors.reason?.message}
+            error={errors.reason?.message}
             {...form.register("reason")}
           />
         </form>

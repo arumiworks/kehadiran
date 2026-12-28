@@ -1,15 +1,4 @@
 import {
-  Button,
-  SkeletonPlaceholder,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TextInput,
-} from "@carbon/react";
-import {
   type BackupCounts,
   type BackupRestoreInput,
   BackupRestoreInputSchema,
@@ -23,8 +12,19 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useId, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import { Facts } from "@/components/facts";
+import { TextField } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { readApiErrorMessage, readCsrfToken } from "@/lib/api";
 import { formatBackupDateTime, formatCount } from "./backup-format";
 
@@ -218,10 +218,10 @@ export function RestoreBackupDialog({
           <Button onClick={onClose}>Tutup</Button>
         ) : (
           <>
-            <Button kind="secondary" disabled={restoreMutation.isPending} onClick={onClose}>
+            <Button variant="secondary" disabled={restoreMutation.isPending} onClick={onClose}>
               Batal
             </Button>
-            <Button type="submit" form={formId} kind="danger" disabled={!canConfirm}>
+            <Button type="submit" form={formId} variant="destructive" disabled={!canConfirm}>
               {restoreMutation.isPending ? "Memulihkan data…" : "Pulihkan data"}
             </Button>
           </>
@@ -229,7 +229,7 @@ export function RestoreBackupDialog({
       }
     >
       {previewQuery.isPending ? (
-        <SkeletonPlaceholder className="h-48 w-full" aria-label="Memuat ringkasan pemulihan" />
+        <TableSkeleton columnCount={3} rowCount={4} aria-label="Memuat ringkasan pemulihan" />
       ) : null}
 
       {previewQuery.isError ? (
@@ -268,18 +268,14 @@ export function RestoreBackupDialog({
             <p>Data yang lebih baru dari cadangan ini akan hilang.</p>
           </Notice>
 
-          <Table
-            size="md"
-            aria-label="Jumlah data sekarang dan di cadangan"
-            className="tabular-nums"
-          >
-            <TableHead>
-              <TableRow>
-                <TableHeader>Data</TableHeader>
-                <TableHeader>Sekarang</TableHeader>
-                <TableHeader>Di cadangan</TableHeader>
+          <Table aria-label="Jumlah data sekarang dan di cadangan" className="tabular-nums">
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Data</TableHead>
+                <TableHead>Sekarang</TableHead>
+                <TableHead>Di cadangan</TableHead>
               </TableRow>
-            </TableHead>
+            </TableHeader>
             <TableBody>
               {countRows(preview.currentCounts, preview.backupCounts).map((row) => (
                 <TableRow key={row.key}>
@@ -293,17 +289,16 @@ export function RestoreBackupDialog({
 
           {restoreError ? <Notice kind="error" title={restoreError} /> : null}
 
-          <TextInput
+          <TextField
             id={`${baseId}-confirmation`}
             name="confirmation"
-            labelText={preview.confirmationLabel}
+            label={preview.confirmationLabel}
             helperText={`Ketik: ${preview.schoolName}`}
             autoComplete="off"
             spellCheck={false}
             value={confirmation}
             disabled={restoreMutation.isPending}
-            invalid={showMismatch}
-            invalidText={`Belum sama. Ketik: ${preview.schoolName}`}
+            error={showMismatch ? `Belum sama. Ketik: ${preview.schoolName}` : undefined}
             onChange={(event) => setConfirmation(event.target.value)}
           />
 

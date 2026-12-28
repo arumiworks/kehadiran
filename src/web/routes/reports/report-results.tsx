@@ -1,13 +1,3 @@
-import {
-  Select,
-  SelectItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@carbon/react";
 import type {
   AttendanceReportRow,
   AttendanceReportSortField,
@@ -17,7 +7,17 @@ import { rowNumberForIndex } from "@shared/row-numbers";
 import type { SortDirection } from "@shared/students";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import { CursorPagination } from "@/components/cursor-pagination";
+import { SelectField } from "@/components/form-fields";
 import { SortHeader } from "@/components/sort-header";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { formatCount, formatReportDate } from "./format";
 
 const reportTableFeatures = tableFeatures({});
@@ -127,25 +127,27 @@ export function ReportResults({
     <section aria-label="Rekap per kelas" className="space-y-4">
       <div className="space-y-4 md:hidden">
         <div className="grid grid-cols-2 gap-4">
-          <Select
+          <SelectField
             id={`${baseId}-mobile-sort`}
-            labelText="Urutkan"
+            label="Urutkan"
             value={sortField}
             onChange={(event) => onSort(event.target.value as AttendanceReportSortField, sortDir)}
           >
             {SORT_FIELDS.map((field) => (
-              <SelectItem key={field} value={field} text={REPORT_SORT_LABELS[field]} />
+              <option key={field} value={field}>
+                {REPORT_SORT_LABELS[field]}
+              </option>
             ))}
-          </Select>
-          <Select
+          </SelectField>
+          <SelectField
             id={`${baseId}-mobile-dir`}
-            labelText="Arah"
+            label="Arah"
             value={sortDir}
             onChange={(event) => onSort(sortField, event.target.value as SortDirection)}
           >
-            <SelectItem value="asc" text="Menaik" />
-            <SelectItem value="desc" text="Menurun" />
-          </Select>
+            <option value="asc">Menaik</option>
+            <option value="desc">Menurun</option>
+          </SelectField>
         </div>
         <ul className="divide-y divide-border border-y border-border">
           {rows.map((row, index) => (
@@ -165,16 +167,16 @@ export function ReportResults({
       </div>
 
       <div className="hidden md:block">
-        <Table isSortable size="lg" aria-label="Rekap per kelas" className="tabular-nums">
-          <TableHead>
+        <Table aria-label="Rekap per kelas" className="tabular-nums">
+          <TableHeader>
             {table.getHeaderGroups().map((group) => (
-              <TableRow key={group.id}>
+              <TableRow key={group.id} className="hover:bg-transparent">
                 {group.headers.map((header) => {
                   if (header.column.id === "rowNo") {
                     return (
-                      <TableHeader key={header.id} className="w-12 text-right">
+                      <TableHead key={header.id} className="w-12 text-right">
                         <table.FlexRender header={header} />
-                      </TableHeader>
+                      </TableHead>
                     );
                   }
                   const field = header.column.id as AttendanceReportSortField;
@@ -193,7 +195,7 @@ export function ReportResults({
                 })}
               </TableRow>
             ))}
-          </TableHead>
+          </TableHeader>
           <TableBody>
             {table.getRowModel().rows.map((row, visibleIndex) => (
               <TableRow key={row.id}>
@@ -211,9 +213,13 @@ export function ReportResults({
               </TableRow>
             ))}
           </TableBody>
-          <tfoot>
-            <TableRow>
-              <th scope="row" colSpan={3} className="px-4 py-3">
+          <TableFooter>
+            <TableRow className="hover:bg-transparent">
+              <th
+                scope="row"
+                colSpan={3}
+                className="px-4 py-3 text-left font-semibold text-foreground"
+              >
                 Jumlah
               </th>
               {COUNT_FIELDS.map((field) => (
@@ -222,7 +228,7 @@ export function ReportResults({
                 </TableCell>
               ))}
             </TableRow>
-          </tfoot>
+          </TableFooter>
         </Table>
       </div>
 

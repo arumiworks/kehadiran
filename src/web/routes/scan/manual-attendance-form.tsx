@@ -1,8 +1,9 @@
-import { Button, TextArea, TextInput } from "@carbon/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { type ManualAttendanceInput, ManualAttendanceInputSchema } from "@shared/attendance";
 import { useId } from "react";
 import { useForm } from "react-hook-form";
+import { TextareaField, TextField } from "@/components/form-fields";
+import { Button } from "@/components/ui/button";
 
 interface ManualAttendanceFormProps {
   disabled: boolean;
@@ -53,9 +54,9 @@ export function ManualAttendanceForm({
         className="space-y-6"
         noValidate
       >
-        <TextInput
+        <TextField
           id={`${baseId}-manual-nisn`}
-          labelText="NISN siswa"
+          label="NISN siswa"
           helperText="10 angka"
           inputMode="numeric"
           maxLength={10}
@@ -65,22 +66,20 @@ export function ManualAttendanceForm({
           spellCheck={false}
           enterKeyHint="next"
           disabled={disabled || isSubmitting}
-          invalid={Boolean(errors.nisn)}
-          invalidText={errors.nisn?.message}
+          error={errors.nisn?.message}
           {...form.register("nisn")}
         />
-        <TextArea
+        <TextareaField
           id={`${baseId}-manual-reason`}
-          labelText="Alasan"
+          label="Alasan"
           helperText="Contoh: kartu QR tertinggal di rumah"
           rows={2}
           maxLength={300}
           disabled={disabled || isSubmitting}
-          invalid={Boolean(errors.reason)}
-          invalidText={errors.reason?.message}
+          error={errors.reason?.message}
           {...form.register("reason")}
         />
-        <Button type="submit" kind="tertiary" disabled={disabled || isSubmitting}>
+        <Button type="submit" variant="outline" disabled={disabled || isSubmitting}>
           {isSubmitting ? "Menyimpan…" : "Simpan kehadiran"}
         </Button>
       </form>

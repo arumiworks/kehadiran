@@ -21,7 +21,7 @@ export function ShareFrame({ documentTitle, children }: ShareFrameProps) {
 
   return (
     <div className="flex min-h-dvh items-start justify-start">
-      <div data-og-frame className="cds--layout--size-lg relative h-157.5 w-300 overflow-hidden">
+      <div data-og-frame className="relative h-157.5 w-300 overflow-hidden">
         {children}
       </div>
     </div>

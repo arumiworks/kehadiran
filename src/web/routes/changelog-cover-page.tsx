@@ -1,21 +1,21 @@
-import Download from "@carbon/icons-react/es/Download";
+import type { AttendanceEntryRecord } from "@shared/attendance";
+import { Download } from "lucide-react";
+import type { ReactNode } from "react";
+import { BrandMark } from "@/components/brand-mark";
+import { Facts } from "@/components/facts";
+import { TextField } from "@/components/form-fields";
+import { NAV_ITEMS } from "@/components/layout/app-shell";
+import { Notice } from "@/components/notice";
+import { StudentPhoto } from "@/components/student-photo";
+import { Button } from "@/components/ui/button";
 import {
-  Button,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-  TextInput,
-} from "@carbon/react";
-import type { AttendanceEntryRecord } from "@shared/attendance";
-import type { ReactNode } from "react";
-import { BrandMark } from "@/components/brand-mark";
-import { Facts } from "@/components/facts";
-import { NAV_ITEMS } from "@/components/layout/app-shell";
-import { Notice } from "@/components/notice";
-import { StudentPhoto } from "@/components/student-photo";
+} from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { ScanResultCard } from "@/routes/scan/scan-result-card";
 import { ShareFrame } from "@/routes/share-frame";
@@ -43,18 +43,18 @@ function Cover({ documentTitle, activePath, title, screen, panel, panelClassName
             PRIMA Absensi
           </div>
           <div className="flex">
-            <ul className="w-52 shrink-0 py-4">
+            <ul className="w-52 shrink-0 space-y-1 p-3">
               {NAV_ITEMS.map((item) => (
                 <li
                   key={item.to}
                   className={cn(
-                    "flex h-12 items-center gap-4 border-s-3 border-transparent px-4 text-muted-foreground",
+                    "flex h-11 items-center gap-3 rounded-md px-3 text-sm",
                     item.to === activePath
-                      ? "type-item border-primary bg-surface text-foreground"
-                      : "type-body",
+                      ? "bg-accent text-foreground font-medium"
+                      : "text-muted-foreground",
                   )}
                 >
-                  <item.icon aria-hidden="true" />
+                  <item.icon className="size-4 shrink-0" aria-hidden="true" />
                   {item.label}
                 </li>
               ))}
@@ -139,14 +139,14 @@ export function AbsensiRekapCoverPage() {
       activePath="/reports"
       title="Rekap kehadiran"
       screen={
-        <Table size="lg" aria-label="Rekap per kelas">
-          <TableHead>
+        <Table aria-label="Rekap per kelas">
+          <TableHeader>
             <TableRow>
-              <TableHeader>Tanggal</TableHeader>
-              <TableHeader>Kelas</TableHeader>
-              <TableHeader>Hadir</TableHeader>
+              <TableHead>Tanggal</TableHead>
+              <TableHead>Kelas</TableHead>
+              <TableHead>Hadir</TableHead>
             </TableRow>
-          </TableHead>
+          </TableHeader>
           <TableBody>
             {RECAP_ROWS.map((row) => (
               <TableRow key={row.className}>
@@ -171,11 +171,16 @@ export function AbsensiRekapCoverPage() {
             ]}
           />
           <div className="flex flex-col items-start gap-2">
-            <Button renderIcon={Download}>Unduh Excel</Button>
-            <Button kind="tertiary" renderIcon={Download}>
+            <Button>
+              <Download aria-hidden="true" />
+              Unduh Excel
+            </Button>
+            <Button variant="outline">
+              <Download aria-hidden="true" />
               Unduh PDF
             </Button>
-            <Button kind="tertiary" renderIcon={Download}>
+            <Button variant="outline">
+              <Download aria-hidden="true" />
               Unduh flyer JPG
             </Button>
           </div>
@@ -218,33 +223,33 @@ export function CadanganPemulihanCoverPage() {
             kind="warning"
             title="Data sekolah diganti dengan cadangan 31 Desember 2026, 22.00"
           />
-          <Table size="sm" aria-label="Jumlah data sekarang dan di cadangan">
-            <TableHead>
+          <Table aria-label="Jumlah data sekarang dan di cadangan">
+            <TableHeader>
               <TableRow>
-                <TableHeader>Data</TableHeader>
-                <TableHeader>Sekarang</TableHeader>
-                <TableHeader>Di cadangan</TableHeader>
+                <TableHead className="h-9">Data</TableHead>
+                <TableHead className="h-9">Sekarang</TableHead>
+                <TableHead className="h-9">Di cadangan</TableHead>
               </TableRow>
-            </TableHead>
+            </TableHeader>
             <TableBody>
               {BACKUP_COUNT_ROWS.map((row) => (
                 <TableRow key={row.label}>
-                  <TableCell>{row.label}</TableCell>
-                  <TableCell>{row.current}</TableCell>
-                  <TableCell>{row.backup}</TableCell>
+                  <TableCell className="py-2">{row.label}</TableCell>
+                  <TableCell className="py-2 tabular-nums">{row.current}</TableCell>
+                  <TableCell className="py-2 tabular-nums">{row.backup}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-          <TextInput
+          <TextField
             id="cover-restore-confirmation"
-            labelText="Ketik nama sekolah saat ini"
+            label="Ketik nama sekolah saat ini"
             readOnly
             value={SCHOOL_NAME}
           />
           <div className="flex gap-2">
-            <Button kind="danger">Pulihkan data</Button>
-            <Button kind="ghost">Batal</Button>
+            <Button variant="destructive">Pulihkan data</Button>
+            <Button variant="ghost">Batal</Button>
           </div>
         </>
       }
@@ -282,14 +287,12 @@ export function FotoSiswaCoverPage() {
       panel={
         <>
           <p className="type-section">Ubah data siswa</p>
-          <TextInput id="cover-name" labelText="Nama lengkap" readOnly value={student.name} />
-          <TextInput id="cover-nisn" labelText="NISN" readOnly value={student.nisn} />
+          <TextField id="cover-name" label="Nama lengkap" readOnly value={student.name} />
+          <TextField id="cover-nisn" label="NISN" readOnly value={student.nisn} />
           <div className="flex items-start gap-4">
             <StudentPhoto studentId={student.id} name={student.name} size="form" />
             <div className="space-y-2">
-              <Button kind="tertiary" size="md">
-                Pilih foto
-              </Button>
+              <Button variant="outline">Pilih foto</Button>
               <p className="type-help text-muted-foreground">
                 PNG, JPEG, atau WebP. Ukuran paling besar 2 MB.
               </p>

@@ -1,21 +1,3 @@
-import Add from "@carbon/icons-react/es/Add";
-import {
-  Button,
-  Checkbox,
-  CheckboxGroup,
-  DataTableSkeleton,
-  PasswordInput,
-  Search,
-  Select,
-  SelectItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TextInput,
-} from "@carbon/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { STAFF_ROLE_LABELS, STAFF_ROLES, type StaffRole } from "@shared/domain";
 import {
@@ -34,12 +16,30 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
+import { Plus } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { Controller, type Resolver, useForm } from "react-hook-form";
 import { AppModal } from "@/components/app-modal";
+import {
+  CheckboxField,
+  PasswordField,
+  SearchField,
+  SelectField,
+  TextField,
+} from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { SortHeader } from "@/components/sort-header";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
 
 const idCollator = new Intl.Collator("id", { numeric: true, sensitivity: "base" });
@@ -133,7 +133,7 @@ function StaffFormDialog({
       onClose={onClose}
       footer={
         <>
-          <Button kind="secondary" disabled={saveMutation.isPending} onClick={onClose}>
+          <Button variant="secondary" disabled={saveMutation.isPending} onClick={onClose}>
             Batal
           </Button>
           <Button type="submit" form={formId} disabled={saveMutation.isPending}>
@@ -157,43 +157,40 @@ function StaffFormDialog({
       >
         {formError ? <Notice kind="error" title={formError} /> : null}
 
-        <TextInput
+        <TextField
           id={`${baseId}-name`}
           data-modal-primary-focus
-          labelText="Nama lengkap"
-          invalid={Boolean(errors.name)}
-          invalidText={errors.name?.message}
+          label="Nama lengkap"
+          error={errors.name?.message}
           {...form.register("name")}
         />
-        <TextInput
+        <TextField
           id={`${baseId}-username`}
-          labelText="Username"
+          label="Username"
           helperText="Contoh: budi.piket"
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="none"
           spellCheck={false}
-          invalid={Boolean(errors.username)}
-          invalidText={errors.username?.message}
+          error={errors.username?.message}
           {...form.register("username")}
         />
-        <PasswordInput
+        <PasswordField
           id={`${baseId}-password`}
-          labelText={editingStaff ? "Sandi baru (opsional)" : "Kata sandi"}
+          label={editingStaff ? "Sandi baru (opsional)" : "Kata sandi"}
           helperText={
             editingStaff ? "Kosongkan jika sandinya tidak diganti." : "Minimal 8 karakter."
           }
           autoComplete="new-password"
           showPasswordLabel="Tampilkan sandi"
           hidePasswordLabel="Sembunyikan sandi"
-          invalid={Boolean(errors.password)}
-          invalidText={errors.password?.message}
+          error={errors.password?.message}
           {...form.register("password")}
         />
-        <TextInput
+        <TextField
           id={`${baseId}-email`}
           type="email"
-          labelText="Email Google (opsional)"
+          label="Email Google (opsional)"
           helperText={
             editingStaff?.allowedGoogleEmail
               ? "Kosongkan untuk mencabut akses Google."
@@ -202,8 +199,7 @@ function StaffFormDialog({
           autoCorrect="off"
           autoCapitalize="none"
           spellCheck={false}
-          invalid={Boolean(errors.allowedGoogleEmail)}
-          invalidText={errors.allowedGoogleEmail?.message}
+          error={errors.allowedGoogleEmail?.message}
           {...form.register("allowedGoogleEmail")}
         />
 
@@ -211,39 +207,50 @@ function StaffFormDialog({
           control={form.control}
           name="roles"
           render={({ field }) => (
-            <CheckboxGroup
-              legendText="Peran"
-              invalid={Boolean(errors.roles)}
-              invalidText={errors.roles?.message}
+            <fieldset
+              aria-invalid={errors.roles ? true : undefined}
+              aria-describedby={errors.roles ? `${baseId}-roles-error` : undefined}
+              className="space-y-2"
             >
-              {STAFF_ROLES.map((role) => (
-                <Checkbox
-                  key={role}
-                  id={`${baseId}-role-${role}`}
-                  labelText={STAFF_ROLE_LABELS[role]}
-                  checked={field.value.includes(role)}
-                  // Admin tidak bisa mencabut peran admin miliknya sendiri.
-                  disabled={isSelf && role === "admin"}
-                  onChange={(_event, { checked }) => {
-                    field.onChange(
-                      checked
-                        ? Array.from(new Set([...field.value, role]))
-                        : field.value.filter((item) => item !== role),
-                    );
-                  }}
-                />
-              ))}
-            </CheckboxGroup>
+              <legend className="text-sm font-medium leading-none text-foreground">Peran</legend>
+              <div className="space-y-1 pt-1">
+                {STAFF_ROLES.map((role) => (
+                  <CheckboxField
+                    key={role}
+                    id={`${baseId}-role-${role}`}
+                    label={STAFF_ROLE_LABELS[role]}
+                    checked={field.value.includes(role)}
+                    // Admin tidak bisa mencabut peran admin miliknya sendiri.
+                    disabled={isSelf && role === "admin"}
+                    onCheckedChange={(checked) => {
+                      field.onChange(
+                        checked
+                          ? Array.from(new Set([...field.value, role]))
+                          : field.value.filter((item) => item !== role),
+                      );
+                    }}
+                  />
+                ))}
+              </div>
+              {errors.roles?.message ? (
+                <p
+                  id={`${baseId}-roles-error`}
+                  role="alert"
+                  className="type-help text-status-reject"
+                >
+                  {errors.roles.message}
+                </p>
+              ) : null}
+            </fieldset>
           )}
         />
 
         {showHomeroomField ? (
-          <TextInput
+          <TextField
             id={`${baseId}-class`}
-            labelText="Kelas yang diampu (opsional)"
+            label="Kelas yang diampu (opsional)"
             helperText="Contoh: 7A"
-            invalid={Boolean(errors.homeroomClassName)}
-            invalidText={errors.homeroomClassName?.message}
+            error={errors.homeroomClassName?.message}
             {...form.register("homeroomClassName")}
           />
         ) : null}
@@ -252,12 +259,12 @@ function StaffFormDialog({
           control={form.control}
           name="active"
           render={({ field }) => (
-            <Checkbox
+            <CheckboxField
               id={`${baseId}-active`}
-              labelText="Boleh masuk ke aplikasi"
+              label="Boleh masuk ke aplikasi"
               checked={Boolean(field.value)}
               disabled={isSelf}
-              onChange={(_event, { checked }) => field.onChange(checked)}
+              onCheckedChange={(checked) => field.onChange(checked)}
             />
           )}
         />
@@ -359,7 +366,7 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
           cell: ({ row }) => (
             <div className="min-w-40 py-2">
               <p className="text-foreground">{row.original.name}</p>
-              <p className="type-help">{row.original.username}</p>
+              <p className="type-help text-muted-foreground">{row.original.username}</p>
             </div>
           ),
         }),
@@ -402,8 +409,8 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
           cell: ({ row }) => (
             <div className="flex items-center gap-2">
               <Button
-                kind="ghost"
-                size="md"
+                variant="ghost"
+                size="sm"
                 aria-label={`Ubah akun ${row.original.name}`}
                 onClick={() => setDialog({ staff: row.original })}
               >
@@ -411,8 +418,8 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
               </Button>
               {row.original.uid === currentAdminUid ? null : (
                 <Button
-                  kind="ghost"
-                  size="md"
+                  variant="ghost"
+                  size="sm"
                   aria-label={`${row.original.active ? "Nonaktifkan" : "Aktifkan"} akun ${row.original.name}`}
                   disabled={toggleActiveMutation.isPending}
                   onClick={() =>
@@ -462,41 +469,44 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
           className="grid flex-1 grid-cols-2 items-end gap-4 lg:grid-cols-[2fr_1fr_1fr_auto]"
         >
           <div className="col-span-2 lg:col-span-1">
-            <Search
+            <SearchField
               id={`${baseId}-search`}
-              labelText="Cari staf"
+              label="Cari staf"
               placeholder="Cari nama, username, email, atau kelas"
-              closeButtonLabelText="Hapus pencarian"
+              clearLabel="Hapus pencarian"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
+              onClear={() => setSearchQuery("")}
             />
           </div>
-          <Select
+          <SelectField
             id={`${baseId}-role`}
-            labelText="Peran"
+            label="Peran"
             value={roleFilter}
             onChange={(event) => setRoleFilter(event.target.value as "all" | StaffRole)}
           >
-            <SelectItem value="all" text="Semua peran" />
+            <option value="all">Semua peran</option>
             {STAFF_ROLES.map((role) => (
-              <SelectItem key={role} value={role} text={STAFF_ROLE_LABELS[role]} />
+              <option key={role} value={role}>
+                {STAFF_ROLE_LABELS[role]}
+              </option>
             ))}
-          </Select>
-          <Select
+          </SelectField>
+          <SelectField
             id={`${baseId}-status`}
-            labelText="Status"
+            label="Status"
             value={statusFilter}
             onChange={(event) =>
               setStatusFilter(event.target.value as "all" | "active" | "inactive")
             }
           >
-            <SelectItem value="all" text="Semua status" />
-            <SelectItem value="active" text="Aktif" />
-            <SelectItem value="inactive" text="Nonaktif" />
-          </Select>
+            <option value="all">Semua status</option>
+            <option value="active">Aktif</option>
+            <option value="inactive">Nonaktif</option>
+          </SelectField>
           {hasActiveFilters ? (
             <Button
-              kind="ghost"
+              variant="ghost"
               onClick={() => {
                 setSearchQuery("");
                 setRoleFilter("all");
@@ -508,7 +518,8 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
           ) : null}
         </search>
 
-        <Button renderIcon={Add} onClick={() => setDialog({ staff: null })}>
+        <Button onClick={() => setDialog({ staff: null })}>
+          <Plus aria-hidden="true" />
           Tambah staf
         </Button>
       </div>
@@ -518,13 +529,7 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
       </p>
 
       {staffQuery.isPending ? (
-        <DataTableSkeleton
-          columnCount={6}
-          rowCount={6}
-          showHeader={false}
-          showToolbar={false}
-          aria-label="Memuat akun staf"
-        />
+        <TableSkeleton columnCount={6} rowCount={6} aria-label="Memuat akun staf" />
       ) : null}
 
       {staffQuery.isError ? (
@@ -546,16 +551,16 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
       ) : null}
 
       {staffQuery.isSuccess && filteredStaff.length > 0 ? (
-        <Table isSortable size="lg" aria-label="Daftar akun staf">
-          <TableHead>
+        <Table aria-label="Daftar akun staf">
+          <TableHeader>
             {table.getHeaderGroups().map((group) => (
-              <TableRow key={group.id}>
+              <TableRow key={group.id} className="hover:bg-transparent">
                 {group.headers.map((header) => {
                   if (header.column.id === "rowNo") {
                     return (
-                      <TableHeader key={header.id} className="w-12 text-right">
+                      <TableHead key={header.id} className="w-12 text-right">
                         <table.FlexRender header={header} />
-                      </TableHeader>
+                      </TableHead>
                     );
                   }
                   const sorted = header.column.getIsSorted();
@@ -570,14 +575,14 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
                       <table.FlexRender header={header} />
                     </SortHeader>
                   ) : (
-                    <TableHeader key={header.id}>
+                    <TableHead key={header.id}>
                       <table.FlexRender header={header} />
-                    </TableHeader>
+                    </TableHead>
                   );
                 })}
               </TableRow>
             ))}
-          </TableHead>
+          </TableHeader>
           <TableBody>
             {table.getRowModel().rows.map((row, visibleIndex) => (
               <TableRow key={row.id}>

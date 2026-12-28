@@ -1,43 +1,36 @@
-import type { CarbonIconType } from "@carbon/icons-react";
-import Calendar from "@carbon/icons-react/es/Calendar";
-import ChartBar from "@carbon/icons-react/es/ChartBar";
-import Education from "@carbon/icons-react/es/Education";
-import Home from "@carbon/icons-react/es/Home";
-import ListChecked from "@carbon/icons-react/es/ListChecked";
-import Logout from "@carbon/icons-react/es/Logout";
-import QrCode from "@carbon/icons-react/es/QrCode";
-import Settings from "@carbon/icons-react/es/Settings";
-import {
-  Button,
-  Content,
-  Header,
-  HeaderGlobalAction,
-  HeaderGlobalBar,
-  HeaderMenuButton,
-  HeaderName,
-  SideNav,
-  SideNavItems,
-  SideNavLink,
-  SkipToContent,
-} from "@carbon/react";
 import { TZDate } from "@date-fns/tz";
 import type { StaffRole } from "@shared/domain";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { format } from "date-fns";
+import {
+  BarChart3,
+  CalendarDays,
+  ClipboardCheck,
+  GraduationCap,
+  Home,
+  LogOut,
+  type LucideIcon,
+  Menu,
+  QrCode,
+  Settings,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import { BrandMark } from "@/components/brand-mark";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { hasAnyRole, logoutStaff, type MePayload } from "@/lib/auth";
 import { signOutFirebaseClient } from "@/lib/firebase-auth";
 import { clearLocalRoster, getPendingCountForStaff, loadLocalRoster } from "@/lib/scan-offline-db";
 import { flushScanQueue } from "@/lib/scan-sync";
+import { cn } from "@/lib/utils";
 
 interface NavItem {
   to: string;
   label: string;
-  icon: CarbonIconType;
+  icon: LucideIcon;
   roles?: readonly StaffRole[];
 }
 
@@ -47,23 +40,60 @@ export const NAV_ITEMS: readonly NavItem[] = [
   {
     to: "/attendance",
     label: "Absensi kelas",
-    icon: ListChecked,
+    icon: ClipboardCheck,
     roles: ["homeroom_teacher", "tu", "headmaster", "admin"],
   },
-  { to: "/students", label: "Data siswa", icon: Education, roles: ["tu", "admin"] },
+  { to: "/students", label: "Data siswa", icon: GraduationCap, roles: ["tu", "admin"] },
   {
     to: "/reports",
     label: "Rekap",
-    icon: ChartBar,
+    icon: BarChart3,
     roles: ["headmaster", "tu", "homeroom_teacher", "admin"],
   },
-  { to: "/calendar", label: "Kalender sekolah", icon: Calendar, roles: ["admin"] },
+  { to: "/calendar", label: "Kalender sekolah", icon: CalendarDays, roles: ["admin"] },
   { to: "/admin", label: "Administrasi", icon: Settings, roles: ["admin"] },
 ];
 
 interface AppShellProps {
   session: MePayload;
   children: ReactNode;
+}
+
+function SidebarNavLinks({
+  items,
+  pathname,
+  onNavigate,
+}: {
+  items: readonly NavItem[];
+  pathname: string;
+  onNavigate?: () => void;
+}) {
+  return (
+    <ul className="space-y-1 p-3">
+      {items.map((item) => {
+        const Icon = item.icon;
+        const isActive = item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
+        return (
+          <li key={item.to}>
+            <Link
+              to={item.to}
+              aria-current={isActive ? "page" : undefined}
+              onClick={onNavigate}
+              className={cn(
+                "flex min-h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                isActive
+                  ? "bg-accent font-medium text-foreground"
+                  : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+              )}
+            >
+              <Icon className="size-4 shrink-0" aria-hidden="true" />
+              <span>{item.label}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 export function AppShell({ session, children }: AppShellProps) {
@@ -143,66 +173,84 @@ export function AppShell({ session, children }: AppShellProps) {
   }
 
   return (
-    <div className="min-h-dvh">
-      <Header aria-label="PRIMA Absensi">
-        <SkipToContent>Langsung ke isi halaman</SkipToContent>
-        <HeaderMenuButton
-          aria-label={menuOpen ? "Tutup menu" : "Buka menu"}
-          aria-expanded={menuOpen}
-          isActive={menuOpen}
-          onClick={() => setMenuOpen((open) => !open)}
-        />
-        <HeaderName as={Link} to="/" prefix="">
-          <span className="flex items-center gap-3">
+    <div className="min-h-dvh bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+      >
+        Langsung ke isi halaman
+      </a>
+
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-4 border-b border-border bg-background px-4 lg:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="lg:hidden"
+            aria-label={menuOpen ? "Tutup menu" : "Buka menu"}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <Menu className="size-5" aria-hidden="true" />
+          </Button>
+          <Link
+            to="/"
+            className="flex min-w-0 items-center gap-3 rounded-sm font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
             <BrandMark
               schoolName={session.school.schoolName}
               logoSquareKey={session.school.logoSquareKey}
             />
-            PRIMA Absensi
+            <span className="truncate text-sm font-semibold sm:text-base">PRIMA Absensi</span>
+          </Link>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="type-body hidden px-2 text-muted-foreground md:inline">
+            {session.user.name}
           </span>
-        </HeaderName>
-        <HeaderGlobalBar>
-          <span className="type-body hidden items-center px-4 md:flex">{session.user.name}</span>
-          <HeaderGlobalAction
+          <Button
+            variant="ghost"
+            size="icon"
             aria-label={loggingOut ? "Sedang keluar" : "Keluar"}
-            tooltipAlignment="end"
+            disabled={loggingOut}
             onClick={() => void handleLogout()}
           >
-            <Logout size={20} />
-          </HeaderGlobalAction>
-        </HeaderGlobalBar>
-        <SideNav
-          aria-label="Menu utama"
-          expanded={menuOpen}
-          onSideNavBlur={() => setMenuOpen(false)}
-          onOverlayClick={() => setMenuOpen(false)}
-        >
-          <SideNavItems>
-            {visibleNav.map((item) => (
-              <SideNavLink
-                key={item.to}
-                as={Link}
-                to={item.to}
-                large
-                // Carbon melepas tautan dari urutan Tab saat menu ponsel tertutup, juga di laptop.
-                tabIndex={0}
-                renderIcon={item.icon}
-                isActive={item.to === "/" ? pathname === "/" : pathname.startsWith(item.to)}
-                onClick={() => setMenuOpen(false)}
-              >
-                {item.label}
-              </SideNavLink>
-            ))}
-          </SideNavItems>
-        </SideNav>
-      </Header>
+            <LogOut className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
+      </header>
 
-      <Content
-        id="main-content"
-        className="cds--layout--size-lg mt-12 px-4 py-6 lg:ms-64 lg:px-8 lg:py-8"
-      >
+      <aside className="app-scroller hidden lg:fixed lg:inset-y-0 lg:top-14 lg:left-0 lg:z-20 lg:flex lg:w-64 lg:flex-col lg:overflow-y-auto lg:border-r lg:border-border lg:bg-background">
+        <nav aria-label="Menu utama" className="flex-1">
+          <SidebarNavLinks items={visibleNav} pathname={pathname} />
+        </nav>
+      </aside>
+
+      {menuOpen ? (
+        <Sheet open onOpenChange={setMenuOpen}>
+          <SheetContent aria-label="Navigasi seluler">
+            <SheetHeader>
+              <BrandMark
+                schoolName={session.school.schoolName}
+                logoSquareKey={session.school.logoSquareKey}
+              />
+              <SheetTitle>PRIMA Absensi</SheetTitle>
+            </SheetHeader>
+            <nav aria-label="Menu seluler" className="app-scroller flex-1 overflow-y-auto">
+              <SidebarNavLinks
+                items={visibleNav}
+                pathname={pathname}
+                onNavigate={() => setMenuOpen(false)}
+              />
+            </nav>
+          </SheetContent>
+        </Sheet>
+      ) : null}
+
+      <main id="main-content" className="px-4 py-6 lg:ms-64 lg:px-8 lg:py-8">
         <div className="mx-auto max-w-6xl space-y-8">{children}</div>
-      </Content>
+      </main>
 
       <AppModal
         open={logoutModalOpen}
@@ -212,21 +260,21 @@ export function AppShell({ session, children }: AppShellProps) {
         footer={
           <>
             <Button
-              kind="ghost"
+              variant="ghost"
               disabled={syncingBeforeLogout || loggingOut}
               onClick={() => setLogoutModalOpen(false)}
             >
               Batal
             </Button>
             <Button
-              kind="secondary"
+              variant="outline"
               disabled={syncingBeforeLogout || loggingOut}
               onClick={() => void performLogout()}
             >
               Keluar tanpa mengirim
             </Button>
             <Button
-              kind="primary"
+              variant="default"
               disabled={syncingBeforeLogout || loggingOut}
               onClick={() => void handleSyncThenLogout()}
             >

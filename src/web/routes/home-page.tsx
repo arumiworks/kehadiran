@@ -1,8 +1,8 @@
-import ArrowRight from "@carbon/icons-react/es/ArrowRight";
-import { Button } from "@carbon/react";
 import { STAFF_ROLE_LABELS, type StaffRole, WEEKDAY_LABELS } from "@shared/domain";
 import { Link } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
 import { hasAnyRole, type MePayload } from "@/lib/auth";
 import { DashboardSection } from "./dashboard/dashboard-section";
 
@@ -73,8 +73,11 @@ export function HomePage({ session }: HomePageProps) {
         title={`Halo, ${user.name}`}
         actions={
           mainTask ? (
-            <Button as={Link} to={mainTask.to} renderIcon={ArrowRight}>
-              Buka {mainTask.label}
+            <Button asChild>
+              <Link to={mainTask.to}>
+                Buka {mainTask.label}
+                <ArrowRight aria-hidden="true" />
+              </Link>
             </Button>
           ) : null
         }
@@ -94,7 +97,7 @@ export function HomePage({ session }: HomePageProps) {
               <li key={task.to}>
                 <Link
                   to={task.to}
-                  className="flex items-center justify-between gap-4 px-4 py-4 hover:bg-surface-hover"
+                  className="flex items-center justify-between gap-4 px-4 py-4 transition-colors hover:bg-surface-hover"
                 >
                   <span className="space-y-1">
                     <span className="type-item block">{task.label}</span>
@@ -102,7 +105,7 @@ export function HomePage({ session }: HomePageProps) {
                       {task.description}
                     </span>
                   </span>
-                  <ArrowRight size={20} aria-hidden="true" className="shrink-0 text-primary" />
+                  <ArrowRight className="size-5 shrink-0 text-primary" aria-hidden="true" />
                 </Link>
               </li>
             ))}

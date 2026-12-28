@@ -32,13 +32,13 @@ export const DOC_SYNC_RULES: readonly DocSyncRule[] = [
   {
     doc: "DESIGN.md",
     reason:
-      "Staff UI, Carbon styles, or screen tests changed; verify component/test table, carbon.scss rules, and copy/layout guidelines.",
+      "Staff UI, shadcn/studio styles, or screen tests changed; verify component/test table, styles.css tokens, and copy/layout guidelines.",
     match: (file) =>
       file.startsWith("src/web/routes/") ||
       file.startsWith("src/web/components/") ||
       file.startsWith("src/web/__tests__/") ||
-      file === "src/web/carbon.scss" ||
-      file === "src/web/styles.css",
+      file === "src/web/styles.css" ||
+      file === "components.json",
   },
   {
     doc: "docs/absensi/rancangan.md",

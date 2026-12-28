@@ -1,11 +1,12 @@
-import Add from "@carbon/icons-react/es/Add";
-import { Button, TextInput } from "@carbon/react";
 import type { ClassSummary } from "@shared/students";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { AppModal } from "@/components/app-modal";
+import { TextField } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
 
 interface ClassesDialogProps {
@@ -135,22 +136,24 @@ export function ClassesDialog({
       {errorMessage ? <Notice kind="error" title={errorMessage} /> : null}
 
       <form onSubmit={handleCreateSubmit} className="flex items-end gap-2">
-        <TextInput
+        <TextField
           id={`${baseId}-new-class`}
           data-modal-primary-focus
           name="className"
-          labelText="Kelas baru"
+          label="Kelas baru"
           placeholder="Contoh: 7A"
           maxLength={40}
           autoCorrect="off"
           spellCheck={false}
+          wrapperClassName="min-w-0 flex-1"
           value={newClassName}
           onChange={(event) => {
             setNewClassName(event.target.value);
             setErrorMessage(null);
           }}
         />
-        <Button type="submit" renderIcon={Add} disabled={createMutation.isPending}>
+        <Button type="submit" disabled={createMutation.isPending}>
+          <Plus aria-hidden="true" />
           {createMutation.isPending ? "Menambahkan…" : "Tambah"}
         </Button>
       </form>
@@ -162,27 +165,27 @@ export function ClassesDialog({
       ) : (
         <ul className="divide-y divide-border border-y border-border">
           {classes.map((cls) => (
-            <li key={cls.id} className="py-2">
+            <li key={cls.id} className="py-2.5">
               {editingId === cls.id ? (
                 <form
                   onSubmit={(event) => handleRenameSubmit(event, cls.id)}
                   className="flex flex-wrap items-end gap-2"
                 >
-                  <TextInput
+                  <TextField
                     id={`${baseId}-edit-${cls.id}`}
                     name="updatedClassName"
-                    labelText={`Nama baru untuk kelas ${cls.name}`}
-                    className="min-w-40 flex-1"
+                    label={`Nama baru untuk kelas ${cls.name}`}
+                    wrapperClassName="min-w-40 flex-1"
                     maxLength={40}
                     autoCorrect="off"
                     spellCheck={false}
                     value={editingName}
                     onChange={(event) => setEditingName(event.target.value)}
                   />
-                  <Button type="submit" kind="tertiary" disabled={renameMutation.isPending}>
+                  <Button type="submit" variant="outline" disabled={renameMutation.isPending}>
                     {renameMutation.isPending ? "Menyimpan…" : "Simpan"}
                   </Button>
-                  <Button kind="ghost" onClick={() => setEditingId(null)}>
+                  <Button variant="ghost" onClick={() => setEditingId(null)}>
                     Batal
                   </Button>
                 </form>
@@ -195,22 +198,22 @@ export function ClassesDialog({
                   {confirmDeleteId === cls.id ? (
                     <div className="flex gap-2">
                       <Button
-                        kind="danger"
-                        size="md"
+                        variant="destructive"
+                        size="sm"
                         disabled={deleteMutation.isPending}
                         onClick={() => deleteMutation.mutate(cls.id)}
                       >
                         {deleteMutation.isPending ? "Menghapus…" : `Hapus kelas ${cls.name}`}
                       </Button>
-                      <Button kind="ghost" size="md" onClick={() => setConfirmDeleteId(null)}>
+                      <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)}>
                         Batal
                       </Button>
                     </div>
                   ) : (
                     <div className="flex gap-2">
                       <Button
-                        kind="ghost"
-                        size="md"
+                        variant="ghost"
+                        size="sm"
                         aria-label={`Ubah nama kelas ${cls.name}`}
                         onClick={() => {
                           setConfirmDeleteId(null);
@@ -224,8 +227,9 @@ export function ClassesDialog({
                       {/* Kelas yang masih berisi siswa tidak bisa dihapus. */}
                       {cls.studentCount === 0 ? (
                         <Button
-                          kind="danger--ghost"
-                          size="md"
+                          variant="ghost"
+                          size="sm"
+                          className="text-status-reject hover:bg-status-reject-tint hover:text-status-reject"
                           aria-label={`Hapus kelas ${cls.name}`}
                           onClick={() => {
                             setEditingId(null);

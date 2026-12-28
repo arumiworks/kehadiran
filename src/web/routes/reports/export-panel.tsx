@@ -1,13 +1,11 @@
-import DocumentPdf from "@carbon/icons-react/es/DocumentPdf";
-import Image from "@carbon/icons-react/es/Image";
-import TableIcon from "@carbon/icons-react/es/Table";
-import { Button } from "@carbon/react";
 import type { ClosedDaySummary } from "@shared/calendar";
 import { canExportFlyerAllClasses, canExportKind } from "@shared/exports";
 import type { AttendanceReportSortField } from "@shared/reports";
 import type { SortDirection } from "@shared/students";
+import { FileSpreadsheet, FileText, Image } from "lucide-react";
 import { useState } from "react";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
 import type { MePayload } from "@/lib/auth";
 import { formatClosedDayFlyerReason } from "./format";
 import {
@@ -127,16 +125,22 @@ export function ReportExportPanel({
       show: canRecapXlsx,
       disabled: recapDisabled,
       label: "Unduh Excel",
-      icon: TableIcon,
+      icon: FileSpreadsheet,
     },
     {
       kind: "pdf",
       show: canRecapPdf,
       disabled: recapDisabled,
       label: "Unduh PDF",
-      icon: DocumentPdf,
+      icon: FileText,
     },
-    { kind: "flyer", show: canFlyer, disabled: flyerDisabled, label: "Unduh flyer", icon: Image },
+    {
+      kind: "flyer",
+      show: canFlyer,
+      disabled: flyerDisabled,
+      label: "Unduh flyer",
+      icon: Image,
+    },
   ] as const;
 
   return (
@@ -144,14 +148,14 @@ export function ReportExportPanel({
       <div className="flex flex-wrap gap-2">
         {buttons
           .filter((button) => button.show)
-          .map((button) => (
+          .map(({ icon: Icon, ...button }) => (
             <Button
               key={button.kind}
-              kind="tertiary"
-              renderIcon={button.icon}
+              variant="outline"
               disabled={button.disabled}
               onClick={() => void runExport(button.kind)}
             >
+              <Icon aria-hidden="true" />
               {busyKind === button.kind ? BUSY_LABELS[button.kind] : button.label}
             </Button>
           ))}

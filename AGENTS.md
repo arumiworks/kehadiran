@@ -10,7 +10,7 @@ Follow the [agent workflow](docs/agent/README.md) to start work, coordinate suba
 2. [Decisions](docs/agent/DECISIONS.md), [progress](docs/agent/PROGRESS.md), and the [task list](docs/agent/TASKS.md): what is agreed, what is done, and what is next.
 3. The [attendance design](docs/absensi/rancangan.md) for feature rules.
 4. The skill for the job in `.agents/skills/`. Staff copy uses `bahasa-indonesia-plain`. Screen cleaning uses `deslop-ui`. Interface work also uses Impeccable. Visual requests use `request-visual` and `install-visual`. Post-PR documentation sync uses `sync-docs`.
-5. Before any change to a staff screen: [`DESIGN.md`](DESIGN.md). Carbon `DESIGN.md` wins when Impeccable conflicts (D-67).
+5. Before any change to a staff screen: [`DESIGN.md`](DESIGN.md). shadcn/studio `DESIGN.md` and `deslop-ui` win when Impeccable conflicts (D-87, replacing Carbon from D-67).
 6. Before any picture: [`visuals/MASTER.md`](visuals/MASTER.md). Agents that only make visuals start at [`visuals/AGENTS.md`](visuals/AGENTS.md) (D-71).
 
 ## Rules

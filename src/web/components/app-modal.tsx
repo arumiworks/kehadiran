@@ -1,6 +1,13 @@
-import { ComposedModal, ModalBody, ModalFooter, ModalHeader } from "@carbon/react";
 import { type ReactNode, useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 
 interface AppModalProps {
   open: boolean;
@@ -10,14 +17,21 @@ interface AppModalProps {
   danger?: boolean;
   /** Menahan panel tetap terbuka selama proses yang tidak boleh terputus. */
   locked?: boolean;
-  /** Dua tombol: batal di kiri, tindakan utama di kanan. */
+  /** Tombol tindakan di bagian bawah dialog. */
   footer?: ReactNode;
   children: ReactNode;
 }
 
-/** Panel Carbon. Isinya baru dibuat saat panel dibuka, lalu dibuang saat ditutup. */
+const SIZE_CLASSES: Record<NonNullable<AppModalProps["size"]>, string> = {
+  xs: "max-w-sm",
+  sm: "max-w-md",
+  md: "max-w-xl",
+  lg: "max-w-3xl",
+};
+
+/** Dialog shadcn/studio berbasis Radix Dialog. Isinya dibuat hanya saat dibuka. */
 export function AppModal({ open, ...props }: AppModalProps) {
-  return open ? createPortal(<OpenModal {...props} />, document.body) : null;
+  return open ? <OpenModal {...props} /> : null;
 }
 
 function OpenModal({
@@ -39,26 +53,47 @@ function OpenModal({
     };
   }, [launcher]);
 
+  const handleRequestClose = () => {
+    if (locked) {
+      return;
+    }
+    onClose();
+  };
+
   return (
-    <ComposedModal
+    <Dialog
       open
-      size={size}
-      danger={danger}
-      aria-label={title}
-      preventCloseOnClickOutside
-      className="cds--layout--size-lg"
-      onClose={() => {
-        if (locked) {
-          return false;
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) {
+          handleRequestClose();
         }
-        onClose();
       }}
     >
-      <ModalHeader title={title} iconDescription="Tutup" />
-      <ModalBody hasForm aria-label={title}>
-        <div className="space-y-6">{children}</div>
-      </ModalBody>
-      {footer ? <ModalFooter>{footer}</ModalFooter> : null}
-    </ComposedModal>
+      <DialogContent
+        data-modal-dialog="true"
+        data-danger={danger ? "true" : undefined}
+        aria-label={title}
+        closeLabel="Tutup"
+        closeDisabled={locked}
+        onCloseClick={handleRequestClose}
+        onEscapeKeyDown={(event) => {
+          if (locked) {
+            event.preventDefault();
+          }
+        }}
+        onPointerDownOutside={(event) => event.preventDefault()}
+        onInteractOutside={(event) => event.preventDefault()}
+        className={cn(SIZE_CLASSES[size])}
+      >
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription className="sr-only">{title}</DialogDescription>
+        </DialogHeader>
+        <div className="app-scroller flex-1 overflow-y-auto px-6 py-5">
+          <div className="space-y-6">{children}</div>
+        </div>
+        {footer ? <DialogFooter>{footer}</DialogFooter> : null}
+      </DialogContent>
+    </Dialog>
   );
 }

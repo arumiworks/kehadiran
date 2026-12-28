@@ -1,4 +1,3 @@
-import { Button, SkeletonPlaceholder, SkeletonText } from "@carbon/react";
 import type { StaffRole } from "@shared/domain";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -13,6 +12,8 @@ import { type ReactNode, useEffect } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { hasAnyRole, type MePayload, meQueryOptions } from "@/lib/auth";
 import { AdminPage } from "@/routes/admin-page";
 import { AttendancePage } from "@/routes/attendance-page";
@@ -52,8 +53,8 @@ function ProtectedLayout({
     return (
       <div className="px-4 py-16 lg:px-8" aria-busy="true">
         <div className="mx-auto max-w-6xl space-y-8">
-          <SkeletonText heading width="16rem" />
-          <SkeletonPlaceholder className="h-44 w-full" />
+          <Skeleton className="h-9 w-64" />
+          <Skeleton className="h-44 w-full" />
         </div>
       </div>
     );
@@ -85,8 +86,8 @@ function ProtectedLayout({
           Peran akun Anda belum mencakup halaman ini. Minta admin sekolah menambah peran jika Anda
           memerlukannya.
         </PageHeader>
-        <Button as={Link} to="/" kind="tertiary">
-          Kembali ke beranda
+        <Button asChild variant="outline">
+          <Link to="/">Kembali ke beranda</Link>
         </Button>
       </AppShell>
     );

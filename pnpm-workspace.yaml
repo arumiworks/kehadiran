@@ -4,30 +4,3 @@ allowBuilds:
   protobufjs: false
   workerd: true
   "@parcel/watcher": false
-  # Carbon install scripts only send usage data to IBM.
-  "@carbon/charts": false
-  "@carbon/charts-react": false
-  "@carbon/colors": false
-  "@carbon/feature-flags": false
-  "@carbon/grid": false
-  "@carbon/icon-helpers": false
-  "@carbon/icons-react": false
-  "@carbon/layout": false
-  "@carbon/motion": false
-  "@carbon/react": false
-  "@carbon/styles": false
-  "@carbon/themes": false
-  "@carbon/type": false
-  "@carbon/utilities": false
-  "@carbon/utils-position": false
-# IBM Plex Sans comes from Fontsource. Skip unused IBM Plex families.
-overrides:
-  "@ibm/plex": "-"
-  "@ibm/plex-mono": "-"
-  "@ibm/plex-sans": "-"
-  "@ibm/plex-sans-arabic": "-"
-  "@ibm/plex-sans-devanagari": "-"
-  "@ibm/plex-sans-hebrew": "-"
-  "@ibm/plex-sans-thai": "-"
-  "@ibm/plex-sans-thai-looped": "-"
-  "@ibm/plex-serif": "-"

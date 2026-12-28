@@ -1,13 +1,3 @@
-import {
-  Button,
-  Checkbox,
-  FileUploaderButton,
-  RadioButton,
-  RadioButtonGroup,
-  Select,
-  SelectItem,
-  TextInput,
-} from "@carbon/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   type ClassSummary,
@@ -21,6 +11,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { AppModal } from "@/components/app-modal";
+import { CheckboxField, FilePickerButton, SelectField, TextField } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import {
   deleteStudentPhoto,
@@ -30,6 +21,9 @@ import {
   validateStudentPhotoFile,
 } from "@/components/student-photo";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
 
 interface StudentFormDialogProps {
@@ -270,7 +264,7 @@ export function StudentFormDialog({
         onClose={onClose}
         footer={
           <>
-            <Button kind="secondary" onClick={onClose}>
+            <Button variant="outline" onClick={onClose}>
               Tutup
             </Button>
             <Button
@@ -297,7 +291,7 @@ export function StudentFormDialog({
       onClose={onClose}
       footer={
         <>
-          <Button kind="secondary" disabled={isSubmitting} onClick={onClose}>
+          <Button variant="outline" disabled={isSubmitting} onClick={onClose}>
             Batal
           </Button>
           <Button type="submit" form={formId} disabled={isSubmitting}>
@@ -315,87 +309,93 @@ export function StudentFormDialog({
             createMutation.mutate(values);
           }
         })}
-        className="space-y-6"
+        className="space-y-5"
         noValidate
       >
         {formError ? <Notice kind="error" title={formError} /> : null}
 
-        <TextInput
+        <TextField
           id={`${baseId}-name`}
           data-modal-primary-focus
-          labelText="Nama lengkap"
-          invalid={Boolean(errors.name)}
-          invalidText={errors.name?.message}
+          label="Nama lengkap"
+          error={errors.name?.message}
           {...form.register("name")}
         />
-        <TextInput
+        <TextField
           id={`${baseId}-nisn`}
-          labelText="NISN"
+          label="NISN"
           helperText="10 angka, termasuk nol di depan"
           inputMode="numeric"
           maxLength={10}
           autoCorrect="off"
           autoCapitalize="none"
           spellCheck={false}
-          invalid={Boolean(errors.nisn)}
-          invalidText={errors.nisn?.message}
+          error={errors.nisn?.message}
           {...form.register("nisn")}
         />
-        <TextInput
+        <TextField
           id={`${baseId}-nis`}
-          labelText="NIS (opsional)"
+          label="NIS (opsional)"
           maxLength={32}
           autoCorrect="off"
           autoCapitalize="none"
           spellCheck={false}
-          invalid={Boolean(errors.nis)}
-          invalidText={errors.nis?.message}
+          error={errors.nis?.message}
           {...form.register("nis")}
         />
-        <Select
+        <SelectField
           id={`${baseId}-class`}
-          labelText="Kelas"
-          invalid={Boolean(errors.classId)}
-          invalidText={errors.classId?.message}
+          label="Kelas"
+          error={errors.classId?.message}
           {...form.register("classId")}
         >
           {classes.map((cls) => (
-            <SelectItem key={cls.id} value={cls.id} text={cls.name} />
+            <option key={cls.id} value={cls.id}>
+              {cls.name}
+            </option>
           ))}
-        </Select>
+        </SelectField>
         <Controller
           control={form.control}
           name="gender"
           render={({ field }) => (
-            <RadioButtonGroup
-              name={`${baseId}-gender`}
-              legendText="Jenis kelamin"
-              valueSelected={field.value}
-              onChange={(value) => field.onChange(value)}
-            >
-              {STUDENT_GENDERS.map((gender) => (
-                <RadioButton
-                  key={gender}
-                  id={`${baseId}-gender-${gender}`}
-                  value={gender}
-                  labelText={STUDENT_GENDER_LABELS[gender]}
-                />
-              ))}
-            </RadioButtonGroup>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium leading-none text-foreground">
+                Jenis kelamin
+              </legend>
+              <RadioGroup
+                value={field.value}
+                onValueChange={(value) => field.onChange(value)}
+                className="flex flex-wrap gap-6 pt-1"
+              >
+                {STUDENT_GENDERS.map((gender) => {
+                  const itemId = `${baseId}-gender-${gender}`;
+                  return (
+                    <div key={gender} className="flex min-h-9 items-center gap-2">
+                      <RadioGroupItem id={itemId} value={gender} />
+                      <Label htmlFor={itemId} className="cursor-pointer font-normal">
+                        {STUDENT_GENDER_LABELS[gender]}
+                      </Label>
+                    </div>
+                  );
+                })}
+              </RadioGroup>
+            </fieldset>
           )}
         />
-        <TextInput
+        <TextField
           id={`${baseId}-birth`}
           type="date"
-          labelText="Tanggal lahir (opsional)"
-          invalid={Boolean(errors.birthDate)}
-          invalidText={errors.birthDate?.message}
+          label="Tanggal lahir (opsional)"
+          error={errors.birthDate?.message}
           {...form.register("birthDate")}
         />
 
         <fieldset className="space-y-2">
-          <legend className="type-help text-muted-foreground">Foto (opsional)</legend>
-          <div className="flex items-start gap-4">
+          <legend className="text-sm font-medium leading-none text-foreground">
+            Foto (opsional)
+          </legend>
+          <div className="flex items-start gap-4 pt-1">
             <StudentPhoto
               studentId={editingStudent?.id ?? "baru"}
               name={form.watch("name") || "Siswa"}
@@ -405,19 +405,19 @@ export function StudentFormDialog({
             />
             <div className="space-y-2">
               <div className="flex flex-wrap gap-2">
-                <FileUploaderButton
-                  accept={STUDENT_PHOTO_ACCEPT.split(",")}
-                  buttonKind="tertiary"
-                  size="md"
-                  disableLabelChanges
-                  labelText={hasPhoto ? "Ganti foto" : "Pilih foto"}
+                <FilePickerButton
+                  accept={STUDENT_PHOTO_ACCEPT}
+                  variant="outline"
+                  size="sm"
+                  label={hasPhoto ? "Ganti foto" : "Pilih foto"}
                   disabled={isSubmitting}
-                  onChange={(event) => handlePhotoFile(event.target.files?.[0])}
+                  onFiles={(files) => handlePhotoFile(files?.[0])}
                 />
                 {hasPhoto ? (
                   <Button
-                    kind="danger--ghost"
-                    size="md"
+                    variant="ghost"
+                    size="sm"
+                    className="text-status-reject hover:bg-status-reject-tint hover:text-status-reject"
                     disabled={isSubmitting}
                     onClick={() => {
                       setPendingPhotoFile(null);
@@ -447,11 +447,11 @@ export function StudentFormDialog({
           control={form.control}
           name="active"
           render={({ field }) => (
-            <Checkbox
+            <CheckboxField
               id={`${baseId}-active`}
-              labelText="Siswa aktif"
+              label="Siswa aktif"
               checked={Boolean(field.value)}
-              onChange={(_event, { checked }) => field.onChange(checked)}
+              onCheckedChange={(checked) => field.onChange(checked)}
             />
           )}
         />

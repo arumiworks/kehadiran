@@ -5,7 +5,7 @@
 1. Open a short interview when a request is ambiguous. Read [context](CONTEXT.md) and [decisions](DECISIONS.md) before asking. Ask only the questions that change the result.
 2. Read [progress](PROGRESS.md) and the [task list](TASKS.md). Pick work from the task list. Record the ID, owner, scope, files, and how to verify the result.
 3. Use the [attendance design](../absensi/rancangan.md) as the feature reference. Ready-made session prompts are in [start prompts](START-PROMPTS.md).
-4. Use the skill for the job in `.agents/skills/`. Before any change to a staff screen, read [`DESIGN.md`](../../DESIGN.md). Carbon `DESIGN.md` wins when Impeccable conflicts (D-67). Before any picture, read [`visuals/MASTER.md`](../../visuals/MASTER.md) (D-71).
+4. Use the skill for the job in `.agents/skills/`. Before any change to a staff screen, read [`DESIGN.md`](../../DESIGN.md). shadcn/studio `DESIGN.md` wins when Impeccable conflicts (D-87, replacing Carbon from D-67). Before any picture, read [`visuals/MASTER.md`](../../visuals/MASTER.md) (D-71).
 
 ## Work
 
@@ -19,6 +19,6 @@ Use the progress document for actual check results. Use the decision document fo
 
 Run `pnpm docs:check` and `pnpm verify` before you push. On a pull request, wait for Test to pass. Do not auto-merge.
 
-When designing or reviewing an interface, use Impeccable from the repository skill directory, then follow Carbon `DESIGN.md` when the two conflict. Write and review interface copy with `.agents/skills/bahasa-indonesia-plain/SKILL.md`, and address staff as "Anda". Clean screens with `.agents/skills/deslop-ui/SKILL.md`. Keep `deslopify-ui` installed; `deslop-ui` is the required cleaning skill (D-68). When an empty state, sign-in scene, or share-card layer needs an illustration, use the `visuals/` pipeline, `request-visual`, and `install-visual` (D-71). For the camera feature, test permission, a device with no camera, a dropped connection, and a double scan.
+When designing or reviewing an interface, use Impeccable from the repository skill directory, then follow shadcn/studio `DESIGN.md` when the two conflict (D-87). Write and review interface copy with `.agents/skills/bahasa-indonesia-plain/SKILL.md`, and address staff as "Anda". Clean screens with `.agents/skills/deslop-ui/SKILL.md`. Keep `deslopify-ui` installed; `deslop-ui` is the required cleaning skill (D-68). When an empty state, sign-in scene, or share-card layer needs an illustration, use the `visuals/` pipeline, `request-visual`, and `install-visual` (D-71). For the camera feature, test permission, a device with no camera, a dropped connection, and a double scan.
 
 Repository documents and prompts are written in English. Do not create videos as part of a task unless the user explicitly asks for one. Do not restore live school data. Use fictional data only in development and tests (D-72).

@@ -3,13 +3,13 @@ import { findAffectedDocs, formatAffectedDocsReport } from "../../../scripts/doc
 
 describe("doc-sync affected document detection", () => {
   it("always flags core agent docs and marks updated ones", () => {
-    const reports = findAffectedDocs(["src/web/carbon.scss", "docs/agent/PROGRESS.md"]);
+    const reports = findAffectedDocs(["src/web/styles.css", "docs/agent/PROGRESS.md"]);
     const byDoc = new Map(reports.map((item) => [item.doc, item]));
 
     expect(byDoc.get("docs/agent/TASKS.md")?.updatedInDiff).toBe(false);
     expect(byDoc.get("docs/agent/PROGRESS.md")?.updatedInDiff).toBe(true);
     expect(byDoc.get("docs/agent/CONTEXT.md")?.updatedInDiff).toBe(false);
-    expect(byDoc.get("DESIGN.md")?.matchedFiles).toEqual(["src/web/carbon.scss"]);
+    expect(byDoc.get("DESIGN.md")?.matchedFiles).toEqual(["src/web/styles.css"]);
   });
 
   it("maps Worker, shared, and plan changes to rancangan, plans, and PRODUCT", () => {

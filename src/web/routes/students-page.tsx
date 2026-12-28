@@ -1,23 +1,3 @@
-import Add from "@carbon/icons-react/es/Add";
-import {
-  Button,
-  DataTableSkeleton,
-  MenuButton,
-  MenuItem,
-  OverflowMenu,
-  OverflowMenuItem,
-  Search,
-  Select,
-  SelectItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableSelectAll,
-  TableSelectRow,
-} from "@carbon/react";
 import { LIST_LIMIT_ALL } from "@shared/exports";
 import { rowNumberForIndex } from "@shared/row-numbers";
 import type {
@@ -30,14 +10,34 @@ import type {
 } from "@shared/students";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
+import { ChevronDown, MoreVertical, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { CursorPagination } from "@/components/cursor-pagination";
 import { EmptyState } from "@/components/empty-state";
+import { SearchField, SelectField } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { SortHeader } from "@/components/sort-header";
 import { StudentPhoto } from "@/components/student-photo";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
 import type { MePayload } from "@/lib/auth";
 import { slugifyExportPart } from "@/lib/export-download";
@@ -411,7 +411,7 @@ export function StudentsPage({ session }: { session: MePayload }) {
         academicYear: list.academicYear,
         generatedAtLabel: formatGeneratedAtLabel(session.school.timezone),
         logoDataUrl,
-        scopeLabel: filterParts.join(" · "),
+        scopeLabel: filterParts.join(", "),
         rows: list.students,
       });
       const classSlug =
@@ -482,7 +482,7 @@ export function StudentsPage({ session }: { session: MePayload }) {
           id: "name",
           header: "Nama siswa",
           cell: ({ row }) => (
-            <div className="flex min-w-48 items-center gap-3 py-2">
+            <div className="flex min-w-48 items-center gap-3 py-1">
               <StudentPhoto
                 studentId={row.original.id}
                 name={row.original.name}
@@ -499,7 +499,9 @@ export function StudentsPage({ session }: { session: MePayload }) {
           cell: ({ row }) => (
             <div className="tabular-nums">
               <p>{row.original.nisn}</p>
-              {row.original.nis ? <p className="type-help">NIS {row.original.nis}</p> : null}
+              {row.original.nis ? (
+                <p className="type-help text-muted-foreground">NIS {row.original.nis}</p>
+              ) : null}
             </div>
           ),
         }),
@@ -527,10 +529,10 @@ export function StudentsPage({ session }: { session: MePayload }) {
           cell: ({ row }) => {
             const student = row.original;
             return (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1">
                 <Button
-                  kind="ghost"
-                  size="md"
+                  variant="ghost"
+                  size="sm"
                   aria-label={`Ubah data ${student.name}`}
                   onClick={() => {
                     setEditingStudent(student);
@@ -539,33 +541,42 @@ export function StudentsPage({ session }: { session: MePayload }) {
                 >
                   Ubah
                 </Button>
-                <OverflowMenu
-                  flipped
-                  size="md"
-                  aria-label={`Tindakan lain untuk ${student.name}`}
-                  iconDescription="Tindakan lain"
-                >
-                  <OverflowMenuItem
-                    itemText="Unduh kartu QR"
-                    onClick={() => void handleSingleQrDownload(student)}
-                  />
-                  <OverflowMenuItem
-                    itemText={student.active ? "Nonaktifkan" : "Aktifkan"}
-                    disabled={toggleActiveMutation.isPending}
-                    onClick={() =>
-                      toggleActiveMutation.mutate({ id: student.id, active: !student.active })
-                    }
-                  />
-                  {/* Siswa yang sudah punya catatan kehadiran hanya bisa dinonaktifkan (D-32). */}
-                  {student.lastAttendanceDate === null ? (
-                    <OverflowMenuItem
-                      hasDivider
-                      isDelete
-                      itemText="Hapus"
-                      onClick={() => setDeletingStudent(student)}
-                    />
-                  ) : null}
-                </OverflowMenu>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Tindakan lain untuk ${student.name}`}
+                    >
+                      <MoreVertical aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => void handleSingleQrDownload(student)}>
+                      Unduh kartu QR
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={toggleActiveMutation.isPending}
+                      onSelect={() =>
+                        toggleActiveMutation.mutate({ id: student.id, active: !student.active })
+                      }
+                    >
+                      {student.active ? "Nonaktifkan" : "Aktifkan"}
+                    </DropdownMenuItem>
+                    {/* Siswa yang sudah punya catatan kehadiran hanya bisa dinonaktifkan (D-32). */}
+                    {student.lastAttendanceDate === null ? (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => setDeletingStudent(student)}
+                        >
+                          Hapus
+                        </DropdownMenuItem>
+                      </>
+                    ) : null}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             );
           },
@@ -602,33 +613,43 @@ export function StudentsPage({ session }: { session: MePayload }) {
         title="Data siswa"
         actions={
           <>
-            <MenuButton
-              kind="tertiary"
-              label={listExportBusy ? "Menyusun PDF…" : "Lainnya"}
-              disabled={listExportBusy !== null}
-            >
-              <MenuItem label="Kelola kelas" onClick={() => setClassesDialogOpen(true)} />
-              <MenuItem label="Unggah foto sekaligus" onClick={() => setBulkPhotoOpen(true)} />
-              <MenuItem
-                label="Cetak kartu QR"
-                disabled={classes.length === 0 && selectedStudents.length === 0}
-                onClick={() => setQrDialogOpen(true)}
-              />
-              <MenuItem
-                label="Unduh PDF daftar siswa"
-                onClick={() => void handleDownloadStudentsPdf()}
-              />
-              <MenuItem
-                label="Unduh PDF daftar kelas"
-                disabled={classesQuery.isPending}
-                onClick={() => void handleDownloadClassesPdf()}
-              />
-            </MenuButton>
-            <Button kind="tertiary" onClick={() => setImportDialogOpen(true)}>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" disabled={listExportBusy !== null}>
+                  {listExportBusy ? "Menyusun PDF…" : "Lainnya"}
+                  <ChevronDown aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setClassesDialogOpen(true)}>
+                  Kelola kelas
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setBulkPhotoOpen(true)}>
+                  Unggah foto sekaligus
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={classes.length === 0 && selectedStudents.length === 0}
+                  onSelect={() => setQrDialogOpen(true)}
+                >
+                  Cetak kartu QR
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void handleDownloadStudentsPdf()}>
+                  Unduh PDF daftar siswa
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={classesQuery.isPending}
+                  onSelect={() => void handleDownloadClassesPdf()}
+                >
+                  Unduh PDF daftar kelas
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
               Impor Excel
             </Button>
             {noClasses ? null : (
-              <Button renderIcon={Add} onClick={openNewStudent}>
+              <Button onClick={openNewStudent}>
+                <Plus aria-hidden="true" />
                 Tambah siswa
               </Button>
             )}
@@ -664,63 +685,67 @@ export function StudentsPage({ session }: { session: MePayload }) {
           className="grid grid-cols-2 items-end gap-4 lg:grid-cols-[2fr_1fr_1fr_1fr_auto]"
         >
           <div className="col-span-2 lg:col-span-1">
-            <Search
+            <SearchField
               id={`${baseId}-search`}
-              labelText="Cari siswa"
+              label="Cari siswa"
               placeholder="Cari nama, NISN, atau NIS"
-              closeButtonLabelText="Hapus pencarian"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
+              clearLabel="Hapus pencarian"
               value={searchInput}
               onChange={(event) => setSearchInput(event.target.value)}
+              onClear={() => {
+                setSearchInput("");
+                setDebouncedQuery("");
+                setCursorStack([]);
+              }}
             />
           </div>
-          <Select
+          <SelectField
             id={`${baseId}-class`}
             name="classId"
-            labelText="Kelas"
+            label="Kelas"
             value={classFilter}
             onChange={(event) => {
               setClassFilter(event.target.value);
               setCursorStack([]);
             }}
           >
-            <SelectItem value="all" text="Semua kelas" />
+            <option value="all">Semua kelas</option>
             {classes.map((cls) => (
-              <SelectItem key={cls.id} value={cls.id} text={`${cls.name} (${cls.studentCount})`} />
+              <option key={cls.id} value={cls.id}>
+                {cls.name} ({cls.studentCount})
+              </option>
             ))}
-          </Select>
-          <Select
+          </SelectField>
+          <SelectField
             id={`${baseId}-active`}
             name="active"
-            labelText="Status"
+            label="Status"
             value={activeFilter}
             onChange={(event) => {
               setActiveFilter(event.target.value as StudentActiveFilter);
               setCursorStack([]);
             }}
           >
-            <SelectItem value="all" text="Semua status" />
-            <SelectItem value="active" text="Aktif" />
-            <SelectItem value="inactive" text="Nonaktif" />
-          </Select>
-          <Select
+            <option value="all">Semua status</option>
+            <option value="active">Aktif</option>
+            <option value="inactive">Nonaktif</option>
+          </SelectField>
+          <SelectField
             id={`${baseId}-limit`}
             name="limit"
-            labelText="Baris per halaman"
+            label="Baris per halaman"
             value={pageSize}
             onChange={(event) => {
               setPageSize(event.target.value as "25" | "50" | "100");
               setCursorStack([]);
             }}
           >
-            <SelectItem value="25" text="25" />
-            <SelectItem value="50" text="50" />
-            <SelectItem value="100" text="100" />
-          </Select>
+            <option value="25">25</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+          </SelectField>
           {hasActiveFilters ? (
-            <Button kind="ghost" onClick={clearFilters}>
+            <Button variant="ghost" onClick={clearFilters}>
               Hapus filter
             </Button>
           ) : null}
@@ -732,13 +757,7 @@ export function StudentsPage({ session }: { session: MePayload }) {
       </p>
 
       {studentsQuery.isPending ? (
-        <DataTableSkeleton
-          columnCount={7}
-          rowCount={8}
-          showHeader={false}
-          showToolbar={false}
-          aria-label="Memuat data siswa"
-        />
+        <TableSkeleton columnCount={8} rowCount={8} aria-label="Memuat data siswa" />
       ) : null}
 
       {studentsQuery.isError ? (
@@ -768,54 +787,58 @@ export function StudentsPage({ session }: { session: MePayload }) {
           {selectedStudents.length > 0 ? (
             <section
               aria-label="Tindakan untuk siswa terpilih"
-              className="flex flex-wrap items-center gap-2 bg-surface px-4 py-2"
+              className="flex flex-wrap items-center gap-2 rounded-md bg-surface px-4 py-2"
             >
               <p className="type-item me-auto">{selectedStudents.length} siswa dipilih</p>
               <Button
-                kind="ghost"
+                variant="ghost"
+                size="sm"
                 disabled={classes.length === 0}
                 onClick={() => setMoveDialogOpen(true)}
               >
                 Pindah kelas
               </Button>
               <Button
-                kind="ghost"
+                variant="ghost"
+                size="sm"
                 disabled={bulkQrBusy !== null}
                 onClick={() => void handleBulkQrDownload("pdf")}
               >
                 {bulkQrBusy === "pdf" ? "Menyusun PDF…" : "Kartu QR (PDF)"}
               </Button>
               <Button
-                kind="ghost"
+                variant="ghost"
+                size="sm"
                 disabled={bulkQrBusy !== null}
                 onClick={() => void handleBulkQrDownload("png")}
               >
                 {bulkQrBusy === "png" ? "Menyusun PNG…" : "Kartu QR (PNG)"}
               </Button>
-              <Button kind="ghost" onClick={() => setSelectedById(new Map())}>
+              <Button variant="ghost" size="sm" onClick={() => setSelectedById(new Map())}>
                 Batalkan pilihan
               </Button>
             </section>
           ) : null}
 
-          <Table isSortable size="lg" aria-label="Data siswa">
-            <TableHead>
+          <Table aria-label="Data siswa" wrapperClassName="border-y border-border">
+            <TableHeader>
               {table.getHeaderGroups().map((group) => (
                 <TableRow key={group.id}>
-                  <TableSelectAll
-                    id={`${baseId}-select-all`}
-                    name="select-all"
-                    aria-label="Pilih semua siswa di halaman ini"
-                    checked={allOnPageSelected}
-                    indeterminate={someOnPageSelected}
-                    onSelect={handleToggleAllOnPage}
-                  />
+                  <TableHead className="w-12">
+                    <Checkbox
+                      id={`${baseId}-select-all`}
+                      aria-label="Pilih semua siswa di halaman ini"
+                      checked={allOnPageSelected}
+                      indeterminate={someOnPageSelected}
+                      onCheckedChange={handleToggleAllOnPage}
+                    />
+                  </TableHead>
                   {group.headers.map((header) => {
                     if (header.column.id === "rowNo") {
                       return (
-                        <TableHeader key={header.id} className="w-12 text-right">
+                        <TableHead key={header.id} className="w-12 text-right">
                           <table.FlexRender header={header} />
-                        </TableHeader>
+                        </TableHead>
                       );
                     }
                     const field = sortFieldFromColumnId(header.column.id);
@@ -830,30 +853,28 @@ export function StudentsPage({ session }: { session: MePayload }) {
                         <table.FlexRender header={header} />
                       </SortHeader>
                     ) : (
-                      <TableHeader key={header.id}>
+                      <TableHead key={header.id}>
                         <table.FlexRender header={header} />
-                      </TableHeader>
+                      </TableHead>
                     );
                   })}
                 </TableRow>
               ))}
-            </TableHead>
+            </TableHeader>
             <TableBody>
               {table.getRowModel().rows.map((row, visibleIndex) => {
                 const student = row.original;
                 const selected = selectedById.has(student.id);
                 return (
-                  <TableRow
-                    key={row.id}
-                    className={selected ? "cds--data-table--selected" : undefined}
-                  >
-                    <TableSelectRow
-                      id={`${baseId}-select-${student.id}`}
-                      name={`select-${student.id}`}
-                      aria-label={`Pilih ${student.name}`}
-                      checked={selected}
-                      onSelect={() => handleToggleRow(student)}
-                    />
+                  <TableRow key={row.id} data-state={selected ? "selected" : undefined}>
+                    <TableCell className="w-12">
+                      <Checkbox
+                        id={`${baseId}-select-${student.id}`}
+                        aria-label={`Pilih ${student.name}`}
+                        checked={selected}
+                        onCheckedChange={() => handleToggleRow(student)}
+                      />
+                    </TableCell>
                     {row.getAllCells().map((cell) =>
                       cell.column.id === "rowNo" ? (
                         <TableCell key={cell.id} className="w-12 text-right tabular-nums">

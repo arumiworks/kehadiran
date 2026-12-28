@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routeTree } from "@/router";
 import { API_RESPONSES, session } from "./fixtures";
 
-/** Carbon ships English defaults. None of these words may reach staff. */
+/** Prevent English UI defaults from reaching staff. */
 const ENGLISH =
   /\b(close|open|clear|search|select|selected|loading|sort|show|hide|next|previous|options|notification|toggle|choose|uploading|optional|menu button|more)\b/i;
 
@@ -76,12 +76,9 @@ async function openScreen(path: string, heading: string) {
   await screen.findByRole("heading", { level: 1, name: heading });
 }
 
-/** Modal yang tertutup tetap ada di DOM tetapi tidak terlihat. */
+/** Modal yang tertutup tidak dirender. */
 function visible(selector: string, root = document.body): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(selector)].filter((node) => {
-    const modal = node.closest(".cds--modal");
-    return !modal || modal.classList.contains("is-visible");
-  });
+  return [...root.querySelectorAll<HTMLElement>(selector)];
 }
 
 function expectCleanScreen() {
@@ -93,9 +90,11 @@ function expectCleanScreen() {
   ]);
   expect(words.filter((word) => word && ENGLISH.test(word))).toEqual([]);
   expect(words.filter((word) => word?.includes("—"))).toEqual([]);
+  expect(document.querySelector('[class*="cds--"]')).toBeNull();
 
   const unnamed = visible("input, select, textarea").filter(
     (field) =>
+      field.getAttribute("aria-hidden") !== "true" &&
       !(field as HTMLInputElement).labels?.length &&
       !field.getAttribute("aria-label") &&
       !field.getAttribute("aria-labelledby"),
@@ -111,17 +110,17 @@ function expectCleanScreen() {
 }
 
 function primaryButtons(root = document.body) {
-  return visible(".cds--btn--primary:not(.cds--modal-close)", root).map((node) => node.textContent);
+  return visible('[data-primary-action="true"]', root).map((node) => node.textContent);
 }
 
 async function openDialog(button: string | RegExp, title: string) {
   fireEvent.click(await screen.findByRole("button", { name: button }));
   const heading = await screen.findByRole("heading", { name: title });
-  const dialog = heading.closest<HTMLElement>(".cds--modal");
+  const dialog = heading.closest<HTMLElement>('[data-modal-dialog="true"]');
   if (!dialog) {
     throw new Error(`Dialog "${title}" tidak terbuka.`);
   }
-  await waitFor(() => expect(dialog.classList.contains("is-visible")).toBe(true));
+  await waitFor(() => expect(dialog.isConnected).toBe(true));
   return dialog;
 }
 
@@ -294,10 +293,12 @@ describe("dialogs", () => {
   it("opens Unggah foto sekaligus dialog from Data siswa menu with clean copy", async () => {
     await openScreen("/students", "Data siswa");
     await screen.findAllByText("Bima Adi Nugraha");
-    fireEvent.click(screen.getByRole("button", { name: "Lainnya" }));
+    const moreButton = screen.getByRole("button", { name: "Lainnya" });
+    fireEvent.pointerDown(moreButton, { button: 0, ctrlKey: false });
+    fireEvent.click(moreButton);
     fireEvent.click(await screen.findByRole("menuitem", { name: "Unggah foto sekaligus" }));
     const heading = await screen.findByRole("heading", { name: "Unggah foto siswa sekaligus" });
-    const dialog = heading.closest<HTMLElement>(".cds--modal");
+    const dialog = heading.closest<HTMLElement>('[data-modal-dialog="true"]');
     expect(dialog).not.toBeNull();
     if (dialog) {
       expect(primaryButtons(dialog).length).toBeLessThanOrEqual(1);

@@ -1,20 +1,3 @@
-import Add from "@carbon/icons-react/es/Add";
-import DocumentPdf from "@carbon/icons-react/es/DocumentPdf";
-import Edit from "@carbon/icons-react/es/Edit";
-import {
-  Button,
-  Checkbox,
-  DataTableSkeleton,
-  Select,
-  SelectItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TextInput,
-} from "@carbon/react";
 import {
   ATTENDANCE_SOURCE_LABELS,
   type AttendanceListRow,
@@ -28,13 +11,26 @@ import { rowNumberForIndex } from "@shared/row-numbers";
 import type { SortDirection } from "@shared/students";
 import { useQuery } from "@tanstack/react-query";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
+import { FileText, Pencil, Plus } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AttendanceStatus } from "@/components/attendance-status";
 import { CursorPagination } from "@/components/cursor-pagination";
+import { SelectField, TextField } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { SortHeader } from "@/components/sort-header";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import type { MePayload } from "@/lib/auth";
 import { fetchAttendanceList } from "./attendance/api";
 import { CorrectionDialog } from "./attendance/correction-dialog";
@@ -267,9 +263,11 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
           id: "studentName",
           header: "Nama siswa",
           cell: ({ row }) => (
-            <div className="min-w-44 py-2">
+            <div className="min-w-44">
               <p className="text-foreground">{row.original.studentName}</p>
-              <p className="type-help tabular-nums">NISN {row.original.nisn}</p>
+              <p className="type-help text-muted-foreground tabular-nums">
+                NISN {row.original.nisn}
+              </p>
             </div>
           ),
         }),
@@ -373,11 +371,11 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
         title="Absensi kelas"
         actions={
           <Button
-            kind="tertiary"
-            renderIcon={DocumentPdf}
+            variant="outline"
             disabled={exportBusy || listQuery.isPending}
             onClick={() => void handleDownload()}
           >
+            <FileText aria-hidden="true" />
             {exportBusy ? "Menyusun PDF…" : "Unduh PDF"}
           </Button>
         }
@@ -392,11 +390,11 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
         aria-label="Filter daftar absensi"
         className="grid grid-cols-2 items-end gap-4 lg:grid-cols-5"
       >
-        <TextInput
+        <TextField
           id={`${baseId}-date`}
           name="dateKey"
           type="date"
-          labelText="Tanggal"
+          label="Tanggal"
           value={dateKey}
           onChange={(event) => {
             setDateKey(event.target.value || defaultDateKey);
@@ -404,10 +402,10 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
             clearSelection();
           }}
         />
-        <Select
+        <SelectField
           id={`${baseId}-class`}
           name="classId"
-          labelText="Kelas"
+          label="Kelas"
           value={classFilter}
           onChange={(event) => {
             setClassFilter(event.target.value);
@@ -415,15 +413,17 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
             clearSelection();
           }}
         >
-          <SelectItem value="all" text="Semua kelas" />
+          <option value="all">Semua kelas</option>
           {visibleClasses.map((cls) => (
-            <SelectItem key={cls.classId} value={cls.classId} text={cls.className} />
+            <option key={cls.classId} value={cls.classId}>
+              {cls.className}
+            </option>
           ))}
-        </Select>
-        <Select
+        </SelectField>
+        <SelectField
           id={`${baseId}-status`}
           name="status"
-          labelText="Status"
+          label="Status"
           value={statusFilter}
           onChange={(event) => {
             setStatusFilter(event.target.value as AttendanceListStatusFilter);
@@ -432,13 +432,15 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
           }}
         >
           {(Object.keys(STATUS_FILTER_LABELS) as AttendanceListStatusFilter[]).map((value) => (
-            <SelectItem key={value} value={value} text={STATUS_FILTER_LABELS[value]} />
+            <option key={value} value={value}>
+              {STATUS_FILTER_LABELS[value]}
+            </option>
           ))}
-        </Select>
-        <Select
+        </SelectField>
+        <SelectField
           id={`${baseId}-limit`}
           name="limit"
-          labelText="Baris per halaman"
+          label="Baris per halaman"
           value={pageSize}
           onChange={(event) => {
             setPageSize(event.target.value as "25" | "50" | "100");
@@ -446,12 +448,12 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
             clearSelection();
           }}
         >
-          <SelectItem value="25" text="25" />
-          <SelectItem value="50" text="50" />
-          <SelectItem value="100" text="100" />
-        </Select>
+          <option value="25">25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </SelectField>
         {hasActiveFilters ? (
-          <Button kind="ghost" onClick={resetFilters}>
+          <Button variant="ghost" className="justify-self-start" onClick={resetFilters}>
             Hapus filter
           </Button>
         ) : null}
@@ -462,13 +464,7 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
       </p>
 
       {listQuery.isPending ? (
-        <DataTableSkeleton
-          columnCount={6}
-          rowCount={8}
-          showHeader={false}
-          showToolbar={false}
-          aria-label="Memuat daftar absensi"
-        />
+        <TableSkeleton columnCount={6} rowCount={8} aria-label="Memuat daftar absensi" />
       ) : null}
 
       {listQuery.isError ? (
@@ -516,9 +512,7 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
               <p className="type-body tabular-nums">{selectedRows.length} siswa dipilih</p>
               <div className="flex flex-wrap items-center gap-2">
                 <Button
-                  kind="tertiary"
-                  size="md"
-                  renderIcon={Add}
+                  variant="outline"
                   onClick={() =>
                     setAbsenceTarget({
                       mode: "bulk",
@@ -527,9 +521,10 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
                     })
                   }
                 >
+                  <Plus aria-hidden="true" />
                   Catat status sekaligus
                 </Button>
-                <Button kind="ghost" size="md" onClick={clearSelection}>
+                <Button variant="ghost" onClick={clearSelection}>
                   Batal pilih
                 </Button>
               </div>
@@ -537,9 +532,9 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
           ) : null}
 
           <div className="space-y-4 md:hidden">
-            <Select
+            <SelectField
               id={`${baseId}-mobile-sort`}
-              labelText="Urutkan"
+              label="Urutkan"
               value={`${sortField}:${sortDir}`}
               onChange={(event) => {
                 const option = MOBILE_SORTS.find((item) => item.value === event.target.value);
@@ -549,9 +544,11 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
               }}
             >
               {MOBILE_SORTS.map((option) => (
-                <SelectItem key={option.value} value={option.value} text={option.text} />
+                <option key={option.value} value={option.value}>
+                  {option.text}
+                </option>
               ))}
-            </Select>
+            </SelectField>
             <ul className="divide-y divide-border border-y border-border">
               {pageRows.map((item, index) => (
                 <li key={item.id} className="space-y-2 py-4">
@@ -561,11 +558,10 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
                         <div className="shrink-0 pt-0.5">
                           <Checkbox
                             id={`${baseId}-mobile-pick-${item.studentId}`}
-                            labelText={`Pilih ${item.studentName}`}
-                            hideLabel
+                            aria-label={`Pilih ${item.studentName}`}
                             checked={selectedIds.has(item.studentId)}
-                            onChange={(_event, { checked }) =>
-                              toggleStudentSelection(item.studentId, checked)
+                            onCheckedChange={(checked) =>
+                              toggleStudentSelection(item.studentId, checked === true)
                             }
                           />
                         </div>
@@ -603,8 +599,8 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
           </div>
 
           <div className="hidden md:block">
-            <Table isSortable size="lg" aria-label="Daftar absensi">
-              <TableHead>
+            <Table aria-label="Daftar absensi" wrapperClassName="border-y border-border">
+              <TableHeader>
                 {table.getHeaderGroups().map((group) => (
                   <TableRow key={group.id}>
                     {group.headers
@@ -612,23 +608,22 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
                       .map((header) => {
                         if (header.column.id === "pickRow") {
                           return (
-                            <TableHeader key={header.id} className="w-12">
+                            <TableHead key={header.id} className="w-12">
                               <Checkbox
                                 id={`${baseId}-table-pick-all`}
-                                labelText="Pilih semua siswa tanpa catatan di halaman ini"
-                                hideLabel
+                                aria-label="Pilih semua siswa tanpa catatan di halaman ini"
                                 checked={allEligibleSelected}
                                 indeterminate={someEligibleSelected}
-                                onChange={(_event, { checked }) => toggleSelectAll(checked)}
+                                onCheckedChange={(checked) => toggleSelectAll(checked === true)}
                               />
-                            </TableHeader>
+                            </TableHead>
                           );
                         }
                         if (header.column.id === "rowNo") {
                           return (
-                            <TableHeader key={header.id} className="w-12 text-right">
+                            <TableHead key={header.id} className="w-12 text-right">
                               <table.FlexRender header={header} />
-                            </TableHeader>
+                            </TableHead>
                           );
                         }
                         const field = sortFieldFromColumnId(header.column.id);
@@ -643,14 +638,14 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
                             <table.FlexRender header={header} />
                           </SortHeader>
                         ) : (
-                          <TableHeader key={header.id}>
+                          <TableHead key={header.id}>
                             <table.FlexRender header={header} />
-                          </TableHeader>
+                          </TableHead>
                         );
                       })}
                   </TableRow>
                 ))}
-              </TableHead>
+              </TableHeader>
               <TableBody>
                 {table.getRowModel().rows.map((row, visibleIndex) => (
                   <TableRow key={row.id}>
@@ -665,11 +660,10 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
                               {original.kind === "unrecorded" && original.canRecordAbsence ? (
                                 <Checkbox
                                   id={`${baseId}-table-pick-${original.studentId}`}
-                                  labelText={`Pilih ${original.studentName}`}
-                                  hideLabel
+                                  aria-label={`Pilih ${original.studentName}`}
                                   checked={selectedIds.has(original.studentId)}
-                                  onChange={(_event, { checked }) =>
-                                    toggleStudentSelection(original.studentId, checked)
+                                  onCheckedChange={(checked) =>
+                                    toggleStudentSelection(original.studentId, checked === true)
                                   }
                                 />
                               ) : null}
@@ -736,7 +730,7 @@ function RecordSource({ row }: { row: AttendanceListRow }) {
       <p>
         {ATTENDANCE_SOURCE_LABELS[row.source]} oleh {row.recordedByName}
       </p>
-      {row.reason ? <p className="type-help">Alasan: {row.reason}</p> : null}
+      {row.reason ? <p className="type-help text-muted-foreground">Alasan: {row.reason}</p> : null}
     </>
   );
 }
@@ -753,12 +747,11 @@ function RowActionButton({
   if (row.kind === "recorded" && row.canCorrect) {
     return (
       <Button
-        kind="ghost"
-        size="md"
-        renderIcon={Edit}
+        variant="ghost"
         aria-label={`Koreksi catatan ${row.studentName}`}
         onClick={() => onCorrect(row)}
       >
+        <Pencil aria-hidden="true" />
         Koreksi
       </Button>
     );
@@ -766,12 +759,11 @@ function RowActionButton({
   if (row.kind === "unrecorded" && row.canRecordAbsence) {
     return (
       <Button
-        kind="ghost"
-        size="md"
-        renderIcon={Add}
+        variant="ghost"
         aria-label={`Catat status ${row.studentName}`}
         onClick={() => onRecordAbsence(row)}
       >
+        <Plus aria-hidden="true" />
         Catat status
       </Button>
     );

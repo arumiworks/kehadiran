@@ -1,4 +1,3 @@
-import { Button, PasswordInput, TextInput, TextInputSkeleton } from "@carbon/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   type BootstrapAdminInput,
@@ -11,8 +10,11 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { BrandMark } from "@/components/brand-mark";
+import { PasswordField, TextField } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
+import { Button } from "@/components/ui/button";
+import { FieldSkeleton } from "@/components/ui/skeleton";
 import { apiClient, readApiErrorMessage, setCsrfToken } from "@/lib/api";
 import {
   fetchMe,
@@ -23,7 +25,7 @@ import {
 import { isGoogleAuthConfigured } from "@/lib/env";
 import { signInWithGoogleForIdToken, signOutFirebaseClient } from "@/lib/firebase-auth";
 
-/** Warna resmi Google dipasang lewat style, karena Carbon mewarnai semua path di dalam tombol. */
+/** Warna resmi logo Google dipertahankan lewat style inline. */
 const GOOGLE_PATHS = [
   [
     "#4285F4",
@@ -55,20 +57,13 @@ function GoogleButton({
   onClick: () => void;
 }) {
   return (
-    <Button
-      kind="tertiary"
-      className="w-full max-w-none"
-      disabled={busy || disabled}
-      onClick={onClick}
-    >
-      <span className="flex items-center gap-3">
-        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-          {GOOGLE_PATHS.map(([fill, d]) => (
-            <path key={fill} d={d} style={{ fill }} />
-          ))}
-        </svg>
-        {busy ? "Menghubungkan Google…" : label}
-      </span>
+    <Button variant="outline" className="w-full" disabled={busy || disabled} onClick={onClick}>
+      <svg width="18" height="18" viewBox="0 0 24 24" className="size-4.5" aria-hidden="true">
+        {GOOGLE_PATHS.map(([fill, d]) => (
+          <path key={fill} d={d} style={{ fill }} />
+        ))}
+      </svg>
+      {busy ? "Menghubungkan Google…" : label}
     </Button>
   );
 }
@@ -143,56 +138,51 @@ function BootstrapAdminForm({ onSuccess }: { onSuccess: () => Promise<void> }) {
     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" noValidate>
       {formError ? <Notice kind="error" title={formError} /> : null}
 
-      <TextInput
+      <TextField
         id={`${baseId}-school`}
-        labelText="Nama sekolah"
+        label="Nama sekolah"
         autoComplete="organization"
-        invalid={Boolean(errors.schoolName)}
-        invalidText={errors.schoolName?.message}
+        error={errors.schoolName?.message}
         {...form.register("schoolName")}
       />
-      <TextInput
+      <TextField
         id={`${baseId}-name`}
-        labelText="Nama lengkap admin"
+        label="Nama lengkap admin"
         autoComplete="name"
-        invalid={Boolean(errors.adminName)}
-        invalidText={errors.adminName?.message}
+        error={errors.adminName?.message}
         {...form.register("adminName")}
       />
-      <TextInput
+      <TextField
         id={`${baseId}-username`}
-        labelText="Username"
+        label="Username"
         helperText="3 sampai 32 karakter: huruf kecil, angka, titik, garis bawah, atau tanda hubung."
         autoComplete="username"
         autoCorrect="off"
         autoCapitalize="none"
         spellCheck={false}
-        invalid={Boolean(errors.username)}
-        invalidText={errors.username?.message}
+        error={errors.username?.message}
         {...form.register("username")}
       />
-      <PasswordInput
+      <PasswordField
         id={`${baseId}-password`}
-        labelText="Kata sandi"
+        label="Kata sandi"
         helperText="Minimal 8 karakter."
         autoComplete="new-password"
         showPasswordLabel="Tampilkan sandi"
         hidePasswordLabel="Sembunyikan sandi"
-        invalid={Boolean(errors.password)}
-        invalidText={errors.password?.message}
+        error={errors.password?.message}
         {...form.register("password")}
       />
       <div className="space-y-2">
-        <TextInput
+        <TextField
           id={`${baseId}-google`}
           type="email"
-          labelText="Email Google (opsional)"
+          label="Email Google (opsional)"
           autoComplete="email"
           autoCorrect="off"
           autoCapitalize="none"
           spellCheck={false}
-          invalid={Boolean(errors.allowedGoogleEmail)}
-          invalidText={errors.allowedGoogleEmail?.message}
+          error={errors.allowedGoogleEmail?.message}
           {...form.register("allowedGoogleEmail")}
         />
         {isGoogleAuthConfigured ? (
@@ -204,7 +194,7 @@ function BootstrapAdminForm({ onSuccess }: { onSuccess: () => Promise<void> }) {
         ) : null}
       </div>
 
-      <Button type="submit" className="w-full max-w-none" disabled={isSubmitting}>
+      <Button type="submit" className="w-full" disabled={isSubmitting}>
         {isSubmitting ? "Menyimpan akun…" : "Simpan akun admin"}
       </Button>
     </form>
@@ -306,7 +296,7 @@ export function LoginPage() {
   const { errors, isSubmitting } = loginForm.formState;
 
   return (
-    <main className="cds--layout--size-lg grid min-h-dvh lg:grid-cols-2">
+    <main className="grid min-h-dvh lg:grid-cols-2">
       <div className="mx-auto flex w-full max-w-md flex-col justify-center gap-8 px-4 py-10">
         <BrandMark variant="landscape" schoolName="SMP Negeri 1 Dawe Kudus" />
         <h1 className="type-page">
@@ -315,8 +305,8 @@ export function LoginPage() {
 
         {setupQuery.isPending ? (
           <div className="space-y-6" aria-busy="true">
-            <TextInputSkeleton />
-            <TextInputSkeleton />
+            <FieldSkeleton />
+            <FieldSkeleton />
           </div>
         ) : null}
 
@@ -349,34 +339,28 @@ export function LoginPage() {
               className="space-y-6"
               noValidate
             >
-              <TextInput
+              <TextField
                 id={`${baseId}-username`}
-                labelText="Username"
+                label="Username"
                 autoComplete="username"
                 autoCorrect="off"
                 autoCapitalize="none"
                 spellCheck={false}
                 enterKeyHint="next"
-                invalid={Boolean(errors.username)}
-                invalidText={errors.username?.message}
+                error={errors.username?.message}
                 {...loginForm.register("username")}
               />
-              <PasswordInput
+              <PasswordField
                 id={`${baseId}-password`}
-                labelText="Kata sandi"
+                label="Kata sandi"
                 autoComplete="current-password"
                 enterKeyHint="done"
                 showPasswordLabel="Tampilkan sandi"
                 hidePasswordLabel="Sembunyikan sandi"
-                invalid={Boolean(errors.password)}
-                invalidText={errors.password?.message}
+                error={errors.password?.message}
                 {...loginForm.register("password")}
               />
-              <Button
-                type="submit"
-                className="w-full max-w-none"
-                disabled={isSubmitting || googleLoading}
-              >
+              <Button type="submit" className="w-full" disabled={isSubmitting || googleLoading}>
                 {isSubmitting ? "Memeriksa akun…" : "Masuk"}
               </Button>
             </form>
