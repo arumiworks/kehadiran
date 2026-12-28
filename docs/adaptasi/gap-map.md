@@ -6,14 +6,14 @@ The live app still follows D-01 through D-95. A `TARGET` or `CONFLICT` row is a 
 
 ## Product shape
 
-| Topic    | Spensada                                                                 | PRIMA Absensi now                                             | Label     | Notes                                                      |
-| -------- | ------------------------------------------------------------------------ | ------------------------------------------------------------- | --------- | ---------------------------------------------------------- |
-| School   | One junior high school; admin fills official name, address, and logo     | One school, SMP Negeri 1 Dawe Kudus; admin settings and logos | `SHIPPED` | Keep official logos.                                       |
-| Main job | Daily in and out attendance from OSIS QR cards                           | Arrival scan from NISN QR                                     | `TARGET`  | Checkout scan is selected (D-97).                          |
-| Students | Student accounts, portal, leave requests                                 | Students have no accounts (D-02)                              | `OPEN`    | Leave requests in Spensada need a student login. See W-14. |
-| Parents  | WhatsApp recipients, not app users                                       | No parent channel                                             | `TARGET`  | Gateway choice is still open (W-18).                       |
-| Public   | Announcements, school info, aggregate counts                             | No public attendance page                                     | `TARGET`  | Public pages must not show names, NISN, or photos.         |
-| Releases | R1 core, R2 WhatsApp and extra exports, R3 schedule, public pages, cards | Arrival product already shipped                               | `TARGET`  | Rewrite the release split for this repo in batch 2.        |
+| Topic    | Spensada                                                                 | PRIMA Absensi now                                             | Label     | Notes                                                           |
+| -------- | ------------------------------------------------------------------------ | ------------------------------------------------------------- | --------- | --------------------------------------------------------------- |
+| School   | One junior high school; admin fills official name, address, and logo     | One school, SMP Negeri 1 Dawe Kudus; admin settings and logos | `SHIPPED` | Keep official logos.                                            |
+| Main job | Daily in and out attendance from OSIS QR cards                           | Arrival scan from NISN QR                                     | `TARGET`  | Checkout scan is selected (D-97).                               |
+| Students | Student accounts, portal, leave requests                                 | Students have no accounts (D-02)                              | `SHIPPED` | D-102 keeps no student accounts. Staff record and verify leave. |
+| Parents  | WhatsApp recipients, not app users                                       | No parent channel                                             | `TARGET`  | Gateway choice is still open (W-18).                            |
+| Public   | Announcements, school info, aggregate counts                             | No public attendance page                                     | `TARGET`  | Public pages must not show names, NISN, or photos.              |
+| Releases | R1 core, R2 WhatsApp and extra exports, R3 schedule, public pages, cards | Arrival product already shipped                               | `TARGET`  | Rewrite the release split for this repo in batch 5.             |
 
 ## Stack and hosting
 
@@ -31,23 +31,23 @@ The live app still follows D-01 through D-95. A `TARGET` or `CONFLICT` row is a 
 
 ## Attendance rules
 
-| Topic                   | Spensada                                                             | PRIMA Absensi now                                                       | Label      | Conflict                                                |
-| ----------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------- | ------------------------------------------------------- |
-| One arrival per day     | First in-scan wins; later in-scans stored as duplicates              | One record per student per day (D-01)                                   | `CONFLICT` | Checkout needs a second event, or a wider daily record. |
-| Present and Late        | Arrival at or before late limit is Present                           | Same threshold rule (D-23)                                              | `SHIPPED`  | Keep unless weekly hours replace the single threshold.  |
-| Checkout                | Out-scan in a leave window; early leave is an event                  | No checkout                                                             | `TARGET`   | Needs a D-01 replacement proposal.                      |
-| Time windows            | Open in, start, late tolerance, close in, open out, leave, close out | One late threshold (D-03)                                               | `TARGET`   | Weekly pattern plus special days.                       |
-| After in-session closes | Scanner rejects late arrival; student becomes Alfa                   | Scan still records arrival; unrecorded stays unrecorded until staff act | `CONFLICT` | D-01, D-82.                                             |
-| Automatic Alfa          | After in-session close, if no approved leave and no arrival          | `"Belum ada catatan"` never becomes Alfa automatically (D-82)           | `CONFLICT` | Selected in D-97. Needs owner approval.                 |
-| Unrecorded vs Alfa      | Temporary "belum hadir", then Alfa                                   | Unrecorded stays separate from Alfa (D-50, D-82)                        | `CONFLICT` | Recap counts will change if Alfa becomes automatic.     |
-| Dispensasi              | Sixth daily status; not an absence                                   | Present, Late, Izin, Sakit, Alfa, unrecorded                            | `TARGET`   | Recap, flyer, and D-50 need a proposal.                 |
-| Leave wins over arrival | Approved Izin, Sakit, or Dispensasi beats a scan                     | A later scan overrides an absence with no arrival time                  | `CONFLICT` | Current override rule is the opposite of Spensada.      |
-| Manual reason           | Reason list plus note                                                | Free text 3 to 300 characters, no chips (D-35)                          | `CONFLICT` | Keep D-35 unless the owner replaces it.                 |
-| Correction              | Homeroom, duty teacher, BK, admin; can delete a correction           | Active homeroom teacher and admin (D-48, D-49)                          | `OPEN`     | Role question was not selected.                         |
-| Backdate limit          | Today plus 7 previous calendar days; admin unlimited                 | No automatic lock (D-22)                                                | `OPEN`     | Not selected in W-12.                                   |
-| Emergency mode          | Duty teacher or admin; class roll-call; no Alfa while active         | Not present                                                             | `OPEN`     | Not selected in W-12.                                   |
-| Holiday scan            | Rejected                                                             | Rejected (D-23, D-74)                                                   | `SHIPPED`  | Richer holidays may add grade or class scope.           |
-| Closed days             | No Alfa                                                              | Closed days skip Alfa and unrecorded (D-74)                             | `SHIPPED`  | Keep this safety rule.                                  |
+| Topic                   | Spensada                                                             | PRIMA Absensi now                                                       | Label      | Conflict                                                   |
+| ----------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------- | ---------------------------------------------------------- |
+| One arrival per day     | First in-scan wins; later in-scans stored as duplicates              | One record per student per day (D-01)                                   | `CONFLICT` | Checkout needs a second event, or a wider daily record.    |
+| Present and Late        | Arrival at or before late limit is Present                           | Same threshold rule (D-23)                                              | `SHIPPED`  | Keep unless weekly hours replace the single threshold.     |
+| Checkout                | Out-scan in a leave window; early leave is an event                  | No checkout                                                             | `TARGET`   | Needs a D-01 replacement proposal.                         |
+| Time windows            | Open in, start, late tolerance, close in, open out, leave, close out | One late threshold (D-03)                                               | `TARGET`   | Weekly pattern plus special days.                          |
+| After in-session closes | Scanner rejects late arrival; student becomes Alfa                   | Scan still records arrival; unrecorded stays unrecorded until staff act | `CONFLICT` | D-01, D-82.                                                |
+| Automatic Alfa          | After in-session close, if no approved leave and no arrival          | `"Belum ada catatan"` never becomes Alfa automatically (D-82)           | `CONFLICT` | Selected in D-97. Needs owner approval.                    |
+| Unrecorded vs Alfa      | Temporary "belum hadir", then Alfa                                   | Unrecorded stays separate from Alfa (D-50, D-82)                        | `CONFLICT` | Recap counts will change if Alfa becomes automatic.        |
+| Dispensasi              | Sixth daily status; not an absence                                   | Present, Late, Izin, Sakit, Alfa, unrecorded                            | `TARGET`   | Recap, flyer, and D-50 need a proposal.                    |
+| Leave wins over arrival | Approved Izin, Sakit, or Dispensasi beats a scan                     | A later scan overrides an absence with no arrival time                  | `CONFLICT` | Current override rule is the opposite of Spensada.         |
+| Manual reason           | Reason list plus note                                                | Free text 3 to 300 characters, no chips (D-35)                          | `CONFLICT` | Keep D-35 unless the owner replaces it.                    |
+| Correction              | Homeroom, duty teacher, BK, admin; can delete a correction           | Active homeroom teacher and admin (D-48, D-49)                          | `OPEN`     | D-103 added counselor teacher. Write rights wait for W-33. |
+| Backdate limit          | Today plus 7 previous calendar days; admin unlimited                 | No automatic lock (D-22)                                                | `OPEN`     | Not selected in W-12.                                      |
+| Emergency mode          | Duty teacher or admin; class roll-call; no Alfa while active         | Not present                                                             | `OPEN`     | Not selected in W-12.                                      |
+| Holiday scan            | Rejected                                                             | Rejected (D-23, D-74)                                                   | `SHIPPED`  | Richer holidays may add grade or class scope.              |
+| Closed days             | No Alfa                                                              | Closed days skip Alfa and unrecorded (D-74)                             | `SHIPPED`  | Keep this safety rule.                                     |
 
 ## Calendar and hours
 
@@ -57,20 +57,20 @@ The live app still follows D-01 through D-95. A `TARGET` or `CONFLICT` row is a 
 | National holidays      | School calendar                                 | Import from `arumiworks/kalender` (D-74)           | `SHIPPED` | Keep the import.                                    |
 | Grade or class holiday | Holiday can apply to one grade or class         | School-wide closed days                            | `TARGET`  | Selected as richer calendar.                        |
 | Special schedule       | Date or range overrides weekly hours            | Not present                                        | `TARGET`  | Example: Ramadan hours.                             |
-| Change today's hours   | Admin or duty teacher, with a reason            | Not present                                        | `TARGET`  | Duty-teacher right needs a role decision.           |
+| Change today's hours   | Admin or duty teacher, with a reason            | Not present                                        | `TARGET`  | Who may change today's hours is still W-24.         |
 | Replacement school day | Special schedule can open a Sunday              | Admin can mark a day open                          | `SHIPPED` | Current `"Tetap masuk"` already opens a closed day. |
 
 ## Roles and accounts
 
-| Topic           | Spensada                                                    | PRIMA Absensi now                                    | Label     | Notes                                                                        |
-| --------------- | ----------------------------------------------------------- | ---------------------------------------------------- | --------- | ---------------------------------------------------------------------------- |
-| Staff roles     | Admin, staff, homeroom, duty teacher, BK, leadership        | Admin, TU, duty teacher, homeroom, headmaster (D-02) | `OPEN`    | New roles were not selected. TU is close to Spensada admin for student data. |
-| All teachers    | Every teacher gets a staff account and sees counts          | Five roles only                                      | `OPEN`    | Ask in W-15.                                                                 |
-| Station account | One kiosk account per laptop; admin does not open the kiosk | Duty teacher or admin scans (D-47)                   | `OPEN`    | Ask in W-16.                                                                 |
-| Student account | NISN login, first-password slip                             | No student accounts (D-02)                           | `OPEN`    | Blocks student leave requests.                                               |
-| Google sign-in  | Username only                                               | Username or allowed Google email (D-04)              | `SHIPPED` | Keep Google sign-in.                                                         |
-| First admin     | CLI command                                                 | `/api/auth/setup` (D-27)                             | `SHIPPED` | Keep the web setup.                                                          |
-| Homeroom scope  | One homeroom teacher per class; rights follow assignment    | Same idea (D-24, D-48)                               | `SHIPPED` | Keep assignment periods.                                                     |
+| Topic           | Spensada                                                    | PRIMA Absensi now                                    | Label     | Notes                                                                                          |
+| --------------- | ----------------------------------------------------------- | ---------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------- |
+| Staff roles     | Admin, staff, homeroom, duty teacher, BK, leadership        | Admin, TU, duty teacher, homeroom, headmaster (D-02) | `TARGET`  | D-103 adds counselor teacher and vice headmaster. Live roles stay until a later approved plan. |
+| All teachers    | Every teacher gets a staff account and sees counts          | Five roles only                                      | `OPEN`    | D-103 does not add a basic staff role for every teacher.                                       |
+| Station account | One kiosk account per laptop; admin does not open the kiosk | Duty teacher or admin scans (D-47)                   | `SHIPPED` | D-104 keeps duty-teacher or admin scan.                                                        |
+| Student account | NISN login, first-password slip                             | No student accounts (D-02)                           | `SHIPPED` | D-102 keeps no student accounts.                                                               |
+| Google sign-in  | Username only                                               | Username or allowed Google email (D-04)              | `SHIPPED` | Keep Google sign-in.                                                                           |
+| First admin     | CLI command                                                 | `/api/auth/setup` (D-27)                             | `SHIPPED` | Keep the web setup.                                                                            |
+| Homeroom scope  | One homeroom teacher per class; rights follow assignment    | Same idea (D-24, D-48)                               | `SHIPPED` | Keep assignment periods.                                                                       |
 
 ## Master data, photos, import
 
@@ -85,14 +85,14 @@ The live app still follows D-01 through D-95. A `TARGET` or `CONFLICT` row is a 
 
 ## Leave, sick, and attachments
 
-| Topic                       | Spensada                                      | PRIMA Absensi now                                     | Label     | Notes                                                                             |
-| --------------------------- | --------------------------------------------- | ----------------------------------------------------- | --------- | --------------------------------------------------------------------------------- |
-| Staff records Izin or Sakit | Direct input, already approved                | Homeroom and admin record Izin, Sakit, or Alfa (D-82) | `SHIPPED` | Keep staff recording.                                                             |
-| Student request             | Student submits; staff verify                 | Not present                                           | `OPEN`    | Needs W-14.                                                                       |
-| Verification                | Pending, approved, rejected, cancelled        | Staff entry is the record                             | `TARGET`  | Selected in D-97. Can start as staff-only verification of paper or chat requests. |
-| Attachments                 | Up to 3 private files; staff opens are logged | Not present                                           | `TARGET`  | Store in private R2. Sick notes are health data.                                  |
-| Date range                  | One date or a range of school days            | One date per absence record                           | `TARGET`  | Needed for multi-day sick leave.                                                  |
-| Dispensasi bulk             | Whole class or grade                          | Bulk Izin, Sakit, Alfa for unrecorded students        | `TARGET`  | Reuse bulk UI later.                                                              |
+| Topic                       | Spensada                                      | PRIMA Absensi now                                     | Label     | Notes                                                             |
+| --------------------------- | --------------------------------------------- | ----------------------------------------------------- | --------- | ----------------------------------------------------------------- |
+| Staff records Izin or Sakit | Direct input, already approved                | Homeroom and admin record Izin, Sakit, or Alfa (D-82) | `SHIPPED` | Keep staff recording.                                             |
+| Student request             | Student submits; staff verify                 | Not present                                           | `SKIP`    | D-102 keeps no student accounts. Requests arrive outside the app. |
+| Verification                | Pending, approved, rejected, cancelled        | Staff entry is the record                             | `TARGET`  | Selected in D-97. Staff verify paper or chat requests.            |
+| Attachments                 | Up to 3 private files; staff opens are logged | Not present                                           | `TARGET`  | Store in private R2. Sick notes are health data.                  |
+| Date range                  | One date or a range of school days            | One date per absence record                           | `TARGET`  | Needed for multi-day sick leave.                                  |
+| Dispensasi bulk             | Whole class or grade                          | Bulk Izin, Sakit, Alfa for unrecorded students        | `TARGET`  | Reuse bulk UI later.                                              |
 
 ## Reports, flyer, cards
 
@@ -113,7 +113,7 @@ The live app still follows D-01 through D-95. A `TARGET` or `CONFLICT` row is a 
 | Notice types              | In, out, late, absent, no checkout, leave, early leave | Not present                 | `TARGET` | Default in Spensada is in-scan only.                               |
 | Safety for absent notices | Delay, all stations synced, 50% arrival floor          | Daily summary cron at 17:00 | `TARGET` | Automatic Alfa and sync state must exist first.                    |
 | Class schedule            | Information only; does not change attendance           | Not present                 | `TARGET` | Selected with public pages.                                        |
-| Announcements             | Public or student audience                             | Not present                 | `TARGET` | Student audience needs W-14.                                       |
+| Announcements             | Public or student audience                             | Not present                 | `TARGET` | D-102 keeps no student accounts, so there is no student audience.  |
 | Public recap              | Counts per class, no personal data                     | Not present                 | `TARGET` | Keep names and NISN off the public page.                           |
 
 ## Security and privacy
@@ -144,8 +144,8 @@ These shipped items should stay, even if Spensada describes a weaker or differen
 
 ## Recommended documentation order
 
-1. Settle blocking open questions, especially student accounts, roles, and station accounts.
-2. Write product overview and roles.
-3. Write business rules for the selected topics, with explicit D-xx replacement proposals.
+1. Student accounts, roles, and station accounts are closed (D-102 through D-104).
+2. Product overview and roles are written in batch 2.
+3. Answer remaining rule questions, then write business rules for the selected topics, with explicit D-xx replacement proposals.
 4. Write Firestore, R2, Hono, security, and report docs for those rules.
 5. Write feature plans. Only then start implementation.

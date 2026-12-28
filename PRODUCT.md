@@ -18,7 +18,7 @@ Staff of SMP Negeri 1 Dawe Kudus. Students have no accounts and do not open the 
 
 One staff member may hold several roles at once.
 
-Roles, tasks, and limits for the live app come from decisions D-01 through D-95. D-96 through D-100 start a documentation-only adaptation toward the Spensada product scope; they do not change shipped behavior. The usage scenes, a bright corridor, a duty-teacher phone, and a TU or admin laptop, come from the UI brief and are marked as inference.
+Roles, tasks, and limits for the live app come from decisions D-01 through D-95. D-96 through D-104 start a documentation-only adaptation toward the Spensada product scope; they do not change shipped behavior. The usage scenes, a bright corridor, a duty-teacher phone, and a TU or admin laptop, come from the UI brief and are marked as inference.
 
 ## Product Purpose
 

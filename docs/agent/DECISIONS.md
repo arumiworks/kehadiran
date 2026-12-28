@@ -1,6 +1,6 @@
 # Attendance app decisions
 
-Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](decisions/D-01-D-40.md), [D-41–D-80](decisions/D-41-D-80.md), and [D-81–D-120](decisions/D-81-D-120.md). Interview questions W-03 through W-12 are closed. Adaptation questions W-13 onward stay open in [open questions](../adaptasi/open-questions.md).
+Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](decisions/D-01-D-40.md), [D-41–D-80](decisions/D-41-D-80.md), and [D-81–D-120](decisions/D-81-D-120.md). Interview questions W-03 through W-16 are closed. Adaptation questions W-17 onward stay open in [open questions](../adaptasi/open-questions.md).
 
 | ID    | Status     | Rule                                                                                                                         | Link                                  |
 | ----- | ---------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
@@ -104,3 +104,7 @@ Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](de
 | D-98  | Active     | Adaptation docs may propose decision replacements; each replacement needs owner approval; live rules stay until then.        | [Full](decisions/D-81-D-120.md#d-98)  |
 | D-99  | Active     | Adaptation documents are English; staff UI copy stays Indonesian.                                                            | [Full](decisions/D-81-D-120.md#d-99)  |
 | D-100 | Active     | First adaptation batch is the index, gap map, and open questions only.                                                       | [Full](decisions/D-81-D-120.md#d-100) |
+| D-101 | Active     | Document only the Spensada topics already selected in D-97; unselected topics stay open.                                     | [Full](decisions/D-81-D-120.md#d-101) |
+| D-102 | Active     | Students keep no accounts or portal; staff record and verify leave.                                                          | [Full](decisions/D-81-D-120.md#d-102) |
+| D-103 | Active     | Add counselor teacher and vice headmaster; vice headmaster matches headmaster; no basic staff role for every teacher.        | [Full](decisions/D-81-D-120.md#d-103) |
+| D-104 | Active     | Scanning stays with the duty teacher or admin; no station account.                                                           | [Full](decisions/D-81-D-120.md#d-104) |
