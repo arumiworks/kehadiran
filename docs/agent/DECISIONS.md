@@ -98,3 +98,4 @@ Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](de
 | D-92 | Active     | Pruned 13 unused skills from `.agents/skills/`; kept 9 skills including `deslopify-ui` (D-68).                               | [Full](decisions/D-81-D-120.md#d-92) |
 | D-93 | Active     | Added Claude Code parity (`CLAUDE.md`, `.claude/skills`, `.claude/settings.json`) and `scripts/agent-setup.sh`.              | [Full](decisions/D-81-D-120.md#d-93) |
 | D-94 | Active     | Lazy-loaded non-hot routes with shadcn `Skeleton` fallback and added CI client bundle size summary.                          | [Full](decisions/D-81-D-120.md#d-94) |
+| D-95 | Active     | Centralized aliases (`config/aliases.ts`, removed `@web`), added shadcn token rule (`DESIGN.md`), documented secret maps.    | [Full](decisions/D-81-D-120.md#d-95) |

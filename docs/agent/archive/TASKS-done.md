@@ -201,3 +201,8 @@ Back to [Open task list](../TASKS.md). All completed tasks preserved verbatim.
 
 - **Status:** Done
 - **Owner and acceptance:** Follows D-94. Kept `LoginPage`, `HomePage`, and `ScanPage` eager in `src/web/router.tsx` and lazily loaded `AdminPage`, `ReportsPage`, `StudentsPage`, `AttendancePage`, `CalendarPage`, `OgLoginPage`, and changelog cover pages with `React.lazy` + shadcn `Skeleton` `Suspense` fallback. Cut initial entry JS on `/scan` from `1,026.52 kB` (`312.40 kB` gzip) to `757.07 kB` (`232.74 kB` gzip) (`-269.45 kB` raw / `-79.66 kB` gzip). Added report-only client JS/CSS gzip summary step in `.github/workflows/test.yml`. Verified via `pnpm verify` (35/35 files, 211/211 tests).
+
+## AUD-08 — Alias deduplication, shadcn/studio token discipline rule, and secret-mapping docs
+
+- **Status:** Done
+- **Owner and acceptance:** Follows D-95. Removed unused `@web` alias (confirmed 0 `@web/` imports), centralized `@`, `@worker`, and `@shared` in `config/aliases.ts` imported by `vite.config.ts` and `vitest.config.ts` (included in `tsconfig.json`), removed missing `tests/**/*.test.ts` glob from `vitest.config.ts`, added shadcn/studio token-discipline rule to `DESIGN.md` (adapted from Carbon per D-87 and owner approval), and documented `CLOUDFLARE_ACCOUNT_ID <- R2_ACCOUNT_ID` and `FIREBASE_PROJECT_ID <- VITE_FIREBASE_PROJECT_ID` secret mappings with suggested owner renames in `docs/deployment.md`. Verified via `pnpm verify` (35/35 files, 211/211 tests).

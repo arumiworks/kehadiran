@@ -1,17 +1,12 @@
-import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { sharedAliases } from "./config/aliases.ts";
 
 export default defineConfig({
   resolve: {
-    alias: {
-      "@": fileURLToPath(new URL("./src/web", import.meta.url)),
-      "@web": fileURLToPath(new URL("./src/web", import.meta.url)),
-      "@worker": fileURLToPath(new URL("./src/worker", import.meta.url)),
-      "@shared": fileURLToPath(new URL("./src/shared", import.meta.url)),
-    },
+    alias: sharedAliases,
   },
   test: {
-    include: ["src/**/*.test.ts", "src/**/*.test.tsx", "tests/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     environment: "node",
     clearMocks: true,
   },
