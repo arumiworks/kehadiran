@@ -63,13 +63,13 @@ Do not copy Spensada source text into staff screens. Staff copy stays plain Indo
 
 Write one batch per session. Do not start code in these batches.
 
-| Batch | Task   | Documents                                                              | Status            |
-| ----- | ------ | ---------------------------------------------------------------------- | ----------------- |
-| 1     | ADP-01 | This index, [gap map](gap-map.md), [open questions](open-questions.md) | Pull request #52  |
-| 2     | ADP-02 | [Product overview](product-overview.md) and [roles](roles.md)          | This pull request |
-| 3     | ADP-03 | Business rules for selected topics                                     | Waiting           |
-| 4     | ADP-04 | Data model, Worker API, security, reports                              | Waiting           |
-| 5     | ADP-05 | Feature plans and implementation phases                                | Waiting           |
+| Batch | Task   | Documents                                                              | Status           |
+| ----- | ------ | ---------------------------------------------------------------------- | ---------------- |
+| 1     | ADP-01 | This index, [gap map](gap-map.md), [open questions](open-questions.md) | Merged in PR #52 |
+| 2     | ADP-02 | [Product overview](product-overview.md) and [roles](roles.md)          | Merged in PR #53 |
+| 3     | ADP-03 | Business rules for selected topics                                     | Waiting          |
+| 4     | ADP-04 | Data model, Worker API, security, reports                              | Waiting          |
+| 5     | ADP-05 | Feature plans and implementation phases                                | Waiting          |
 
 Later batches may add files in this folder. Shipped attendance rules stay in [`docs/absensi/rancangan.md`](../absensi/rancangan.md) until the owner approves a replacement.
 

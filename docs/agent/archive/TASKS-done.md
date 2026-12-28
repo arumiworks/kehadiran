@@ -206,3 +206,13 @@ Back to [Open task list](../TASKS.md). All completed tasks preserved verbatim.
 
 - **Status:** Done
 - **Owner and acceptance:** Follows D-95. Removed unused `@web` alias (confirmed 0 `@web/` imports), centralized `@`, `@worker`, and `@shared` in `config/aliases.ts` imported by `vite.config.ts` and `vitest.config.ts` (included in `tsconfig.json`), removed missing `tests/**/*.test.ts` glob from `vitest.config.ts`, added shadcn/studio token-discipline rule to `DESIGN.md` (adapted from Carbon per D-87 and owner approval), and documented `CLOUDFLARE_ACCOUNT_ID <- R2_ACCOUNT_ID` and `FIREBASE_PROJECT_ID <- VITE_FIREBASE_PROJECT_ID` secret mappings with suggested owner renames in `docs/deployment.md`. Verified via `pnpm verify` (35/35 files, 211/211 tests).
+
+## ADP-01 — Write the Spensada adaptation index, gap map, and open questions
+
+- **Status:** Done
+- **Owner and acceptance:** Agent. Pull request #52 merged. Documentation only (D-96 through D-100). Live attendance rules unchanged.
+
+## ADP-02 — Write adaptation product overview and roles
+
+- **Status:** Done
+- **Owner and acceptance:** Agent. Pull request #53 merged. English docs only. W-13 through W-16 closed (D-101 through D-104). Live roles unchanged.
