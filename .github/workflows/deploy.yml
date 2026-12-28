@@ -23,14 +23,76 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Detect whether deploy is needed
+        id: changes
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "workflow_dispatch always deploys."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          is_doc_only() {
+            case "$1" in
+              visuals/*|public/*|src/*|changelog/*|scripts/*|.github/*|.agents/*|.claude/*|.codex/*)
+                return 1
+                ;;
+              docs/*|*.md)
+                return 0
+                ;;
+              *)
+                return 1
+                ;;
+            esac
+          }
+
+          if [ -z "$BEFORE_SHA" ] || [ "$BEFORE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            echo "Base commit unavailable; defaulting to deploy=true."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED_FILES="$(git diff --name-only "${BEFORE_SHA}..${AFTER_SHA}")"
+          if [ -z "$CHANGED_FILES" ]; then
+            echo "No changed files in push range; defaulting to deploy=true."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          SHOULD_DEPLOY="false"
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            if ! is_doc_only "$file"; then
+              SHOULD_DEPLOY="true"
+              break
+            fi
+          done <<< "$CHANGED_FILES"
+
+          if [ "$SHOULD_DEPLOY" = "false" ]; then
+            echo "Push contains documentation-only changes; skipping verify, build, and deploy."
+            echo "Skipped deploy because \`${BEFORE_SHA}..${AFTER_SHA}\` contains only documentation changes." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Code or config changes detected; proceeding with verify and deploy."
+          fi
+          echo "deploy=${SHOULD_DEPLOY}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node and pnpm
+        if: steps.changes.outputs.deploy == 'true'
         uses: ./.github/actions/setup
 
       - name: Run static verification
+        if: steps.changes.outputs.deploy == 'true'
         run: pnpm verify:static
 
       - name: Build client assets and Worker bundle
+        if: steps.changes.outputs.deploy == 'true'
         env:
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
@@ -40,6 +102,7 @@ jobs:
         run: pnpm build
 
       - name: Deploy Worker and sync secrets atomically
+        if: steps.changes.outputs.deploy == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -51,6 +114,7 @@ jobs:
         run: pnpm run cf:deploy -- --prebuilt
 
       - name: Post-deploy health check
+        if: steps.changes.outputs.deploy == 'true'
         env:
           PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
         run: |

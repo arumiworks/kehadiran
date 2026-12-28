@@ -2,7 +2,12 @@
 
 ## Current state
 
-- **AUD-02 (SHA-pinned GitHub Actions & Dependabot):** Implemented on stacked branch `chore/pin-actions-dependabot` over PR #38 (`chore/ci-single-build-healthcheck`) per D-89.
+- **AUD-03 (Skip heavy CI/deploy on documentation-only changes):** Implemented on stacked branch `chore/ci-docs-only-skip` over PR #39 (`chore/pin-actions-dependabot`) per D-90.
+  - Added `changes` job in `.github/workflows/test.yml` (`fetch-depth: 0`, SHA-pinned checkout) classifying `**/*.md` and `docs/**` (excluding `visuals/`, `public/`, `src/`, `changelog/`, `scripts/`, `.github/`, `.agents/`, `.claude/`, `.codex/`, and config files) into `code=true|false`.
+  - Gated `verify` (`Lint, Typecheck, Test, and Build`) on `needs.changes.outputs.code == 'true'` and added `docs-lint` (`pnpm lint` + `pnpm docs:check` with `continue-on-error: true` to `$GITHUB_STEP_SUMMARY`) on `code == 'false'`.
+  - Added matching push-range (`github.event.before..github.sha`) docs-only skip in `.github/workflows/deploy.yml` while keeping `workflow_dispatch` always deploying. Updated `docs/deployment.md`.
+  - Verification: local shell tests confirmed classifier behavior across doc and non-doc paths; `pnpm verify` passed (35/35 files, 210/210 tests).
+- **AUD-02 (SHA-pinned GitHub Actions & Dependabot):** Implemented on stacked branch `chore/pin-actions-dependabot` (PR #39) over PR #38 (`chore/ci-single-build-healthcheck`) per D-89.
   - Pinned every `uses:` reference in `.github/workflows/` and `.github/actions/` to verified commit SHAs: `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (`v7.0.1`), `pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115` (`v6.1.1`), and `actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` (`v7.2.0`).
   - Added `.github/dependabot.yml` (weekly grouped minor+patch updates for `github-actions` and `npm`, `open-pull-requests-limit: 5`, commit prefix `chore(deps)`) and documented deliberate merging in `docs/deployment.md`.
   - Verification: `grep -R "uses: .*@v" .github` returned 0 matches; `pnpm verify` passed (35/35 files, 210/210 tests).

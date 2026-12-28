@@ -11,8 +11,68 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: filter
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          is_doc_only() {
+            case "$1" in
+              visuals/*|public/*|src/*|changelog/*|scripts/*|.github/*|.agents/*|.claude/*|.codex/*)
+                return 1
+                ;;
+              docs/*|*.md)
+                return 0
+                ;;
+              *)
+                return 1
+                ;;
+            esac
+          }
+
+          BASE_TARGET="$BASE_SHA"
+          if [ -n "$BASE_REF" ] && git rev-parse --verify "origin/${BASE_REF}" >/dev/null 2>&1; then
+            BASE_TARGET="origin/${BASE_REF}"
+          fi
+
+          CHANGED_FILES="$(git diff --name-only "${BASE_TARGET}...HEAD")"
+          if [ -z "$CHANGED_FILES" ]; then
+            echo "No changed files detected; defaulting to code=true."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CODE="false"
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            if ! is_doc_only "$file"; then
+              CODE="true"
+              break
+            fi
+          done <<< "$CHANGED_FILES"
+
+          echo "Changed files classification: code=${CODE}"
+          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
+
   verify:
     name: Lint, Typecheck, Test, and Build
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -26,3 +86,40 @@ jobs:
 
       - name: Lint, typecheck, test, check visuals, and build
         run: pnpm verify
+
+  docs-lint:
+    name: Lint and check docs
+    needs: changes
+    if: needs.changes.outputs.code == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Node and pnpm
+        uses: ./.github/actions/setup
+
+      - name: Lint documentation formatting
+        run: pnpm lint
+
+      - name: Check affected docs
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          BASE_TARGET="$BASE_SHA"
+          if [ -n "$BASE_REF" ] && git rev-parse --verify "origin/${BASE_REF}" >/dev/null 2>&1; then
+            BASE_TARGET="origin/${BASE_REF}"
+          fi
+          {
+            echo "## Documentation sync check"
+            echo '```text'
+            pnpm docs:check -- --range "${BASE_TARGET}...HEAD"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
