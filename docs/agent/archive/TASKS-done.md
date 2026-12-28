@@ -191,3 +191,8 @@ Back to [Open task list](../TASKS.md). All completed tasks preserved verbatim.
 
 - **Status:** Done
 - **Owner and acceptance:** Follows D-92. Removed 13 owner-approved unused skills (`og-image-animated`, `og-image-live`, `product-demo`, `narrated-feature-video`, `website-scroll`, `website-screenshot-reel`, `saas-logo`, `saas-dashboard`, `landing-page`, `bento-features`, `pulse-repo-stats`, `article-image`, `low-res-mockup`), kept 9 skills (`bahasa-indonesia-plain`, `deslop-ui`, `deslopify-ui`, `impeccable`, `install-visual`, `og-image`, `request-visual`, `sync-docs`, `write-changelog`), updated `AGENTS.md`, `DECISIONS.md` (D-38 updated, D-92 added), and verified zero remaining references to removed skills outside archives plus `pnpm verify`.
+
+## AUD-06 — Add Claude Code support (`CLAUDE.md`, `.claude/`, `scripts/agent-setup.sh`)
+
+- **Status:** Done
+- **Owner and acceptance:** Follows D-93. Added `CLAUDE.md`, relative symlink `.claude/skills -> ../.agents/skills`, `.claude/settings.json` (`SessionStart`, `PostToolUse` `Edit|Write|MultiEdit`, `Stop` verified with `impeccable hooks status` showing `wiring .claude: wired`), `"!.claude"` in `biome.json`, Windows `git config core.symlinks true` note in `README.md`, and extracted `.agents/environment.json` into idempotent `scripts/agent-setup.sh` (verified running twice in a row).

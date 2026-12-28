@@ -7,7 +7,15 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!dist", "!.cloudflare", "!.agents", "!coverage", "!pnpm-lock.yaml"]
+    "includes": [
+      "**",
+      "!dist",
+      "!.cloudflare",
+      "!.agents",
+      "!.claude",
+      "!coverage",
+      "!pnpm-lock.yaml"
+    ]
   },
   "formatter": {
     "enabled": true,
