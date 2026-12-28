@@ -6,7 +6,7 @@ Start a session with a short interview when a request is ambiguous. Record new o
 
 1. [Session context](docs/agent/CONTEXT.md) (**mandatory**).
 2. [Decisions](docs/agent/DECISIONS.md) index, [Task list](docs/agent/TASKS.md) (open tasks), and [Attendance design](docs/absensi/rancangan.md) **only for the sections the task touches**.
-3. The skill for the job in `.agents/skills/` (staff copy: `bahasa-indonesia-plain`; screen cleaning: `deslop-ui`; interface work: `impeccable`; visuals: `request-visual` / `install-visual`; post-PR doc sync: `sync-docs`). Read [`DESIGN.md`](DESIGN.md) before any staff screen change (`DESIGN.md` and `deslop-ui` win when Impeccable conflicts, D-87). Read [`visuals/MASTER.md`](visuals/MASTER.md) before any picture (visual-only agents start at [`visuals/AGENTS.md`](visuals/AGENTS.md), D-71).
+3. The skill for the job in `.agents/skills/` (staff copy: `bahasa-indonesia-plain`; screen cleaning: `deslop-ui`, with `deslopify-ui` kept installed per D-68; interface work: `impeccable`; visuals: `request-visual` / `install-visual`; releases and share cards: `write-changelog` / `og-image`; post-PR doc sync: `sync-docs`). Read [`DESIGN.md`](DESIGN.md) before any staff screen change (`DESIGN.md` and `deslop-ui` win when Impeccable conflicts, D-87). Read [`visuals/MASTER.md`](visuals/MASTER.md) before any picture (visual-only agents start at [`visuals/AGENTS.md`](visuals/AGENTS.md), D-71).
 
 ## Rules
 
