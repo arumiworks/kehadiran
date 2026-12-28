@@ -17,17 +17,26 @@ export const DOC_SYNC_RULES: readonly DocSyncRule[] = [
   {
     doc: "docs/agent/TASKS.md",
     always: true,
-    reason: "Update task status (In progress/Done), owner, and acceptance notes.",
+    reason:
+      "Keep only open/in-progress/blocked tasks here and move completed tasks to docs/agent/archive/TASKS-done.md.",
   },
   {
     doc: "docs/agent/PROGRESS.md",
     always: true,
-    reason: "Record actual verification commands/results and add completed work to History.",
+    reason:
+      "Record actual verification results, keep 10 most recent history entries, and archive older notes in docs/agent/archive/PROGRESS-history.md.",
   },
   {
     doc: "docs/agent/CONTEXT.md",
     always: true,
-    reason: "Keep active state, decision ranges, and handoff facts accurate for the next session.",
+    reason:
+      "Keep under 8 KB with current decision range, shipped state, and handoff facts for the next session.",
+  },
+  {
+    doc: "docs/agent/DECISIONS.md",
+    reason:
+      "Full decision archive files changed; keep the one-line index in docs/agent/DECISIONS.md aligned.",
+    match: (file) => file.startsWith("docs/agent/decisions/"),
   },
   {
     doc: "DESIGN.md",
@@ -68,7 +77,8 @@ export const DOC_SYNC_RULES: readonly DocSyncRule[] = [
       file.startsWith("src/web/routes/") ||
       file.startsWith("src/worker/") ||
       file.startsWith("public/brand/") ||
-      file === "docs/agent/DECISIONS.md",
+      file === "docs/agent/DECISIONS.md" ||
+      file.startsWith("docs/agent/decisions/"),
   },
   {
     doc: "README.md",
@@ -94,7 +104,7 @@ export const DOC_SYNC_RULES: readonly DocSyncRule[] = [
   {
     doc: "docs/agent/README.md",
     reason:
-      "Agent workflow, skills, or verification steps changed; keep workflow instructions aligned.",
+      "Agent workflow, skills, or verification steps changed; keep subagent coordination aligned.",
     match: (file) =>
       file === "AGENTS.md" ||
       file.startsWith(".agents/skills/") ||
@@ -113,9 +123,11 @@ export const DOC_SYNC_RULES: readonly DocSyncRule[] = [
   {
     doc: "docs/deployment.md",
     reason:
-      "CI workflows, Cloudflare config, or deploy scripts changed; verify deploy documentation.",
+      "CI workflows, actions, Cloudflare config, or deploy scripts changed; verify deploy documentation.",
     match: (file) =>
       file.startsWith(".github/workflows/") ||
+      file.startsWith(".github/actions/") ||
+      file === ".github/dependabot.yml" ||
       file === "cloudflare.config.ts" ||
       file === "scripts/deploy-cf.mjs" ||
       file === "scripts/sync-cf-secrets.mjs",

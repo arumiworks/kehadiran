@@ -1,33 +1,28 @@
 # Attendance app agent guide
 
-Start a session with a short interview when a request is ambiguous. Read [session context](docs/agent/CONTEXT.md) and continue any open questions. Record the user's answers in [decisions](docs/agent/DECISIONS.md).
-
-Follow the [agent workflow](docs/agent/README.md) to start work, coordinate subagents, record progress, and hand off context. Use the [attendance design](docs/absensi/rancangan.md) as the feature reference. Remaining work is in the [task list](docs/agent/TASKS.md). Ready-made session prompts are in [start prompts](docs/agent/START-PROMPTS.md).
+Start a session with a short interview when a request is ambiguous. Record new owner-facing decisions in [Decisions](docs/agent/DECISIONS.md) (index) and the matching file under `docs/agent/decisions/`. Subagent coordination steps live in [Agent workflow](docs/agent/README.md); ready-made session prompts live in [Start prompts](docs/agent/START-PROMPTS.md).
 
 ## Read in this order
 
-1. [Session context](docs/agent/CONTEXT.md): what the owner wants and has decided.
-2. [Decisions](docs/agent/DECISIONS.md), [progress](docs/agent/PROGRESS.md), and the [task list](docs/agent/TASKS.md): what is agreed, what is done, and what is next.
-3. The [attendance design](docs/absensi/rancangan.md) for feature rules.
-4. The skill for the job in `.agents/skills/`. Staff copy uses `bahasa-indonesia-plain`. Screen cleaning uses `deslop-ui`. Interface work also uses Impeccable. Visual requests use `request-visual` and `install-visual`. Post-PR documentation sync uses `sync-docs`.
-5. Before any change to a staff screen: [`DESIGN.md`](DESIGN.md). shadcn/studio `DESIGN.md` and `deslop-ui` win when Impeccable conflicts (D-87, replacing Carbon from D-67).
-6. Before any picture: [`visuals/MASTER.md`](visuals/MASTER.md). Agents that only make visuals start at [`visuals/AGENTS.md`](visuals/AGENTS.md) (D-71).
+1. [Session context](docs/agent/CONTEXT.md) (**mandatory**).
+2. [Decisions](docs/agent/DECISIONS.md) index, [Task list](docs/agent/TASKS.md) (open tasks), and [Attendance design](docs/absensi/rancangan.md) **only for the sections the task touches**.
+3. The skill for the job in `.agents/skills/` (staff copy: `bahasa-indonesia-plain`; screen cleaning: `deslop-ui`; interface work: `impeccable`; visuals: `request-visual` / `install-visual`; post-PR doc sync: `sync-docs`). Read [`DESIGN.md`](DESIGN.md) before any staff screen change (`DESIGN.md` and `deslop-ui` win when Impeccable conflicts, D-87). Read [`visuals/MASTER.md`](visuals/MASTER.md) before any picture (visual-only agents start at [`visuals/AGENTS.md`](visuals/AGENTS.md), D-71).
 
 ## Rules
 
-Write repository documents, pull request titles and bodies, and agent prompts in English. Keep staff-facing interface copy in Indonesian. Address staff as "Anda". Use fictional student data in development logs, screenshots, and tests.
-
-Keep attendance rules, roles, QR cards, PDF and flyer output, Firebase, and official logos in `public/brand/`. The only exceptions are the changes written in the [feature plans](docs/absensi/plans/README.md), and only when the user starts that stage. Do not copy Pusat IFP content, the clay cast, 3D, or video. Do not create videos as part of a task unless the user explicitly asks for one (D-54).
-
-The user restores live school data themselves. An agent must not run restore against live school data. Never use production Firebase, production R2, or a live snapshot for development or tests (D-65, D-72).
-
-Whenever work in a branch or pull request finishes, automatically run the `sync-docs` workflow (`.agents/skills/sync-docs/SKILL.md` and `pnpm docs:check`) to update every affected document (including `docs/agent/PROGRESS.md`, `docs/agent/CONTEXT.md`, `docs/agent/TASKS.md`, and any impacted design, product, plan, or workflow docs) in the same pull request before the final `pnpm verify` and push. If a pull request was already merged, run `pnpm docs:check -- --last-merge` on a fresh branch to sync any remaining docs.
+- **Language and data:** Write repository documents, commit messages, pull request titles/bodies, and agent prompts in English (D-57). Keep staff-facing interface copy in plain Indonesian following `bahasa-indonesia-plain`, addressing staff as "Anda" (D-41, D-68). Use fictional student and staff data in development logs, screenshots, and tests.
+- **Protected product behavior and brand:** Do not change attendance rules, roles, QR cards, PDF and flyer output, or Firebase setup, and do not change the official logos in `public/brand/`. The only exceptions are changes written in [feature plans](docs/absensi/plans/README.md) when the owner starts that stage.
+- **Design and media boundaries:** Keep `deslopify-ui` installed; `deslop-ui` is the required screen-cleaning skill (D-68). Do not reintroduce Carbon Design (D-87). Do not copy Pusat IFP content, the clay cast, 3D, or video. Do not create videos as part of a task unless the owner explicitly asks for one (D-54). Image models must never replace the emblem, a QR code, a student photo, or draw invented charts.
+- **Live data safety:** The owner restores live school data themselves. An agent must never run restore against live school data, and must never use production Firebase, production R2, or a live snapshot for development or tests (D-65, D-72). Never commit secrets.
+- **Documentation sync:** Whenever work in a branch finishes, automatically run the `sync-docs` skill (`.agents/skills/sync-docs/SKILL.md` and `pnpm docs:check`) to update every affected document (`docs/agent/PROGRESS.md`, `docs/agent/CONTEXT.md`, `docs/agent/TASKS.md`, and any impacted design, product, plan, or workflow docs) in the same pull request before the final `pnpm verify` and push. If a pull request was already merged, run `pnpm docs:check -- --last-merge` on a fresh branch to sync any remaining docs. Move completed/older content to archives rather than deleting it.
+- **Evidence honesty:** Record only commands, tests, and checks that actually ran. Never invent results.
 
 ## Commands
 
 | Command                    | Use                                                                     |
 | -------------------------- | ----------------------------------------------------------------------- |
 | `pnpm install`             | Install. Node 26 or newer, pnpm from `package.json`.                    |
+| `pnpm verify:static`       | Lint, typecheck, test, and visuals check (without build).               |
 | `pnpm verify`              | Everything the Test check runs. Run it before you push.                 |
 | `pnpm docs:check`          | List repository documents affected by branch or post-merge changes.     |
 | `pnpm calendar:pull`       | Refresh `src/shared/calendar/kalender.json` from `arumiworks/kalender`. |
@@ -37,4 +32,4 @@ Whenever work in a branch or pull request finishes, automatically run the `sync-
 
 ## Pull requests
 
-Branch from `main`, keep one subject per pull request, run `sync-docs` (`pnpm docs:check`) before the final `pnpm verify`, and wait for the Test check. There is no pull-request preview (D-72). A merge to `main` [deploys by itself](docs/deployment.md). Do not auto-merge pull requests.
+Branch from `main` (or the preceding stacked PR branch when stacking), keep one subject per pull request, run `sync-docs` (`pnpm docs:check`) before the final `pnpm verify`, and wait for the Test check to pass. There is no pull-request preview (D-72). A merge to `main` [deploys by itself](docs/deployment.md). Do not auto-merge pull requests.

@@ -1,41 +1,39 @@
 # Start prompts
 
-Copy one block into a new agent session. The agent needs access to this repo.
+Copy one block into a new agent session. All repository rules live in [`AGENTS.md`](../../AGENTS.md).
 
 ## Coding agent: attendance features and screens
 
 ```text
-Work in the GitHub repo for PRIMA Absensi, the student arrival app for SMP Negeri 1 Dawe Kudus.
+Work in the GitHub repo for PRIMA Absensi (arumiworks/kehadiran), the student arrival app for SMP Negeri 1 Dawe Kudus.
 
-1. Read AGENTS.md and every file it lists under "Read in this order".
-2. Look at the open pull requests, so you do not repeat work.
-3. Take the first task in docs/agent/TASKS.md that you can finish without a school printer, a physical camera, or live school data. Say which one you chose and why.
-4. Follow the matching skill in .agents/skills/. Keep staff interface copy in plain Indonesian and address staff as "Anda". Keep code, docs, commits, and pull request text in English. Before any staff screen change, read DESIGN.md. shadcn/studio DESIGN.md wins when Impeccable conflicts. Before any picture, read visuals/MASTER.md. If a visual is better made by an image agent, write a task with the request-visual skill.
-5. Keep attendance rules, roles, QR cards, PDF and flyer output, Firebase, and official logos. Use fictional student and staff data. Do not restore live school data. Do not copy Pusat IFP content, the clay cast, 3D, or video. Do not create a video unless the user explicitly asks for one. Never commit secrets.
+1. Read AGENTS.md and follow its "Read in this order" list and Rules.
+2. Check open pull requests so you do not duplicate work.
+3. Pick the first open task in docs/agent/TASKS.md that you can finish without a school printer, a physical camera, or live school data. Say which task you chose and why.
+4. Follow the matching skill in .agents/skills/ and the rules in AGENTS.md (including DESIGN.md before staff screen changes and visuals/MASTER.md before pictures).
+5. Keep protected behavior, brand assets, and live-data safety rules from AGENTS.md intact.
 6. Run pnpm verify and fix everything it reports.
-7. Update docs/agent/PROGRESS.md and docs/agent/TASKS.md in the same branch, then open one pull request with one subject. Wait until the Test check is green. Leave the merge to the owner. Do not auto-merge.
+7. Run pnpm docs:check and the sync-docs skill to update all affected docs in the same branch, then open one pull request with one subject. Wait until the Test check is green. Leave the merge to the owner; do not auto-merge.
 
-When you finish, report in English: what changed, what you could not check, and the pull request link.
+When you finish, report in English: what changed, checks that ran, what you could not check, and the pull request link.
 ```
 
 ## Visual agent: illustrations
 
 ```text
-Work in the GitHub repo for PRIMA Absensi. Your job is to make still illustrations that go into the staff work tool. Do not make video, 3D, or a generated emblem, QR code, student photo, or attendance number.
+Work in the GitHub repo for PRIMA Absensi (arumiworks/kehadiran). Follow the rules in AGENTS.md and make still illustrations for the staff work tool.
 
 1. Read visuals/MASTER.md (mandatory), then visuals/AGENTS.md, then visuals/INDEX.md.
-2. Look at the open pull requests, so you do not repeat a task someone else has taken.
-3. Pick open tasks of a kind you can really make. Use the task prompt as it is. Do not change the staff job, the prohibitions, or the catalog limits. Make at least three versions and keep the best one.
-4. Look at each result yourself. Reject a candidate that contains letters, a child's face, a fake logo, a fake QR, a student photo, attendance numbers, or a style that does not match DESIGN.md and MASTER.md.
-5. Save the files as visuals/AGENTS.md says. A coding agent installs reviewed files into public/illustrations/ with provenance, using the install-visual skill.
+2. Check open pull requests so you do not repeat work.
+3. Pick open tasks you can really make. Keep the task prompt, prohibitions, and catalog limits unchanged. Make at least three versions and keep the best one.
+4. Inspect each candidate yourself and reject any that violate DESIGN.md or visuals/MASTER.md.
+5. Save files as visuals/AGENTS.md specifies; a coding agent installs reviewed files with the install-visual skill.
 6. Run pnpm install, pnpm visuals, and pnpm visuals:index. Fix everything they report.
-7. Open one pull request from a new branch. List the tasks, the tool you used, and anything you are unsure about. Wait until the Test check is green. Leave the merge to the owner.
-
-If you cannot make a file, say so and skip it. Do not deliver placeholders, stock pictures, student faces, or a generated school emblem. Do not restore live school data. Do not edit attendance rules or production data.
+7. Open one pull request from a new branch. List completed tasks, tools used, and open questions. Wait until the Test check is green. Leave the merge to the owner; do not auto-merge.
 
 When you finish, report in English: tasks done, tasks skipped and why, and the pull request link.
 ```
 
 ## A tool without access to the repo
 
-Copy one prompt block from `visuals/INDEX.md`. Give the result to a coding agent, which puts it in place with the `install-visual` skill.
+Copy one prompt block from `visuals/INDEX.md`. Give the result to a coding agent, which installs it with the `install-visual` skill.
