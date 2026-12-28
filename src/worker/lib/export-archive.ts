@@ -1,3 +1,4 @@
+import { listDateKeysInclusive } from "../../shared/calendar.ts";
 import {
   type ArchiveExportQuery,
   type ArchiveExportResult,
@@ -7,11 +8,11 @@ import {
   EXPORT_MAX_BYTES,
   type ExportKind,
 } from "../../shared/exports.ts";
-import { assignmentMatchesClass } from "../../shared/homeroom-scope.ts";
 import type { HomeroomAssignment, StaffProfile } from "../../shared/schemas.ts";
 import {
   canViewAttendanceClass,
   hasSchoolWideAttendanceList,
+  homeroomCanViewClassOnDate,
   resolveClassIdFilter,
 } from "./attendance-access.ts";
 import { resolveSchoolClock } from "./attendance-store.ts";
@@ -51,14 +52,44 @@ export function resolveExportDateFolder(
   return query.dateKey?.trim() || query.fromDate?.trim() || todayKey;
 }
 
-function homeroomOwnsReportClass(options: {
+function resolveReportCoverageDateKeys(
+  query: Pick<ArchiveExportQuery, "dateKey" | "fromDate" | "toDate">,
+  todayKey: string,
+): string[] {
+  const dateKey = query.dateKey?.trim() ?? "";
+  if (dateKey) {
+    return [dateKey];
+  }
+
+  const fromRaw = query.fromDate?.trim() ?? "";
+  const toRaw = query.toDate?.trim() ?? "";
+  if (fromRaw || toRaw) {
+    const fromDate = fromRaw || toRaw;
+    const toDate = toRaw || fromRaw;
+    if (fromDate > toDate) {
+      return [];
+    }
+    return listDateKeysInclusive(fromDate, toDate);
+  }
+
+  return [todayKey];
+}
+
+function homeroomCanArchiveReportClass(options: {
   assignments: readonly HomeroomAssignment[];
   classId: string;
   className: string;
   academicYear: string;
+  dateKeys: readonly string[];
 }): boolean {
-  return options.assignments.some((assignment) =>
-    assignmentMatchesClass(assignment, options.classId, options.className, options.academicYear),
+  return options.dateKeys.some((dateKey) =>
+    homeroomCanViewClassOnDate({
+      assignments: options.assignments,
+      classId: options.classId,
+      className: options.className,
+      academicYear: options.academicYear,
+      dateKey,
+    }),
   );
 }
 
@@ -144,11 +175,12 @@ export async function assertExportArchiveAccess(options: {
             academicYear: settings.academicYear,
             dateKey: visibilityDate,
           })
-        : homeroomOwnsReportClass({
+        : homeroomCanArchiveReportClass({
             assignments,
             classId: resolvedClassId,
             className,
             academicYear: settings.academicYear,
+            dateKeys: resolveReportCoverageDateKeys(query, todayClock.dateKey),
           });
 
     if (!allowed) {
