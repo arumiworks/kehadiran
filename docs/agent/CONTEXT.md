@@ -10,6 +10,7 @@ This file is the **only mandatory read** when starting a session (D-91). Read [D
 - **Audit remediation series (D-88 to D-95):** All 8 PRs are merged on `main`: PR #38 (`AUD-01`), PR #46 (`AUD-02`, replacing auto-closed #39), PR #40 (`AUD-03`), PR #41 (`AUD-04`), PR #42 (`AUD-05`), PR #43 (`AUD-06`), PR #44 (`AUD-07`), and PR #45 (`AUD-08`). No planned tasks remain open in [TASKS.md](TASKS.md).
 - **Local scan gate:** On the device, a homeroom correction that already has an arrival time is already recorded. A later scan can still override an absence that has no arrival time.
 - **Backup and restore honesty:** A backup snapshot does not claim a student photo that was not copied. Restore checks backup photo files before changing school data, and returns data from the safety backup if a later step fails.
+- **Export archive period:** A homeroom teacher can archive a class recap or class report only for dates their assignment covers, matching the attendance report.
 
 ## Stack and design
 
