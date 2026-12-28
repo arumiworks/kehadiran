@@ -196,3 +196,8 @@ Back to [Open task list](../TASKS.md). All completed tasks preserved verbatim.
 
 - **Status:** Done
 - **Owner and acceptance:** Follows D-93. Added `CLAUDE.md`, relative symlink `.claude/skills -> ../.agents/skills`, `.claude/settings.json` (`SessionStart`, `PostToolUse` `Edit|Write|MultiEdit`, `Stop` verified with `impeccable hooks status` showing `wiring .claude: wired`), `"!.claude"` in `biome.json`, Windows `git config core.symlinks true` note in `README.md`, and extracted `.agents/environment.json` into idempotent `scripts/agent-setup.sh` (verified running twice in a row).
+
+## AUD-07 — Route-level code splitting for non-hot pages and CI bundle size summary
+
+- **Status:** Done
+- **Owner and acceptance:** Follows D-94. Kept `LoginPage`, `HomePage`, and `ScanPage` eager in `src/web/router.tsx` and lazily loaded `AdminPage`, `ReportsPage`, `StudentsPage`, `AttendancePage`, `CalendarPage`, `OgLoginPage`, and changelog cover pages with `React.lazy` + shadcn `Skeleton` `Suspense` fallback. Cut initial entry JS on `/scan` from `1,026.52 kB` (`312.40 kB` gzip) to `757.07 kB` (`232.74 kB` gzip) (`-269.45 kB` raw / `-79.66 kB` gzip). Added report-only client JS/CSS gzip summary step in `.github/workflows/test.yml`. Verified via `pnpm verify` (35/35 files, 211/211 tests).

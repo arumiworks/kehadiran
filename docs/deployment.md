@@ -1,9 +1,9 @@
 # Test and deploy
 
-| Workflow | Runs                                      | Does                                                                                                                                                                                                               |
-| -------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Test     | On every pull request                     | Classifies paths (`changes`): runs full `pnpm verify` on code/config/visual changes, or light `docs-lint` (`pnpm lint` + `pnpm docs:check`) on docs-only PRs                                                       |
-| Deploy   | On push to `main` and `workflow_dispatch` | Single job (`Verify and deploy`): skips build/deploy on docs-only pushes (`workflow_dispatch` always deploys); otherwise runs `pnpm verify:static`, `pnpm build`, `pnpm run cf:deploy -- --prebuilt`, health check |
+| Workflow | Runs                                      | Does                                                                                                                                                                                                                      |
+| -------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Test     | On every pull request                     | Classifies paths (`changes`): runs full `pnpm verify` + client JS/CSS gzip bundle summary (`$GITHUB_STEP_SUMMARY`) on code/config/visual changes, or light `docs-lint` (`pnpm lint` + `pnpm docs:check`) on docs-only PRs |
+| Deploy   | On push to `main` and `workflow_dispatch` | Single job (`Verify and deploy`): skips build/deploy on docs-only pushes (`workflow_dispatch` always deploys); otherwise runs `pnpm verify:static`, `pnpm build`, `pnpm run cf:deploy -- --prebuilt`, health check        |
 
 A merge to `main` deploys straight to the school production Worker (`spensada-kehadiran`) whenever the push includes code, visual, asset, workflow, or config changes. Pushes that touch only `**/*.md` or `docs/**` (excluding `visuals/`, `public/`, `src/`, `changelog/`, `scripts/`, `.github/`, `.agents/`, `.claude/`, `.codex/`, and config files) skip heavy verification and deploy; `workflow_dispatch` always deploys. Do not auto-merge.
 
