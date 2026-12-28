@@ -2,9 +2,9 @@ import ArrowRight from "@carbon/icons-react/es/ArrowRight";
 import { Button } from "@carbon/react";
 import { STAFF_ROLE_LABELS, type StaffRole, WEEKDAY_LABELS } from "@shared/domain";
 import { Link } from "@tanstack/react-router";
-import { Facts } from "@/components/facts";
 import { PageHeader } from "@/components/page-header";
 import { hasAnyRole, type MePayload } from "@/lib/auth";
+import { DashboardSection } from "./dashboard/dashboard-section";
 
 interface HomePageProps {
   session: MePayload;
@@ -58,6 +58,14 @@ export function HomePage({ session }: HomePageProps) {
   const { school, user, homeroomAssignments } = session;
   const tasks = TASKS.filter((task) => hasAnyRole(user.roles, task.roles));
   const [mainTask, ...otherTasks] = tasks;
+  const summaryFacts = [
+    `Batas datang tepat waktu ${school.lateThresholdTime.replace(":", ".")}`,
+    `Hari sekolah ${school.effectiveDays.map((day) => WEEKDAY_LABELS[day]).join(", ")}`,
+    `Peran Anda ${user.roles.map((role) => STAFF_ROLE_LABELS[role]).join(", ")}`,
+    ...(homeroomAssignments.length > 0
+      ? [`Wali kelas ${homeroomAssignments.map((assignment) => assignment.className).join(", ")}`]
+      : []),
+  ];
 
   return (
     <>
@@ -74,27 +82,7 @@ export function HomePage({ session }: HomePageProps) {
         {school.schoolName}, tahun ajaran {school.academicYear}
       </PageHeader>
 
-      <Facts
-        items={[
-          { label: "Batas datang tepat waktu", value: school.lateThresholdTime.replace(":", ".") },
-          {
-            label: "Hari sekolah",
-            value: school.effectiveDays.map((day) => WEEKDAY_LABELS[day]).join(", "),
-          },
-          {
-            label: "Peran Anda",
-            value: user.roles.map((role) => STAFF_ROLE_LABELS[role]).join(", "),
-          },
-          ...(homeroomAssignments.length > 0
-            ? [
-                {
-                  label: "Wali kelas",
-                  value: homeroomAssignments.map((assignment) => assignment.className).join(", "),
-                },
-              ]
-            : []),
-        ]}
-      />
+      <DashboardSection session={session} />
 
       {otherTasks.length > 0 ? (
         <section aria-labelledby="other-tasks" className="space-y-4">
@@ -121,6 +109,15 @@ export function HomePage({ session }: HomePageProps) {
           </ul>
         </section>
       ) : null}
+
+      <ul
+        aria-label="Ringkasan pengaturan sekolah"
+        className="type-help flex flex-wrap gap-x-6 gap-y-1 border-t border-border pt-4 text-muted-foreground tabular-nums"
+      >
+        {summaryFacts.map((fact) => (
+          <li key={fact}>{fact}</li>
+        ))}
+      </ul>
     </>
   );
 }

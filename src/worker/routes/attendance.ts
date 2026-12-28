@@ -2,16 +2,23 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import {
+  AttendanceAbsenceInputSchema,
+  AttendanceBulkAbsenceInputSchema,
   AttendanceCorrectionInputSchema,
   AttendanceListQuerySchema,
   ManualAttendanceInputSchema,
   ScanAttendanceInputSchema,
 } from "../../shared/attendance.ts";
+import { BatchScanRequestSchema } from "../../shared/scan-offline.ts";
 import {
   DateKeySchema,
   DEFAULT_SCHOOL_SETTINGS,
   type SchoolSettings,
 } from "../../shared/schemas.ts";
+import {
+  recordAbsenceForUnrecordedStudent,
+  recordBulkAbsenceForUnrecordedStudents,
+} from "../lib/attendance-absence.ts";
 import {
   canCorrectAttendanceRole,
   canListAttendance,
@@ -24,6 +31,10 @@ import {
   recordDailyArrival,
   resolveSchoolClock,
 } from "../lib/attendance-store.ts";
+import {
+  clearDashboardSummaryCache,
+  invalidateAttendanceSummary,
+} from "../lib/attendance-summary.ts";
 import {
   createWorkerFirestore,
   requireAuth,
@@ -39,6 +50,7 @@ import {
   type RestoreLockDoc,
   rejectWritesDuringRestore,
 } from "../lib/restore-lock.ts";
+import { getAttendanceRoster, recordAttendanceBatch } from "../lib/scan-batch.ts";
 import {
   formatSchoolDateKey,
   hydrateSchoolSettings,
@@ -163,6 +175,19 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
     });
     return context.json(todayContext, 200);
   })
+  .get("/roster", requireTodayScanPrefetch, async (context) => {
+    const prefetched = context.get("scanPrefetch");
+    if (!prefetched) {
+      return context.json({ message: "Koneksi data sekolah belum siap." }, 503);
+    }
+
+    const roster = await getAttendanceRoster(prefetched.firestore, new Date(), {
+      settings: prefetched.settings,
+      clock: prefetched.clock,
+      schoolDaySnap: prefetched.schoolDaySnap,
+    });
+    return context.json(roster, 200);
+  })
   .post(
     "/scans",
     requireWriteScanPrefetch,
@@ -202,7 +227,51 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
         return context.json(outcome.error, outcome.httpStatus);
       }
 
+      if (outcome.kind === "recorded") {
+        clearDashboardSummaryCache(outcome.payload.entry.dateKey);
+      }
+
       return context.json(outcome.payload, outcome.httpStatus);
+    },
+  )
+  .post(
+    "/scans/batch",
+    requireWriteScanPrefetch,
+    zValidator("json", BatchScanRequestSchema, (result, context) => {
+      if (!result.success) {
+        return context.json(
+          {
+            message: formatValidationMessage(result.error.issues),
+          },
+          400,
+        );
+      }
+    }),
+    async (context) => {
+      const prefetched = context.get("scanPrefetch");
+      if (!prefetched) {
+        return context.json({ message: "Koneksi data sekolah belum siap." }, 503);
+      }
+
+      const authStaff = context.get("authStaff");
+      const input = context.req.valid("json");
+      const { response, anyRecorded } = await recordAttendanceBatch({
+        firestore: prefetched.firestore,
+        actor: authStaff,
+        items: input.items,
+        now: new Date(),
+        prefetched: {
+          settings: prefetched.settings,
+          clock: prefetched.clock,
+          schoolDaySnap: prefetched.schoolDaySnap,
+        },
+      });
+
+      if (anyRecorded) {
+        clearDashboardSummaryCache(response.dateKey);
+      }
+
+      return context.json(response, 200);
     },
   )
   .post(
@@ -247,6 +316,10 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
 
       if (outcome.kind === "rejected") {
         return context.json(outcome.error, outcome.httpStatus);
+      }
+
+      if (outcome.kind === "recorded") {
+        clearDashboardSummaryCache(outcome.payload.entry.dateKey);
       }
 
       return context.json(outcome.payload, outcome.httpStatus);
@@ -304,6 +377,115 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
       return context.json(outcome.response, 200);
     },
   )
+  .post(
+    "/:date/absences",
+    requireAuth,
+    rejectWritesDuringRestore,
+    requireAttendanceCorrectionAccess,
+    zValidator("json", AttendanceBulkAbsenceInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi data sekolah belum siap." }, 503);
+      }
+
+      const dateParam = context.req.param("date");
+      const parsedDate = DateKeySchema.safeParse(dateParam);
+      if (!parsedDate.success) {
+        return context.json(
+          {
+            code: "INVALID_DATE" as const,
+            message: "Tanggal absensi tidak valid. Gunakan format YYYY-MM-DD.",
+          },
+          400,
+        );
+      }
+
+      const authStaff = context.get("authStaff");
+      const input = context.req.valid("json");
+      const outcome = await recordBulkAbsenceForUnrecordedStudents({
+        firestore,
+        actor: authStaff,
+        dateKey: parsedDate.data,
+        studentIds: input.studentIds,
+        status: input.status,
+        reason: input.reason,
+        now: new Date(),
+      });
+
+      if (outcome.kind === "rejected") {
+        return context.json(outcome.error, outcome.httpStatus);
+      }
+
+      if (outcome.payload.recorded.length > 0) {
+        await invalidateAttendanceSummary(firestore, parsedDate.data);
+      }
+
+      return context.json(outcome.payload, outcome.httpStatus);
+    },
+  )
+  .post(
+    "/:date/:studentId/absence",
+    requireAuth,
+    rejectWritesDuringRestore,
+    requireAttendanceCorrectionAccess,
+    zValidator("json", AttendanceAbsenceInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi data sekolah belum siap." }, 503);
+      }
+
+      const dateParam = context.req.param("date");
+      const studentId = context.req.param("studentId")?.trim() ?? "";
+      const parsedDate = DateKeySchema.safeParse(dateParam);
+      if (!parsedDate.success) {
+        return context.json(
+          {
+            code: "INVALID_DATE" as const,
+            message: "Tanggal absensi tidak valid. Gunakan format YYYY-MM-DD.",
+          },
+          400,
+        );
+      }
+      if (!studentId) {
+        return context.json(
+          {
+            code: "NOT_FOUND" as const,
+            message: "Data siswa tidak ditemukan.",
+          },
+          404,
+        );
+      }
+
+      const authStaff = context.get("authStaff");
+      const input = context.req.valid("json");
+      const outcome = await recordAbsenceForUnrecordedStudent({
+        firestore,
+        actor: authStaff,
+        dateKey: parsedDate.data,
+        studentId,
+        status: input.status,
+        reason: input.reason,
+        now: new Date(),
+      });
+
+      if (outcome.kind === "rejected") {
+        return context.json(outcome.error, outcome.httpStatus);
+      }
+
+      await invalidateAttendanceSummary(firestore, parsedDate.data);
+      return context.json(outcome.payload, outcome.httpStatus);
+    },
+  )
   .patch(
     "/:date/:studentId",
     requireAuth,
@@ -358,6 +540,7 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
         return context.json(outcome.error, outcome.httpStatus);
       }
 
+      await invalidateAttendanceSummary(firestore, parsedDate.data);
       return context.json(outcome.payload, outcome.httpStatus);
     },
   );

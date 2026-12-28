@@ -1,4 +1,4 @@
-import type { AttendanceEntryRecord, AttendanceVisibleClass } from "../../shared/attendance.ts";
+import type { AttendanceVisibleClass } from "../../shared/attendance.ts";
 import {
   type ClosedDaySummary,
   dateKeyToWeekday,
@@ -21,7 +21,8 @@ import type {
 import { REPORT_MAX_RANGE_DAYS } from "../../shared/reports.ts";
 import type { HomeroomAssignment, SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
 import type { ClassRecord, SortDirection } from "../../shared/students.ts";
-import { hydrateAttendanceEntry, resolveSchoolClock } from "./attendance-store.ts";
+import { resolveSchoolClock } from "./attendance-store.ts";
+import { getOrCreateDailySummary } from "./attendance-summary.ts";
 import type { FirestoreClient } from "./firestore.ts";
 import { loadSchoolDaysInRange } from "./school-calendar.ts";
 import { loadSchoolSettings, loadStaffHomeroomAssignments } from "./school-data.ts";
@@ -45,19 +46,6 @@ export interface AttendanceReportCursor {
 export type AttendanceReportBuildResult =
   | { ok: true; response: AttendanceReportResponse }
   | { ok: false; status: 400 | 403; message: string };
-
-interface ClassBucket {
-  dateKey: string;
-  classId: string;
-  className: string;
-  present: number;
-  late: number;
-  excused: number;
-  sick: number;
-  absent: number;
-  unrecorded: number;
-  recordedCount: number;
-}
 
 function emptyTotals(): AttendanceReportTotals {
   return {
@@ -231,53 +219,6 @@ function resolveVisibleClasses(options: {
   });
 }
 
-function bucketKey(dateKey: string, classId: string): string {
-  return `${dateKey}::${classId}`;
-}
-
-function ensureBucket(
-  buckets: Map<string, ClassBucket>,
-  dateKey: string,
-  classId: string,
-  className: string,
-): ClassBucket {
-  const key = bucketKey(dateKey, classId);
-  const existing = buckets.get(key);
-  if (existing) {
-    return existing;
-  }
-  const created: ClassBucket = {
-    dateKey,
-    classId,
-    className,
-    present: 0,
-    late: 0,
-    excused: 0,
-    sick: 0,
-    absent: 0,
-    unrecorded: 0,
-    recordedCount: 0,
-  };
-  buckets.set(key, created);
-  return created;
-}
-
-function toReportRow(bucket: ClassBucket): AttendanceReportRow {
-  return {
-    dateKey: bucket.dateKey,
-    classId: bucket.classId,
-    className: bucket.className,
-    present: bucket.present,
-    late: bucket.late,
-    excused: bucket.excused,
-    sick: bucket.sick,
-    absent: bucket.absent,
-    unrecorded: bucket.unrecorded,
-    recordedCount: bucket.recordedCount,
-    totalArrivals: bucket.present + bucket.late,
-  };
-}
-
 function addRowToTotals(totals: AttendanceReportTotals, row: AttendanceReportRow): void {
   totals.present += row.present;
   totals.late += row.late;
@@ -403,17 +344,6 @@ function paginateReportRows(options: {
   return { page: [...page], nextCursor };
 }
 
-async function loadDayEntries(
-  firestore: FirestoreClient,
-  dateKey: string,
-): Promise<AttendanceEntryRecord[]> {
-  const rows = await firestore.runQuery<Partial<AttendanceEntryRecord>>(
-    { from: [{ collectionId: "entries" }] },
-    `attendanceDays/${dateKey}`,
-  );
-  return rows.map((row) => hydrateAttendanceEntry(row.id, row.data));
-}
-
 export async function buildAttendanceReport(options: {
   firestore: FirestoreClient;
   staff: StaffProfile;
@@ -433,11 +363,18 @@ export async function buildAttendanceReport(options: {
     ? []
     : await loadStaffHomeroomAssignments(firestore, settings.academicYear, staff.uid);
 
-  const [classes, students, schoolDaysByDate] = await Promise.all([
+  const [classes, schoolDaysByDate] = await Promise.all([
     loadClassesForAcademicYear(firestore, settings.academicYear),
-    loadStudentsForAcademicYear(firestore, settings.academicYear),
     loadSchoolDaysInRange(firestore, range.fromDate, range.toDate),
   ]);
+
+  let studentsPromise: ReturnType<typeof loadStudentsForAcademicYear> | null = null;
+  const loadStudentsLazy = () => {
+    if (!studentsPromise) {
+      studentsPromise = loadStudentsForAcademicYear(firestore, settings.academicYear);
+    }
+    return studentsPromise;
+  };
 
   const dateKeys = listDateKeysInclusive(range.fromDate, range.toDate);
   const visibleClasses = resolveVisibleClasses({
@@ -480,7 +417,7 @@ export async function buildAttendanceReport(options: {
     }
   }
 
-  const buckets = new Map<string, ClassBucket>();
+  const rows: AttendanceReportRow[] = [];
   const closedDays: ClosedDaySummary[] = [];
 
   for (const dateKey of dateKeys) {
@@ -489,11 +426,12 @@ export async function buildAttendanceReport(options: {
     }
 
     const weekday = dateKeyToWeekday(dateKey);
+    const schoolDay = schoolDaysByDate.get(dateKey) ?? null;
     const dayStatus = resolveSchoolDayState({
       dateKey,
       weekday,
       effectiveDays: settings.effectiveDays,
-      schoolDay: schoolDaysByDate.get(dateKey) ?? null,
+      schoolDay,
     });
 
     if (!dayStatus.isSchoolDay && dayStatus.closedReasonType) {
@@ -505,20 +443,30 @@ export async function buildAttendanceReport(options: {
       });
     }
 
-    const entries = await loadDayEntries(firestore, dateKey);
-    if (!dayStatus.isSchoolDay && entries.length === 0) {
+    const summary = await getOrCreateDailySummary({
+      firestore,
+      settings,
+      dateKey,
+      todayDateKey: todayClock.dateKey,
+      useLiveCache: false,
+      preloaded: {
+        classes,
+        loadStudents: loadStudentsLazy,
+        schoolDay,
+      },
+    });
+
+    if (!dayStatus.isSchoolDay && summary.classes.length === 0) {
       continue;
     }
 
-    const recordedStudentIds = new Set(entries.map((entry) => entry.studentId));
-
-    for (const entry of entries) {
+    for (const bucket of summary.classes) {
       if (
         !schoolWide &&
         !assignmentCoversClassOnDate(
           assignments,
-          entry.classId,
-          entry.className,
+          bucket.classId,
+          bucket.className,
           dateKey,
           settings.academicYear,
         )
@@ -526,52 +474,29 @@ export async function buildAttendanceReport(options: {
         continue;
       }
 
-      const bucket = ensureBucket(buckets, dateKey, entry.classId, entry.className);
-      bucket.recordedCount += 1;
-      if (entry.status === "present") {
-        bucket.present += 1;
-      } else if (entry.status === "late") {
-        bucket.late += 1;
-      } else if (entry.status === "excused") {
-        bucket.excused += 1;
-      } else if (entry.status === "sick") {
-        bucket.sick += 1;
-      } else if (entry.status === "absent") {
-        bucket.absent += 1;
+      const recordedCount =
+        bucket.present + bucket.late + bucket.excused + bucket.sick + bucket.absent;
+      if (recordedCount === 0 && bucket.unrecorded === 0) {
+        continue;
       }
-    }
 
-    if (dayStatus.isSchoolDay) {
-      for (const student of students) {
-        if (!student.active) {
-          continue;
-        }
-        if (recordedStudentIds.has(student.id)) {
-          continue;
-        }
-        if (
-          !schoolWide &&
-          !assignmentCoversClassOnDate(
-            assignments,
-            student.classId,
-            student.className,
-            dateKey,
-            settings.academicYear,
-          )
-        ) {
-          continue;
-        }
-
-        const existing = buckets.get(bucketKey(dateKey, student.classId));
-        const bucket =
-          existing ?? ensureBucket(buckets, dateKey, student.classId, student.className);
-        bucket.unrecorded += 1;
-      }
+      rows.push({
+        dateKey,
+        classId: bucket.classId,
+        className: bucket.className,
+        present: bucket.present,
+        late: bucket.late,
+        excused: bucket.excused,
+        sick: bucket.sick,
+        absent: bucket.absent,
+        unrecorded: bucket.unrecorded,
+        recordedCount,
+        totalArrivals: bucket.present + bucket.late,
+      });
     }
   }
 
-  const filtered = [...buckets.values()]
-    .map(toReportRow)
+  const filtered = rows
     .filter((row) =>
       classFilterMatches(classIdFilter, row.classId, row.className, settings.academicYear),
     )

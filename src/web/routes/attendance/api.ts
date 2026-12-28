@@ -1,5 +1,10 @@
 import {
+  type AttendanceAbsenceInput,
+  type AttendanceBulkAbsenceInput,
+  type AttendanceBulkAbsenceResult,
+  AttendanceBulkAbsenceResultSchema,
   type AttendanceCorrectionInput,
+  type AttendanceCorrectionResult,
   AttendanceCorrectionResultSchema,
   type AttendanceListQuery,
   type AttendanceListResponse,
@@ -94,4 +99,74 @@ export async function patchAttendanceCorrection(input: {
       "Hasil koreksi tidak bisa dibaca. Muat ulang daftar, lalu periksa status siswa.",
     );
   }
+}
+
+export async function postAttendanceAbsence(input: {
+  dateKey: string;
+  studentId: string;
+  body: AttendanceAbsenceInput;
+}): Promise<AttendanceCorrectionResult> {
+  const csrf = readCsrfToken();
+  const response = await fetch(
+    `/api/attendance/${encodeURIComponent(input.dateKey)}/${encodeURIComponent(input.studentId)}/absence`,
+    {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...(csrf ? { "x-csrf-token": csrf } : {}),
+      },
+      body: JSON.stringify(input.body),
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      await readApiErrorMessage(
+        response,
+        "Status ketidakhadiran gagal disimpan. Periksa isian, lalu coba lagi.",
+      ),
+    );
+  }
+
+  const parsed = AttendanceCorrectionResultSchema.safeParse(await response.json());
+  if (!parsed.success) {
+    throw new Error(
+      "Hasil pencatatan tidak bisa dibaca. Muat ulang daftar, lalu periksa status siswa.",
+    );
+  }
+  return parsed.data;
+}
+
+export async function postBulkAttendanceAbsence(input: {
+  dateKey: string;
+  body: AttendanceBulkAbsenceInput;
+}): Promise<AttendanceBulkAbsenceResult> {
+  const csrf = readCsrfToken();
+  const response = await fetch(`/api/attendance/${encodeURIComponent(input.dateKey)}/absences`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...(csrf ? { "x-csrf-token": csrf } : {}),
+    },
+    body: JSON.stringify(input.body),
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      await readApiErrorMessage(
+        response,
+        "Status ketidakhadiran sekaligus gagal disimpan. Periksa isian, lalu coba lagi.",
+      ),
+    );
+  }
+
+  const parsed = AttendanceBulkAbsenceResultSchema.safeParse(await response.json());
+  if (!parsed.success) {
+    throw new Error(
+      "Hasil pencatatan sekaligus tidak bisa dibaca. Muat ulang daftar, lalu periksa status siswa.",
+    );
+  }
+  return parsed.data;
 }

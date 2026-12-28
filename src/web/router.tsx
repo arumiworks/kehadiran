@@ -154,11 +154,34 @@ const scanRoute = createRoute({
 const attendanceRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/attendance",
-  component: () => (
-    <ProtectedLayout allowedRoles={["homeroom_teacher", "tu", "headmaster", "admin"]}>
-      {(session) => <AttendancePage session={session} />}
-    </ProtectedLayout>
-  ),
+  validateSearch: (search: Record<string, unknown>): { dateKey?: string; classId?: string } => {
+    const dateKey =
+      typeof search.dateKey === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search.dateKey)
+        ? search.dateKey
+        : undefined;
+    const classId =
+      typeof search.classId === "string" && search.classId.trim().length > 0
+        ? search.classId.trim()
+        : undefined;
+    return {
+      ...(dateKey ? { dateKey } : {}),
+      ...(classId ? { classId } : {}),
+    };
+  },
+  component: () => {
+    const search = attendanceRoute.useSearch();
+    return (
+      <ProtectedLayout allowedRoles={["homeroom_teacher", "tu", "headmaster", "admin"]}>
+        {(session) => (
+          <AttendancePage
+            session={session}
+            initialDateKey={search.dateKey}
+            initialClassId={search.classId}
+          />
+        )}
+      </ProtectedLayout>
+    );
+  },
 });
 
 const studentsRoute = createRoute({

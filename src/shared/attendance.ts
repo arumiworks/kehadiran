@@ -45,6 +45,8 @@ export const AttendanceEntryRecordSchema = z.object({
   recordedByName: z.string().min(1),
   updatedAt: z.string(),
   updatedBy: z.string().min(1),
+  serverReceivedAt: z.string().nullable().optional(),
+  timeSource: z.enum(["server", "device"]).optional(),
 });
 export type AttendanceEntryRecord = z.infer<typeof AttendanceEntryRecordSchema>;
 
@@ -177,6 +179,7 @@ export const AttendanceListUnrecordedRowSchema = z.object({
   status: z.null(),
   arrivalTime: z.null(),
   canCorrect: z.literal(false),
+  canRecordAbsence: z.boolean().optional(),
 });
 export type AttendanceListUnrecordedRow = z.infer<typeof AttendanceListUnrecordedRowSchema>;
 
@@ -215,10 +218,31 @@ export const AttendanceCorrectionInputSchema = z.object({
 });
 export type AttendanceCorrectionInput = z.infer<typeof AttendanceCorrectionInputSchema>;
 
+/**
+ * D-82 (ABS-32): Wali kelas aktif dan admin boleh mencatat Izin, Sakit, atau Alfa
+ * bagi siswa yang belum punya catatan pada hari sekolah efektif.
+ */
+export const ABSENCE_RECORD_STATUSES = ["excused", "sick", "absent"] as const;
+export const AbsenceRecordStatusSchema = z.enum(ABSENCE_RECORD_STATUSES);
+export type AbsenceRecordStatus = z.infer<typeof AbsenceRecordStatusSchema>;
+
+export const AttendanceAbsenceInputSchema = z.object({
+  status: AbsenceRecordStatusSchema,
+  reason: AttendanceCorrectionReasonSchema,
+});
+export type AttendanceAbsenceInput = z.infer<typeof AttendanceAbsenceInputSchema>;
+
+export const AttendanceBulkAbsenceInputSchema = z.object({
+  studentIds: z.array(z.string().min(1)).min(1, "Pilih minimal satu siswa.").max(100),
+  status: AbsenceRecordStatusSchema,
+  reason: AttendanceCorrectionReasonSchema,
+});
+export type AttendanceBulkAbsenceInput = z.infer<typeof AttendanceBulkAbsenceInputSchema>;
+
 export const AttendanceChangeSnapshotSchema = z.object({
-  status: AttendanceStatusSchema,
+  status: AttendanceStatusSchema.nullable(),
   arrivalTime: TimeHHmmSchema.nullable(),
-  source: AttendanceSourceSchema,
+  source: AttendanceSourceSchema.nullable(),
   reason: z.string().nullable(),
 });
 export type AttendanceChangeSnapshot = z.infer<typeof AttendanceChangeSnapshotSchema>;
@@ -242,11 +266,20 @@ export const AttendanceCorrectionResultSchema = z.object({
 });
 export type AttendanceCorrectionResult = z.infer<typeof AttendanceCorrectionResultSchema>;
 
+export const AttendanceBulkAbsenceResultSchema = z.object({
+  recorded: z.array(AttendanceCorrectionResultSchema),
+  skippedAlreadyRecorded: z.array(z.string()),
+});
+export type AttendanceBulkAbsenceResult = z.infer<typeof AttendanceBulkAbsenceResultSchema>;
+
 export const ATTENDANCE_CORRECTION_ERROR_CODES = [
   "FORBIDDEN",
   "NOT_FOUND",
   "UNCHANGED",
   "INVALID_DATE",
+  "ALREADY_RECORDED",
+  "NOT_SCHOOL_DAY",
+  "FUTURE_DATE",
 ] as const;
 export const AttendanceCorrectionErrorCodeSchema = z.enum(ATTENDANCE_CORRECTION_ERROR_CODES);
 export type AttendanceCorrectionErrorCode = z.infer<typeof AttendanceCorrectionErrorCodeSchema>;

@@ -10,6 +10,7 @@ import { attendanceRoutes } from "./routes/attendance.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { backupsRoutes } from "./routes/backups.ts";
 import { classesRoutes } from "./routes/classes.ts";
+import { dashboardRoutes } from "./routes/dashboard.ts";
 import { exportsRoutes } from "./routes/exports.ts";
 import { meRoutes } from "./routes/me.ts";
 import { reportsRoutes } from "./routes/reports.ts";
@@ -30,6 +31,7 @@ const app = new Hono<WorkerAppEnv>()
   })
   .route("/auth", authRoutes)
   .route("/me", meRoutes)
+  .route("/dashboard", dashboardRoutes)
   .route("/admin/backups", backupsRoutes)
   .route("/admin", adminRoutes)
   .route("/assets", assetsRoutes)

@@ -6,13 +6,16 @@ Use Carbon first, plain HTML second, and a component of our own last. Do not add
 
 ## Where things are
 
-| File                                     | Holds                                                                                                                                                              |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/web/carbon.scss`                    | The Carbon parts we load, the white theme, attendance colours, and the `type-*` classes                                                                            |
-| `src/web/styles.css`                     | Fonts and the Tailwind names that point at Carbon tokens                                                                                                           |
-| `src/web/components/`                    | The few shared parts: `PageHeader`, `Notice`, `AppModal`, `AttendanceStatus`, `EmptyState`, `Facts`, `SortHeader`, `CursorPagination`, `BrandMark`, `StudentPhoto` |
-| `src/web/__tests__/screens.test.tsx`     | Opens every screen with fictional data and checks the rules marked "tested" below                                                                                  |
-| `src/web/__tests__/scan-camera.test.tsx` | Tests the Carbon `/scan` camera lifecycle, QR decode, camera switching, denied permission, holiday lockout, and single-primary-button network retry                |
+| File                                            | Holds                                                                                                                                                              |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/web/carbon.scss`                           | The Carbon parts we load, the white theme, attendance colours, and the `type-*` classes                                                                            |
+| `src/web/styles.css`                            | Fonts and the Tailwind names that point at Carbon tokens                                                                                                           |
+| `src/web/components/`                           | The few shared parts: `PageHeader`, `Notice`, `AppModal`, `AttendanceStatus`, `EmptyState`, `Facts`, `SortHeader`, `CursorPagination`, `BrandMark`, `StudentPhoto` |
+| `src/web/__tests__/screens.test.tsx`            | Opens every screen with fictional data and checks the rules marked "tested" below                                                                                  |
+| `src/web/__tests__/scan-camera.test.tsx`        | Tests the Carbon `/scan` camera lifecycle, QR decode, camera switching, denied permission, holiday lockout, and single-primary-button network retry                |
+| `src/web/__tests__/scan-offline.test.tsx`       | Tests ABS-28 local-first scan queueing, reload flush, `"Perlu diperiksa"`, colleague isolation, stale next-day transition, and sign-out warning modal              |
+| `src/web/__tests__/dashboard.test.tsx`          | Tests ABS-30 Beranda dashboard questions, `"Lihat sebagai tabel"` toggles, closed-day mode, empty state, and duty-teacher scope                                    |
+| `src/web/__tests__/attendance-absence.test.tsx` | Tests ABS-32 single and bulk unrecorded absence recording modal, permissions, and Indonesian copy                                                                  |
 
 A Carbon part needs its styles in `carbon.scss` before it can be used (including sub-modules such as `data-table/sort` and `data-table/skeleton`, which `data-table` does not bundle, and `progress-bar` for bulk photo upload). Load only the parts a screen uses.
 
@@ -27,8 +30,9 @@ A Carbon part needs its styles in `carbon.scss` before it can be used (including
 ## Colour
 
 - Blue 60 (`#0f62fe`) is for the main action, links, and focus. Everything else is grey.
-- Green 60 (Hadir), orange 60 (Terlambat), and red 60 (rejected) are for attendance status and errors only. Each keeps a contrast of at least 4.5:1 as text on white and on its own tint.
+- Green 60 (Hadir, `#198038`), orange 60 (Terlambat, `#ba4e00`), cyan 70 (Izin, `#00539a`), purple 60 (Sakit, `#8a3ffc`), red 60 (Alfa and rejected, `#da1e28`), and gray 60 (Belum ada catatan, `#6f6f6f`) are for attendance status and errors only. Each keeps a contrast of at least 4.5:1 as text on white and on its own `-10` tint.
 - Status always has an icon and a word. Never use colour alone.
+- Charts on Beranda load `@carbon/charts-react` lazily inside `src/web/routes/dashboard/dashboard-charts.tsx` only after figures arrive. Keep `toolbar: { enabled: false }`, `animations: false`, `theme: "white"`, `truncation: { type: TruncationTypes.NONE }` on legends, straight lines with visible points, and an Indonesian `"Lihat sebagai tabel"` toggle beside every chart.
 - Work pages are light only. The app is read in a bright corridor.
 
 ## Type

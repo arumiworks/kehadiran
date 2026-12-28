@@ -1,6 +1,7 @@
 import VolumeMute from "@carbon/icons-react/es/VolumeMute";
 import VolumeUp from "@carbon/icons-react/es/VolumeUp";
 import { Button, SkeletonPlaceholder, SkeletonText } from "@carbon/react";
+import { TZDate } from "@date-fns/tz";
 import type {
   AttendanceEntryRecord,
   AttendanceRecordResult,
@@ -9,22 +10,39 @@ import type {
   ManualAttendanceInput,
 } from "@shared/attendance";
 import { ATTENDANCE_REJECTION_CODES } from "@shared/attendance";
+import { evaluateArrivalStatus } from "@shared/domain";
+import { type BatchScanItemResult, computeCorrectedDate } from "@shared/scan-offline";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef, useState } from "react";
+import { format } from "date-fns";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Facts } from "@/components/facts";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
 import type { MePayload } from "@/lib/auth";
 import {
+  deleteQueueItem,
+  enqueueLocalScan,
+  type LocalScanQueueItem,
+  listQueueItems,
+  loadLocalRoster,
+  markStaleDateItemsForReview,
+  type StoredLocalRoster,
+  saveLocalRoster,
+  subscribeScanQueue,
+  updateLocalRosterStudentRecorded,
+} from "@/lib/scan-offline-db";
+import {
   playScanTone,
   readScanSoundEnabled,
   resolveScanTone,
   writeScanSoundEnabled,
 } from "@/lib/scan-sound";
+import { fetchAttendanceRoster, flushScanQueue, type ScanSyncStatus } from "@/lib/scan-sync";
 import { createNisnCooldownTracker, parseScannedQrPayload } from "@/lib/scanner";
 import { CameraScannerPanel } from "./scan/camera-scanner-panel";
 import { ManualAttendanceForm } from "./scan/manual-attendance-form";
+import { type ColleaguePendingSummary, QueueStatusPanel } from "./scan/queue-status-panel";
 import { RecentScansList } from "./scan/recent-scans-list";
 import { ScanResultCard } from "./scan/scan-result-card";
 import {
@@ -34,13 +52,24 @@ import {
 } from "./scan/types";
 
 const SUBMISSION_TIMEOUT_MS = 10_000;
+const SYNC_INTERVAL_MS = 15_000;
 const TODAY_QUERY_KEY = ["attendance", "today"] as const;
+const ROSTER_QUERY_KEY = ["attendance", "roster"] as const;
+const UNKNOWN_OFFLINE_CARD_MESSAGE =
+  "Kartu tidak ada di daftar siswa pada perangkat ini. Sambungkan internet untuk memeriksa siswa baru.";
 
 class UnconfirmedSaveError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "UnconfirmedSaveError";
   }
+}
+
+function createClientScanId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `scan-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function isKnownRejectionCode(raw: unknown): raw is AttendanceRejectionCode {
@@ -89,6 +118,77 @@ function mergeRecordedEntryIntoTodayCache(
   };
 }
 
+function reconcileConfirmedEntryInTodayCache(
+  previous: AttendanceTodayContext | undefined,
+  result: Extract<BatchScanItemResult, { ok: true }>,
+  optimisticStatus: "present" | "late" | undefined,
+): AttendanceTodayContext | undefined {
+  if (!previous || result.entry.dateKey !== previous.dateKey) {
+    return previous;
+  }
+
+  if (!optimisticStatus) {
+    return mergeRecordedEntryIntoTodayCache(previous, {
+      outcome: result.outcome,
+      entry: result.entry,
+    });
+  }
+
+  const nextRecent = previous.recentEntries.some((item) => item.id === result.entry.id)
+    ? previous.recentEntries.map((item) => (item.id === result.entry.id ? result.entry : item))
+    : [result.entry, ...previous.recentEntries].slice(0, 20);
+
+  const presentDelta =
+    (result.entry.status === "present" ? 1 : 0) - (optimisticStatus === "present" ? 1 : 0);
+  const lateDelta =
+    (result.entry.status === "late" ? 1 : 0) - (optimisticStatus === "late" ? 1 : 0);
+  const present = Math.max(0, previous.counts.present + presentDelta);
+  const late = Math.max(0, previous.counts.late + lateDelta);
+
+  return {
+    ...previous,
+    counts: {
+      present,
+      late,
+      totalArrivals: present + late,
+    },
+    recentEntries: nextRecent,
+  };
+}
+
+function removeRejectedEntryFromTodayCache(
+  previous: AttendanceTodayContext | undefined,
+  item: LocalScanQueueItem,
+  optimisticStatus: "present" | "late" | undefined,
+): AttendanceTodayContext | undefined {
+  if (!previous || item.schoolDateKey !== previous.dateKey) {
+    return previous;
+  }
+
+  const nextRecent = previous.recentEntries.filter(
+    (entry) => !(entry.studentId === item.studentId && entry.dateKey === item.schoolDateKey),
+  );
+  if (!optimisticStatus) {
+    return {
+      ...previous,
+      recentEntries: nextRecent,
+    };
+  }
+
+  const present = Math.max(0, previous.counts.present - (optimisticStatus === "present" ? 1 : 0));
+  const late = Math.max(0, previous.counts.late - (optimisticStatus === "late" ? 1 : 0));
+
+  return {
+    ...previous,
+    counts: {
+      present,
+      late,
+      totalArrivals: present + late,
+    },
+    recentEntries: nextRecent,
+  };
+}
+
 async function withSubmissionTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | null = null;
   try {
@@ -111,15 +211,21 @@ async function withSubmissionTimeout<T>(promise: Promise<T>, timeoutMs: number):
   }
 }
 
-export function ScanPage(_props: { session: MePayload }) {
+export function ScanPage({ session }: { session: MePayload }) {
   const queryClient = useQueryClient();
   const cooldownRef = useRef(createNisnCooldownTracker());
   const inFlightNisnRef = useRef<string | null>(null);
   const resultCardContainerRef = useRef<HTMLDivElement | null>(null);
+  const optimisticallyMergedStatusRef = useRef(new Map<string, "present" | "late">());
 
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => readScanSoundEnabled());
   const [feedback, setFeedback] = useState<ScanFeedbackState>({ kind: "idle" });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [cachedRoster, setCachedRoster] = useState<StoredLocalRoster | null>(null);
+  const [rosterLoaded, setRosterLoaded] = useState(false);
+  const [queueItems, setQueueItems] = useState<LocalScanQueueItem[]>([]);
+  const [syncStatus, setSyncStatus] = useState<ScanSyncStatus>("idle");
+  const [offlineRecentEntries, setOfflineRecentEntries] = useState<AttendanceEntryRecord[]>([]);
 
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
@@ -138,6 +244,314 @@ export function ScanPage(_props: { session: MePayload }) {
     refetchInterval: 45_000,
   });
 
+  const rosterQuery = useQuery({
+    queryKey: ROSTER_QUERY_KEY,
+    queryFn: fetchAttendanceRoster,
+    staleTime: 60_000,
+    refetchInterval: false,
+    retry: false,
+  });
+
+  useEffect(() => {
+    let active = true;
+    void loadLocalRoster().then((stored) => {
+      if (!active) {
+        return;
+      }
+      if (stored) {
+        setCachedRoster(stored);
+      }
+      setRosterLoaded(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const data = rosterQuery.data;
+    if (!data?.ok) {
+      return;
+    }
+    setCachedRoster({
+      roster: data.roster,
+      clockOffsetMs: data.clockOffsetMs,
+      savedAtIso: new Date().toISOString(),
+    });
+    setRosterLoaded(true);
+    void markStaleDateItemsForReview(data.roster.dateKey);
+  }, [rosterQuery.data]);
+
+  const refreshQueueSnapshot = useCallback(async () => {
+    const items = await listQueueItems();
+    setQueueItems(items);
+  }, []);
+
+  useEffect(() => {
+    void refreshQueueSnapshot();
+    return subscribeScanQueue(() => {
+      void refreshQueueSnapshot();
+    });
+  }, [refreshQueueSnapshot]);
+
+  const activeRoster = useMemo(() => {
+    if (!cachedRoster) {
+      return null;
+    }
+    if (todayQuery.data) {
+      return cachedRoster.roster.dateKey === todayQuery.data.dateKey ? cachedRoster : null;
+    }
+    const correctedNow = computeCorrectedDate(Date.now(), cachedRoster.clockOffsetMs);
+    const localDateKey = format(
+      new TZDate(correctedNow, cachedRoster.roster.timezone),
+      "yyyy-MM-dd",
+    );
+    return cachedRoster.roster.dateKey === localDateKey ? cachedRoster : null;
+  }, [cachedRoster, todayQuery.data]);
+
+  const effectiveDateKey = todayQuery.data?.dateKey ?? activeRoster?.roster.dateKey ?? null;
+  const effectiveDateKeyRef = useRef(effectiveDateKey);
+  effectiveDateKeyRef.current = effectiveDateKey;
+
+  useEffect(() => {
+    if (!effectiveDateKey) {
+      return;
+    }
+    void markStaleDateItemsForReview(effectiveDateKey);
+  }, [effectiveDateKey]);
+
+  const staffPendingItems = useMemo(
+    () =>
+      queueItems.filter((item) => item.state === "pending" && item.staffUid === session.user.uid),
+    [queueItems, session.user.uid],
+  );
+  const staffPendingCount = staffPendingItems.length;
+  const staffPendingCountRef = useRef(staffPendingCount);
+  staffPendingCountRef.current = staffPendingCount;
+
+  const colleaguePending = useMemo<ColleaguePendingSummary[]>(() => {
+    const grouped = new Map<string, ColleaguePendingSummary>();
+    for (const item of queueItems) {
+      if (item.state !== "pending" || item.staffUid === session.user.uid) {
+        continue;
+      }
+      const existing = grouped.get(item.staffUid);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        grouped.set(item.staffUid, {
+          staffUid: item.staffUid,
+          staffName: item.staffName,
+          count: 1,
+        });
+      }
+    }
+    return [...grouped.values()];
+  }, [queueItems, session.user.uid]);
+
+  const reviewItems = useMemo(
+    () =>
+      queueItems.filter(
+        (item) => item.state === "needs_review" && item.staffUid === session.user.uid,
+      ),
+    [queueItems, session.user.uid],
+  );
+
+  const handleEntryConfirmed = useCallback(
+    (result: Extract<BatchScanItemResult, { ok: true }>) => {
+      const key = `${result.entry.dateKey}:${result.entry.studentId}`;
+      const optimisticStatus = optimisticallyMergedStatusRef.current.get(key);
+      optimisticallyMergedStatusRef.current.delete(key);
+
+      queryClient.setQueryData<AttendanceTodayContext>(TODAY_QUERY_KEY, (prev) =>
+        reconcileConfirmedEntryInTodayCache(prev, result, optimisticStatus),
+      );
+
+      setOfflineRecentEntries((prev) => {
+        const exists = prev.some((entry) => entry.id === result.entry.id);
+        if (exists) {
+          return prev.map((entry) => (entry.id === result.entry.id ? result.entry : entry));
+        }
+        return [result.entry, ...prev].slice(0, 20);
+      });
+
+      setCachedRoster((prev) => {
+        if (!prev || prev.roster.dateKey !== result.entry.dateKey) {
+          return prev;
+        }
+        return {
+          ...prev,
+          roster: {
+            ...prev.roster,
+            students: prev.roster.students.map((student) =>
+              student.nisn === result.entry.nisn
+                ? {
+                    ...student,
+                    recordedStatus: result.entry.status,
+                    recordedArrivalTime: result.entry.arrivalTime,
+                    recordedSource: result.entry.source,
+                  }
+                : student,
+            ),
+          },
+        };
+      });
+
+      setFeedback((prev) => {
+        if (
+          prev.kind === "recorded" &&
+          prev.entry.studentId === result.entry.studentId &&
+          prev.entry.dateKey === result.entry.dateKey
+        ) {
+          return {
+            kind: "recorded",
+            entry: result.entry,
+          };
+        }
+        return prev;
+      });
+    },
+    [queryClient],
+  );
+
+  const handleEntryRejected = useCallback(
+    (queueItem: LocalScanQueueItem, result: Extract<BatchScanItemResult, { ok: false }>) => {
+      const key = `${queueItem.schoolDateKey}:${queueItem.studentId}`;
+      const optimisticStatus = optimisticallyMergedStatusRef.current.get(key);
+      optimisticallyMergedStatusRef.current.delete(key);
+
+      queryClient.setQueryData<AttendanceTodayContext>(TODAY_QUERY_KEY, (prev) =>
+        removeRejectedEntryFromTodayCache(prev, queueItem, optimisticStatus),
+      );
+
+      setOfflineRecentEntries((prev) =>
+        prev.filter(
+          (entry) =>
+            !(entry.studentId === queueItem.studentId && entry.dateKey === queueItem.schoolDateKey),
+        ),
+      );
+
+      setCachedRoster((prev) => {
+        if (!prev || prev.roster.dateKey !== queueItem.schoolDateKey) {
+          return prev;
+        }
+        const nextStudents = prev.roster.students.map((student) => {
+          if (
+            student.nisn === queueItem.nisn &&
+            student.recordedSource === queueItem.source &&
+            student.recordedArrivalTime === queueItem.localArrivalTime
+          ) {
+            return {
+              ...student,
+              recordedStatus: null,
+              recordedArrivalTime: null,
+              recordedSource: null,
+            };
+          }
+          return student;
+        });
+        const nextStored: StoredLocalRoster = {
+          ...prev,
+          roster: {
+            ...prev.roster,
+            students: nextStudents,
+          },
+        };
+        void saveLocalRoster(nextStored);
+        return nextStored;
+      });
+
+      setFeedback((prev) => {
+        if (
+          prev.kind === "recorded" &&
+          prev.entry.studentId === queueItem.studentId &&
+          prev.entry.dateKey === queueItem.schoolDateKey &&
+          prev.localSaved
+        ) {
+          return {
+            kind: "rejected",
+            code:
+              result.code === "STUDENT_NOT_FOUND" ||
+              result.code === "STUDENT_INACTIVE" ||
+              result.code === "NOT_SCHOOL_DAY" ||
+              result.code === "INVALID_NISN" ||
+              result.code === "FORBIDDEN"
+                ? result.code
+                : "INVALID_NISN",
+            rawValue: queueItem.nisn,
+            message: result.message,
+            source: queueItem.source,
+          };
+        }
+        return prev;
+      });
+    },
+    [queryClient],
+  );
+
+  const triggerFlush = useCallback(
+    async (explicitDateKey?: string) => {
+      const targetDateKey = explicitDateKey ?? effectiveDateKeyRef.current;
+      if (!targetDateKey) {
+        return;
+      }
+      setSyncStatus("syncing");
+      const result = await flushScanQueue({
+        staffUid: session.user.uid,
+        todayDateKey: targetDateKey,
+        onEntryConfirmed: handleEntryConfirmed,
+        onEntryRejected: handleEntryRejected,
+      });
+      setSyncStatus(result.status);
+
+      if (result.status !== "idle") {
+        setFeedback((prev) => {
+          if (prev.kind === "recorded" && prev.localSaved === "syncing") {
+            return { ...prev, localSaved: "queued" };
+          }
+          return prev;
+        });
+      }
+    },
+    [handleEntryConfirmed, handleEntryRejected, session.user.uid],
+  );
+
+  useEffect(() => {
+    if (!effectiveDateKey) {
+      return;
+    }
+    void triggerFlush(effectiveDateKey);
+  }, [effectiveDateKey, triggerFlush]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      void triggerFlush();
+    };
+    window.addEventListener("online", handleOnline);
+    const intervalId = setInterval(() => {
+      if (staffPendingCountRef.current > 0) {
+        void triggerFlush();
+      }
+    }, SYNC_INTERVAL_MS);
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      clearInterval(intervalId);
+    };
+  }, [triggerFlush]);
+
+  useEffect(() => {
+    if (staffPendingCount === 0) {
+      return;
+    }
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [staffPendingCount]);
+
   const handleToggleSound = () => {
     const next = !soundEnabled;
     setSoundEnabled(next);
@@ -149,6 +563,175 @@ export function ScanPage(_props: { session: MePayload }) {
 
   const executeAttendanceSubmission = useCallback(
     async (submission: PendingAttendanceSubmission): Promise<boolean> => {
+      if (activeRoster) {
+        const student = activeRoster.roster.students.find((item) => item.nisn === submission.nisn);
+        if (student) {
+          if (
+            student.recordedStatus !== null &&
+            student.recordedSource !== "correction" &&
+            student.recordedArrivalTime !== null
+          ) {
+            const existingEntry: AttendanceEntryRecord = {
+              id: student.id,
+              dateKey: activeRoster.roster.dateKey,
+              studentId: student.id,
+              nisn: student.nisn,
+              studentName: student.name,
+              classId: student.classId,
+              className: student.className,
+              academicYear: activeRoster.roster.academicYear,
+              status: student.recordedStatus,
+              arrivalTime: student.recordedArrivalTime,
+              lateThresholdTime: activeRoster.roster.lateThresholdTime,
+              source: student.recordedSource ?? "qr_scan",
+              reason: null,
+              recordedAt: new Date().toISOString(),
+              recordedBy: session.user.uid,
+              recordedByName: session.user.name,
+              updatedAt: new Date().toISOString(),
+              updatedBy: session.user.uid,
+            };
+            playScanTone("rejected", soundEnabledRef.current);
+            setFeedback({ kind: "already_recorded", entry: existingEntry });
+            return true;
+          }
+
+          const correctedDate = computeCorrectedDate(Date.now(), activeRoster.clockOffsetMs);
+          const tzDate = new TZDate(correctedDate, activeRoster.roster.timezone);
+          const localArrivalTime = format(tzDate, "HH:mm");
+          const localDateKey = format(tzDate, "yyyy-MM-dd");
+          const localStatus = evaluateArrivalStatus(
+            localArrivalTime,
+            activeRoster.roster.lateThresholdTime,
+          );
+          const scannedAtIso = correctedDate.toISOString();
+          const trimmedReason = submission.source === "manual" ? submission.reason.trim() : null;
+
+          const queueItem: LocalScanQueueItem = {
+            clientId: createClientScanId(),
+            staffUid: session.user.uid,
+            staffName: session.user.name,
+            nisn: student.nisn,
+            studentId: student.id,
+            studentName: student.name,
+            className: student.className,
+            source: submission.source,
+            reason: trimmedReason,
+            scannedAtIso,
+            schoolDateKey: localDateKey,
+            localStatus,
+            localArrivalTime,
+            state: "pending",
+            reviewReason: null,
+            createdAtIso: new Date().toISOString(),
+          };
+
+          await enqueueLocalScan(queueItem);
+
+          await updateLocalRosterStudentRecorded({
+            dateKey: activeRoster.roster.dateKey,
+            nisn: student.nisn,
+            status: localStatus,
+            arrivalTime: localArrivalTime,
+            source: submission.source,
+          });
+
+          setCachedRoster((prev) => {
+            if (!prev || prev.roster.dateKey !== activeRoster.roster.dateKey) {
+              return prev;
+            }
+            return {
+              ...prev,
+              roster: {
+                ...prev.roster,
+                students: prev.roster.students.map((item) =>
+                  item.nisn === student.nisn
+                    ? {
+                        ...item,
+                        recordedStatus: localStatus,
+                        recordedArrivalTime: localArrivalTime,
+                        recordedSource: submission.source,
+                      }
+                    : item,
+                ),
+              },
+            };
+          });
+
+          const nowIso = new Date().toISOString();
+          const optimisticEntry: AttendanceEntryRecord = {
+            id: student.id,
+            dateKey: localDateKey,
+            studentId: student.id,
+            nisn: student.nisn,
+            studentName: student.name,
+            classId: student.classId,
+            className: student.className,
+            academicYear: activeRoster.roster.academicYear,
+            status: localStatus,
+            arrivalTime: localArrivalTime,
+            lateThresholdTime: activeRoster.roster.lateThresholdTime,
+            source: submission.source,
+            reason: trimmedReason,
+            recordedAt: scannedAtIso,
+            recordedBy: session.user.uid,
+            recordedByName: session.user.name,
+            updatedAt: nowIso,
+            updatedBy: session.user.uid,
+            serverReceivedAt: null,
+            timeSource: "device",
+          };
+
+          const mergeKey = `${localDateKey}:${student.id}`;
+          if (!optimisticallyMergedStatusRef.current.has(mergeKey)) {
+            optimisticallyMergedStatusRef.current.set(mergeKey, localStatus);
+            queryClient.setQueryData<AttendanceTodayContext>(TODAY_QUERY_KEY, (prev) =>
+              mergeRecordedEntryIntoTodayCache(prev, {
+                outcome: "recorded",
+                entry: optimisticEntry,
+              }),
+            );
+          }
+
+          setOfflineRecentEntries((prev) => {
+            const filtered = prev.filter((item) => item.id !== optimisticEntry.id);
+            return [optimisticEntry, ...filtered].slice(0, 20);
+          });
+
+          playScanTone(
+            resolveScanTone({ outcome: "recorded", status: localStatus }),
+            soundEnabledRef.current,
+          );
+
+          const isOnline = typeof navigator === "undefined" ? true : navigator.onLine !== false;
+          setFeedback({
+            kind: "recorded",
+            entry: optimisticEntry,
+            localSaved: isOnline ? "syncing" : "queued",
+          });
+
+          if (isOnline) {
+            void triggerFlush(localDateKey);
+          } else {
+            setSyncStatus("offline");
+          }
+
+          return true;
+        }
+
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          playScanTone("rejected", soundEnabledRef.current);
+          setFeedback({
+            kind: "rejected",
+            code: "STUDENT_NOT_FOUND",
+            rawValue: submission.nisn,
+            message: UNKNOWN_OFFLINE_CARD_MESSAGE,
+            source: submission.source,
+          });
+          return false;
+        }
+      }
+
       inFlightNisnRef.current = submission.nisn;
       setIsSubmitting(true);
       setFeedback({ kind: "submitting", submission });
@@ -216,8 +799,19 @@ export function ScanPage(_props: { session: MePayload }) {
 
         return true;
       } catch (error) {
-        // Buka cooldown untuk NISN ini agar tombol Coba lagi atau pindai ulang dapat langsung jalan
         cooldownRef.current.release(submission.nisn);
+
+        if (activeRoster) {
+          playScanTone("rejected", soundEnabledRef.current);
+          setFeedback({
+            kind: "rejected",
+            code: "STUDENT_NOT_FOUND",
+            rawValue: submission.nisn,
+            message: UNKNOWN_OFFLINE_CARD_MESSAGE,
+            source: submission.source,
+          });
+          return false;
+        }
 
         const detail =
           error instanceof UnconfirmedSaveError
@@ -236,14 +830,13 @@ export function ScanPage(_props: { session: MePayload }) {
         setIsSubmitting(false);
       }
     },
-    [queryClient],
+    [activeRoster, queryClient, session.user.name, session.user.uid, triggerFlush],
   );
 
   const handleQrDetected = useCallback(
     (rawValue: string) => {
       const parsed = parseScannedQrPayload(rawValue);
       if (!parsed.valid) {
-        // Hindari membanjiri suara bila QR non-NISN yang sama terus berada di depan kamera
         const syntheticKey = `invalid:${parsed.rawValue.slice(0, 40)}`;
         if (!cooldownRef.current.tryAcquire(syntheticKey)) {
           return;
@@ -298,7 +891,49 @@ export function ScanPage(_props: { session: MePayload }) {
     [executeAttendanceSubmission],
   );
 
-  if (todayQuery.isPending) {
+  const handleDismissReviewItem = useCallback(async (clientId: string) => {
+    await deleteQueueItem(clientId);
+  }, []);
+
+  const today: AttendanceTodayContext | null = useMemo(() => {
+    if (todayQuery.data) {
+      return todayQuery.data;
+    }
+    if (!activeRoster) {
+      return null;
+    }
+    const { roster } = activeRoster;
+    let present = 0;
+    let late = 0;
+    for (const student of roster.students) {
+      if (student.recordedStatus === "present") {
+        present += 1;
+      } else if (student.recordedStatus === "late") {
+        late += 1;
+      }
+    }
+    return {
+      dateKey: roster.dateKey,
+      weekday: roster.weekday,
+      serverTimeHHmm: roster.serverTimeHHmm,
+      timezone: roster.timezone,
+      academicYear: roster.academicYear,
+      schoolName: roster.schoolName,
+      lateThresholdTime: roster.lateThresholdTime,
+      isSchoolDay: roster.isSchoolDay,
+      closedReasonType: roster.closedReasonType,
+      closedReasonMessage: roster.closedReasonMessage,
+      holidayName: roster.holidayName,
+      counts: {
+        present,
+        late,
+        totalArrivals: present + late,
+      },
+      recentEntries: offlineRecentEntries,
+    };
+  }, [activeRoster, offlineRecentEntries, todayQuery.data]);
+
+  if (!today && (todayQuery.isPending || !rosterLoaded)) {
     return (
       <div className="space-y-8" aria-busy="true">
         <SkeletonText heading width="12rem" />
@@ -310,7 +945,7 @@ export function ScanPage(_props: { session: MePayload }) {
     );
   }
 
-  if (todayQuery.isError) {
+  if (!today) {
     return (
       <>
         <PageHeader title="Pindai QR" />
@@ -319,13 +954,12 @@ export function ScanPage(_props: { session: MePayload }) {
           title="Catatan hari ini gagal dimuat"
           retry={{ busy: todayQuery.isFetching, onClick: () => void todayQuery.refetch() }}
         >
-          {todayQuery.error.message}
+          {todayQuery.error?.message ?? "Catatan hari ini gagal dimuat. Coba lagi."}
         </Notice>
       </>
     );
   }
 
-  const today = todayQuery.data;
   const recordingDisabled = !today.isSchoolDay;
 
   return (
@@ -383,6 +1017,15 @@ export function ScanPage(_props: { session: MePayload }) {
               { label: "Terlambat", value: today.counts.late },
               { label: "Total datang", value: today.counts.totalArrivals },
             ]}
+          />
+          <QueueStatusPanel
+            pendingCount={staffPendingCount}
+            syncStatus={syncStatus}
+            isSyncing={syncStatus === "syncing"}
+            colleaguePending={colleaguePending}
+            reviewItems={reviewItems}
+            onSyncNow={() => void triggerFlush()}
+            onDismissReviewItem={(clientId) => void handleDismissReviewItem(clientId)}
           />
         </div>
 

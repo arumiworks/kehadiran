@@ -16,6 +16,10 @@ import {
   UpsertHolidayInputSchema,
 } from "../../shared/schemas.ts";
 import {
+  clearDashboardSummaryCache,
+  invalidateAttendanceSummary,
+} from "../lib/attendance-summary.ts";
+import {
   createWorkerFirestore,
   requireAuth,
   requireRole,
@@ -99,6 +103,7 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
       };
 
       await firestore.setDocument("settings/school", updated);
+      clearDashboardSummaryCache();
       return context.json({ settings: updated });
     },
   )
@@ -187,6 +192,7 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
           ),
         ),
       );
+      await Promise.all(dates.map((date) => invalidateAttendanceSummary(firestore, date)));
 
       let existingAttendanceCount = 0;
       let affectedAttendanceDates: string[] = [];
@@ -288,6 +294,11 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
           ),
         ),
       );
+      if (toWrite.length > 0) {
+        await Promise.all(
+          toWrite.map((entry) => invalidateAttendanceSummary(firestore, entry.date)),
+        );
+      }
 
       const counted =
         toWrite.length > 0
@@ -341,6 +352,7 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
     }
 
     await Promise.all(deletedDates.map((date) => firestore.deleteDocument(`schoolDays/${date}`)));
+    await Promise.all(deletedDates.map((date) => invalidateAttendanceSummary(firestore, date)));
     return context.json({
       ok: true as const,
       date: parsedDate.data,

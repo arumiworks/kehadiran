@@ -11,8 +11,8 @@ import { cn } from "@/lib/utils";
 const STATUS_LOOK = {
   present: { icon: CheckmarkFilled, colour: "text-status-present" },
   late: { icon: TimeFilled, colour: "text-status-late" },
-  excused: { icon: Document, colour: "text-foreground" },
-  sick: { icon: HealthCross, colour: "text-foreground" },
+  excused: { icon: Document, colour: "text-status-excused" },
+  sick: { icon: HealthCross, colour: "text-status-sick" },
   absent: { icon: ErrorFilled, colour: "text-status-reject" },
 } as const satisfies Record<Status, { icon: typeof CheckmarkFilled; colour: string }>;
 

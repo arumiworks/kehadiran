@@ -88,6 +88,13 @@ export function ScanResultCard({ feedback, isRetrying, onRetry }: ScanResultCard
           {feedback.entry.reason ? (
             <p className="type-body">Alasan: {feedback.entry.reason}</p>
           ) : null}
+          {feedback.localSaved ? (
+            <p className="type-help text-muted-foreground">
+              {feedback.localSaved === "queued"
+                ? "Tersimpan di perangkat. Menunggu koneksi internet."
+                : "Tersimpan di perangkat, sedang dikirim."}
+            </p>
+          ) : null}
         </StudentResult>
       ) : null}
 

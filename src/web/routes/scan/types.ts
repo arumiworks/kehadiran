@@ -23,6 +23,7 @@ export type ScanFeedbackState =
   | {
       kind: "recorded";
       entry: AttendanceEntryRecord;
+      localSaved?: "syncing" | "queued";
     }
   | {
       kind: "already_recorded";

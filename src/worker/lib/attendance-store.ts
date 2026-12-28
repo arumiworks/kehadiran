@@ -140,6 +140,10 @@ export function hydrateAttendanceEntry(
     recordedByName: String(raw.recordedByName ?? ""),
     updatedAt: String(raw.updatedAt ?? raw.recordedAt ?? ""),
     updatedBy: String(raw.updatedBy ?? raw.recordedBy ?? ""),
+    ...(raw.serverReceivedAt !== undefined ? { serverReceivedAt: raw.serverReceivedAt } : {}),
+    ...(raw.timeSource === "server" || raw.timeSource === "device"
+      ? { timeSource: raw.timeSource }
+      : {}),
   };
 }
 
@@ -348,12 +352,78 @@ export async function recordDailyArrival(
         }
 
         if (existingSnap.exists && existingSnap.data) {
+          const existing = hydrateAttendanceEntry(student.id, existingSnap.data);
+          const isAbsenceRecord = existing.source === "correction" && existing.arrivalTime === null;
+          if (!isAbsenceRecord) {
+            return {
+              kind: "already_recorded",
+              httpStatus: 200,
+              payload: {
+                outcome: "already_recorded",
+                entry: existing,
+              },
+            };
+          }
+
+          const status = evaluateArrivalStatus(clock.timeHHmm, settings.lateThresholdTime);
+          const updated: AttendanceEntryRecord = {
+            ...existing,
+            status,
+            arrivalTime: clock.timeHHmm,
+            lateThresholdTime: settings.lateThresholdTime,
+            source,
+            reason: trimmedReason,
+            recordedAt: clock.nowIso,
+            recordedBy: actor.uid,
+            recordedByName: actor.name,
+            updatedAt: clock.nowIso,
+            updatedBy: actor.uid,
+            serverReceivedAt: clock.nowIso,
+            timeSource: "server",
+          };
+          const changeId = crypto.randomUUID();
+          const change: AttendanceChangeRecord = {
+            id: changeId,
+            dateKey: clock.dateKey,
+            studentId: student.id,
+            actorUid: actor.uid,
+            actorName: actor.name,
+            changedAt: clock.nowIso,
+            reason: trimmedReason ?? "Siswa datang dan tercatat oleh guru piket.",
+            before: snapshotFromEntry(existing),
+            after: snapshotFromEntry(updated),
+          };
+          tx.update(entryPath, {
+            status: updated.status,
+            arrivalTime: updated.arrivalTime,
+            lateThresholdTime: updated.lateThresholdTime,
+            source: updated.source,
+            reason: updated.reason,
+            recordedAt: updated.recordedAt,
+            recordedBy: updated.recordedBy,
+            recordedByName: updated.recordedByName,
+            updatedAt: updated.updatedAt,
+            updatedBy: updated.updatedBy,
+            serverReceivedAt: updated.serverReceivedAt,
+            timeSource: updated.timeSource,
+          });
+          tx.create(
+            `${entryPath}/changes/${changeId}`,
+            change as unknown as Record<string, unknown>,
+          );
+          if (!student.lastAttendanceDate || clock.dateKey > student.lastAttendanceDate) {
+            tx.update(`students/${student.id}`, {
+              lastAttendanceDate: clock.dateKey,
+              updatedAt: clock.nowIso,
+            });
+          }
+
           return {
-            kind: "already_recorded",
-            httpStatus: 200,
+            kind: "recorded",
+            httpStatus: 201,
             payload: {
-              outcome: "already_recorded",
-              entry: hydrateAttendanceEntry(student.id, existingSnap.data),
+              outcome: "recorded",
+              entry: updated,
             },
           };
         }

@@ -1,0 +1,1000 @@
+import type { AttendanceEntryRecord, AttendanceVisibleClass } from "../../shared/attendance.ts";
+import {
+  addUtcDays,
+  dateKeyToWeekday,
+  hydrateSchoolDayEntry,
+  type ResolvedSchoolDayState,
+  resolveSchoolDayState,
+  type SchoolDayEntry,
+} from "../../shared/calendar.ts";
+import {
+  type DailyArrivalBucket,
+  type DailyAttendanceSummaryDoc,
+  DailyAttendanceSummaryDocSchema,
+  type DailySummaryClassBucket,
+  type DashboardResponse,
+  type DashboardScope,
+  type DashboardTodayOverview,
+  type DashboardTrendPoint,
+} from "../../shared/dashboard.ts";
+import type { StaffRole } from "../../shared/domain.ts";
+import {
+  assignmentCoversAttendanceDate,
+  assignmentMatchesClass,
+} from "../../shared/homeroom-scope.ts";
+import type { HomeroomAssignment, SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
+import type { ClassRecord, StudentRecord } from "../../shared/students.ts";
+import { hydrateAttendanceEntry, resolveSchoolClock } from "./attendance-store.ts";
+import { type FirestoreClient, registerTokenCacheResetHook } from "./firestore.ts";
+import { loadSchoolDaysInRange } from "./school-calendar.ts";
+import {
+  formatSchoolDateKey,
+  loadSchoolSettings,
+  loadStaffHomeroomAssignments,
+} from "./school-data.ts";
+import {
+  idCollator,
+  loadClassesForAcademicYear,
+  loadStudentsForAcademicYear,
+} from "./student-store.ts";
+
+const SCHOOL_WIDE_DASHBOARD_ROLES: readonly StaffRole[] = ["headmaster", "tu", "admin"];
+const TODAY_CACHE_TTL_MS = 60_000;
+const TREND_SCHOOL_DAY_COUNT = 30;
+const MAX_TREND_LOOKBACK_DAYS = 90;
+const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+const SHORT_MONTHS_ID = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mei",
+  "Jun",
+  "Jul",
+  "Agt",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des",
+] as const;
+
+interface CachedSummary {
+  expiresAtMs: number;
+  summary: DailyAttendanceSummaryDoc;
+}
+
+const todaySummaryCache = new Map<string, CachedSummary>();
+
+export type DashboardBuildResult =
+  { ok: true; response: DashboardResponse } | { ok: false; status: 400 | 403; message: string };
+
+export function clearDashboardSummaryCache(dateKey?: string): void {
+  if (dateKey) {
+    todaySummaryCache.delete(dateKey);
+    return;
+  }
+  todaySummaryCache.clear();
+}
+
+registerTokenCacheResetHook(() => clearDashboardSummaryCache());
+
+export async function invalidateAttendanceSummary(
+  firestore: FirestoreClient,
+  dateKey: string,
+): Promise<void> {
+  clearDashboardSummaryCache(dateKey);
+  try {
+    await firestore.deleteDocument(`attendanceSummaries/${dateKey}`);
+  } catch {
+    // Best-effort so tests or mock environments without DELETE handlers still succeed.
+  }
+}
+
+function parseTimeMinutes(value: string | null | undefined): number | null {
+  if (!value) {
+    return null;
+  }
+  const match = TIME_HHMM_REGEX.exec(value.trim());
+  if (!match) {
+    return null;
+  }
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+function formatMinutesHHmm(totalMinutes: number): string {
+  const clamped = Math.min(Math.max(totalMinutes, 0), 1439);
+  const hours = Math.floor(clamped / 60);
+  const minutes = clamped % 60;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+function formatTrendLabel(dateKey: string): string {
+  const [, monthRaw, dayRaw] = dateKey.split("-");
+  const monthIndex = Math.max(0, Math.min(11, Number(monthRaw) - 1));
+  const day = Number(dayRaw);
+  return `${day} ${SHORT_MONTHS_ID[monthIndex] ?? ""}`.trim();
+}
+
+function computeArrivedPercent(arrivedCount: number, activeStudents: number): number {
+  if (activeStudents <= 0) {
+    return 0;
+  }
+  const pct = (arrivedCount / activeStudents) * 100;
+  return Math.round(Math.min(100, Math.max(0, pct)) * 10) / 10;
+}
+
+function parseCreatedDateKey(createdAt: string | undefined, timeZone: string): string | null {
+  if (!createdAt || createdAt.trim().length === 0) {
+    return null;
+  }
+  const parsed = new Date(createdAt);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return formatSchoolDateKey(parsed, timeZone);
+}
+
+function isStudentJoinedOnOrBeforeDate(
+  student: StudentRecord,
+  dateKey: string,
+  timeZone: string,
+): boolean {
+  const createdDateKey = parseCreatedDateKey(student.createdAt, timeZone);
+  if (!createdDateKey) {
+    return true;
+  }
+  return createdDateKey <= dateKey;
+}
+
+function buildArrivalBuckets(
+  entries: readonly AttendanceEntryRecord[],
+  lateThresholdTime: string,
+): DailyArrivalBucket[] {
+  const counts = new Map<number, { count: number; hasLate: boolean }>();
+
+  for (const entry of entries) {
+    if (entry.status !== "present" && entry.status !== "late") {
+      continue;
+    }
+    const minutes = parseTimeMinutes(entry.arrivalTime);
+    if (minutes === null) {
+      continue;
+    }
+    const slot = Math.floor(minutes / 10) * 10;
+    const isLateEntry =
+      entry.arrivalTime !== null &&
+      (entry.arrivalTime > lateThresholdTime || entry.status === "late");
+    const existing = counts.get(slot);
+    if (existing) {
+      existing.count += 1;
+      existing.hasLate = existing.hasLate || isLateEntry;
+    } else {
+      counts.set(slot, { count: 1, hasLate: isLateEntry });
+    }
+  }
+
+  if (counts.size === 0) {
+    return [];
+  }
+
+  const slots = [...counts.keys()].sort((a, b) => a - b);
+  const minSlot = slots[0] ?? 0;
+  const maxSlot = slots[slots.length - 1] ?? 0;
+  const buckets: DailyArrivalBucket[] = [];
+
+  for (let slot = minSlot; slot <= maxSlot; slot += 10) {
+    const startHHmm = formatMinutesHHmm(slot);
+    const endHHmm = slot + 10 >= 1440 ? "23:59" : formatMinutesHHmm(slot + 10);
+    const cell = counts.get(slot);
+    const isLateBucket =
+      startHHmm > lateThresholdTime ||
+      (startHHmm <= lateThresholdTime && endHHmm > lateThresholdTime && Boolean(cell?.hasLate));
+
+    buckets.push({
+      startHHmm,
+      endHHmm,
+      label: startHHmm.replace(":", "."),
+      count: cell?.count ?? 0,
+      isLateBucket,
+    });
+  }
+
+  return buckets;
+}
+
+function mergeArrivalBucketLists(
+  lists: readonly (readonly DailyArrivalBucket[])[],
+  lateThresholdTime: string,
+): DailyArrivalBucket[] {
+  const counts = new Map<number, { count: number; isLateBucket: boolean }>();
+
+  for (const list of lists) {
+    for (const bucket of list) {
+      const slot = parseTimeMinutes(bucket.startHHmm);
+      if (slot === null) {
+        continue;
+      }
+      const existing = counts.get(slot);
+      if (existing) {
+        existing.count += bucket.count;
+        existing.isLateBucket = existing.isLateBucket || bucket.isLateBucket;
+      } else {
+        counts.set(slot, { count: bucket.count, isLateBucket: bucket.isLateBucket });
+      }
+    }
+  }
+
+  if (counts.size === 0) {
+    return [];
+  }
+
+  const slots = [...counts.keys()].sort((a, b) => a - b);
+  const minSlot = slots[0] ?? 0;
+  const maxSlot = slots[slots.length - 1] ?? 0;
+  const merged: DailyArrivalBucket[] = [];
+
+  for (let slot = minSlot; slot <= maxSlot; slot += 10) {
+    const startHHmm = formatMinutesHHmm(slot);
+    const endHHmm = slot + 10 >= 1440 ? "23:59" : formatMinutesHHmm(slot + 10);
+    const cell = counts.get(slot);
+    merged.push({
+      startHHmm,
+      endHHmm,
+      label: startHHmm.replace(":", "."),
+      count: cell?.count ?? 0,
+      isLateBucket: cell ? cell.isLateBucket : startHHmm > lateThresholdTime,
+    });
+  }
+
+  return merged;
+}
+
+function compareClassBuckets(
+  left: DailySummaryClassBucket,
+  right: DailySummaryClassBucket,
+): number {
+  const cmp = idCollator.compare(left.className, right.className);
+  return cmp !== 0 ? cmp : left.classId.localeCompare(right.classId);
+}
+
+export function computeDailyAttendanceSummary(options: {
+  dateKey: string;
+  settings: SchoolSettings;
+  dayStatus: ResolvedSchoolDayState;
+  classes: readonly ClassRecord[];
+  students: readonly StudentRecord[];
+  entries: readonly AttendanceEntryRecord[];
+  generatedAt?: string;
+}): DailyAttendanceSummaryDoc {
+  const { dateKey, settings, dayStatus, entries } = options;
+  const buckets = new Map<string, DailySummaryClassBucket>();
+  const recordedStudentIds = new Set<string>();
+  const entriesByClass = new Map<string, AttendanceEntryRecord[]>();
+
+  const ensureBucket = (classId: string, className: string): DailySummaryClassBucket => {
+    const existing = buckets.get(classId);
+    if (existing) {
+      return existing;
+    }
+    const created: DailySummaryClassBucket = {
+      classId,
+      className,
+      activeStudents: 0,
+      present: 0,
+      late: 0,
+      excused: 0,
+      sick: 0,
+      absent: 0,
+      unrecorded: 0,
+    };
+    buckets.set(classId, created);
+    return created;
+  };
+
+  for (const entry of entries) {
+    recordedStudentIds.add(entry.studentId);
+    const bucket = ensureBucket(entry.classId, entry.className);
+    bucket.activeStudents += 1;
+
+    if (entry.status === "present") {
+      bucket.present += 1;
+    } else if (entry.status === "late") {
+      bucket.late += 1;
+    } else if (entry.status === "excused") {
+      bucket.excused += 1;
+    } else if (entry.status === "sick") {
+      bucket.sick += 1;
+    } else if (entry.status === "absent") {
+      bucket.absent += 1;
+    }
+
+    const classEntries = entriesByClass.get(entry.classId);
+    if (classEntries) {
+      classEntries.push(entry);
+    } else {
+      entriesByClass.set(entry.classId, [entry]);
+    }
+  }
+
+  if (dayStatus.isSchoolDay) {
+    for (const student of options.students) {
+      if (!student.active) {
+        continue;
+      }
+      if (recordedStudentIds.has(student.id)) {
+        continue;
+      }
+      if (!isStudentJoinedOnOrBeforeDate(student, dateKey, settings.timezone)) {
+        continue;
+      }
+      const bucket = ensureBucket(student.classId, student.className);
+      bucket.activeStudents += 1;
+      bucket.unrecorded += 1;
+    }
+  }
+
+  const arrivalBucketsByClass: Record<string, DailyArrivalBucket[]> = {};
+  for (const [classId, classEntries] of entriesByClass.entries()) {
+    const classBuckets = buildArrivalBuckets(classEntries, settings.lateThresholdTime);
+    if (classBuckets.length > 0) {
+      arrivalBucketsByClass[classId] = classBuckets;
+    }
+  }
+
+  return {
+    dateKey,
+    academicYear: settings.academicYear,
+    isSchoolDay: dayStatus.isSchoolDay,
+    closedReasonType: dayStatus.closedReasonType,
+    holidayName: dayStatus.holidayName,
+    holidayKind: dayStatus.holidayKind,
+    lateThresholdTime: settings.lateThresholdTime,
+    classes: [...buckets.values()].sort(compareClassBuckets),
+    arrivalBuckets: buildArrivalBuckets(entries, settings.lateThresholdTime),
+    arrivalBucketsByClass,
+    generatedAt: options.generatedAt ?? new Date().toISOString(),
+  };
+}
+
+async function loadDayEntries(
+  firestore: FirestoreClient,
+  dateKey: string,
+): Promise<AttendanceEntryRecord[]> {
+  const rows = await firestore.runQuery<Partial<AttendanceEntryRecord>>(
+    { from: [{ collectionId: "entries" }] },
+    `attendanceDays/${dateKey}`,
+  );
+  return rows.map((row) => hydrateAttendanceEntry(row.id, row.data));
+}
+
+async function loadSchoolDayEntryForDate(
+  firestore: FirestoreClient,
+  dateKey: string,
+): Promise<SchoolDayEntry | null> {
+  const snap = await firestore.getDocument<Record<string, unknown>>(`schoolDays/${dateKey}`);
+  if (!snap.exists || !snap.data) {
+    return null;
+  }
+  return hydrateSchoolDayEntry(dateKey, snap.data);
+}
+
+function cachedSummaryMatchesState(
+  summary: DailyAttendanceSummaryDoc,
+  settings: SchoolSettings,
+  dayStatus: ResolvedSchoolDayState,
+): boolean {
+  return (
+    summary.academicYear === settings.academicYear &&
+    summary.isSchoolDay === dayStatus.isSchoolDay &&
+    summary.holidayName === dayStatus.holidayName &&
+    summary.lateThresholdTime === settings.lateThresholdTime
+  );
+}
+
+export interface GetOrCreateDailySummaryOptions {
+  firestore: FirestoreClient;
+  settings: SchoolSettings;
+  dateKey: string;
+  todayDateKey: string;
+  useLiveCache: boolean;
+  preloaded?: {
+    classes?: readonly ClassRecord[];
+    students?: readonly StudentRecord[];
+    loadStudents?: () => Promise<readonly StudentRecord[]>;
+    schoolDay?: SchoolDayEntry | null;
+    entries?: readonly AttendanceEntryRecord[];
+  };
+}
+
+export async function getOrCreateDailySummary(
+  options: GetOrCreateDailySummaryOptions,
+): Promise<DailyAttendanceSummaryDoc> {
+  const { firestore, settings, dateKey, todayDateKey, useLiveCache, preloaded } = options;
+
+  const schoolDay =
+    preloaded && "schoolDay" in preloaded
+      ? (preloaded.schoolDay ?? null)
+      : await loadSchoolDayEntryForDate(firestore, dateKey);
+
+  const dayStatus = resolveSchoolDayState({
+    dateKey,
+    weekday: dateKeyToWeekday(dateKey),
+    effectiveDays: settings.effectiveDays,
+    schoolDay,
+  });
+
+  if (dateKey < todayDateKey) {
+    try {
+      const snap = await firestore.getDocument<Record<string, unknown>>(
+        `attendanceSummaries/${dateKey}`,
+      );
+      if (snap.exists && snap.data) {
+        const parsed = DailyAttendanceSummaryDocSchema.safeParse(snap.data);
+        if (parsed.success && cachedSummaryMatchesState(parsed.data, settings, dayStatus)) {
+          return parsed.data;
+        }
+      }
+    } catch {
+      // Fallback to live computation if reading summary doc fails.
+    }
+  } else if (dateKey === todayDateKey && useLiveCache) {
+    const cached = todaySummaryCache.get(dateKey);
+    if (
+      cached &&
+      cached.expiresAtMs > Date.now() &&
+      cachedSummaryMatchesState(cached.summary, settings, dayStatus)
+    ) {
+      return cached.summary;
+    }
+  }
+
+  const [classes, students, entries] = await Promise.all([
+    preloaded?.classes
+      ? Promise.resolve(preloaded.classes)
+      : loadClassesForAcademicYear(firestore, settings.academicYear),
+    preloaded?.students
+      ? Promise.resolve(preloaded.students)
+      : preloaded?.loadStudents
+        ? preloaded.loadStudents()
+        : loadStudentsForAcademicYear(firestore, settings.academicYear),
+    preloaded?.entries ? Promise.resolve(preloaded.entries) : loadDayEntries(firestore, dateKey),
+  ]);
+
+  const summary = computeDailyAttendanceSummary({
+    dateKey,
+    settings,
+    dayStatus,
+    classes,
+    students,
+    entries,
+  });
+
+  if (dateKey < todayDateKey) {
+    try {
+      await firestore.setDocument(
+        `attendanceSummaries/${dateKey}`,
+        summary as unknown as Record<string, unknown>,
+      );
+    } catch {
+      // Best-effort persistence so read-only mocks still succeed.
+    }
+  } else if (dateKey === todayDateKey && useLiveCache) {
+    todaySummaryCache.set(dateKey, {
+      expiresAtMs: Date.now() + TODAY_CACHE_TTL_MS,
+      summary,
+    });
+  }
+
+  return summary;
+}
+
+export async function writeScheduledDailySummary(options: {
+  firestore: FirestoreClient;
+  now?: Date;
+}): Promise<DailyAttendanceSummaryDoc> {
+  const now = options.now ?? new Date();
+  const settings = await loadSchoolSettings(options.firestore);
+  const clock = resolveSchoolClock(now, settings.timezone);
+  const [schoolDay, classes, students, entries] = await Promise.all([
+    loadSchoolDayEntryForDate(options.firestore, clock.dateKey),
+    loadClassesForAcademicYear(options.firestore, settings.academicYear),
+    loadStudentsForAcademicYear(options.firestore, settings.academicYear),
+    loadDayEntries(options.firestore, clock.dateKey),
+  ]);
+
+  const dayStatus = resolveSchoolDayState({
+    dateKey: clock.dateKey,
+    weekday: clock.weekday,
+    effectiveDays: settings.effectiveDays,
+    schoolDay,
+  });
+
+  const summary = computeDailyAttendanceSummary({
+    dateKey: clock.dateKey,
+    settings,
+    dayStatus,
+    classes,
+    students,
+    entries,
+    generatedAt: now.toISOString(),
+  });
+
+  await options.firestore.setDocument(
+    `attendanceSummaries/${clock.dateKey}`,
+    summary as unknown as Record<string, unknown>,
+  );
+
+  todaySummaryCache.set(clock.dateKey, {
+    expiresAtMs: Date.now() + TODAY_CACHE_TTL_MS,
+    summary,
+  });
+
+  return summary;
+}
+
+function resolveDashboardScope(roles: readonly StaffRole[]): DashboardScope | null {
+  if (roles.some((role) => SCHOOL_WIDE_DASHBOARD_ROLES.includes(role))) {
+    return "school";
+  }
+  if (roles.includes("homeroom_teacher")) {
+    return "homeroom";
+  }
+  if (roles.includes("duty_teacher")) {
+    return "duty";
+  }
+  return null;
+}
+
+function classFilterMatches(
+  filter: string,
+  classId: string,
+  className: string,
+  academicYear: string,
+): boolean {
+  if (!filter) {
+    return true;
+  }
+  if (classId === filter) {
+    return true;
+  }
+  return assignmentMatchesClass(
+    { classId: filter, className: filter, academicYear },
+    classId,
+    className,
+    academicYear,
+  );
+}
+
+function assignmentCoversClassOnDate(
+  assignments: readonly HomeroomAssignment[],
+  classId: string,
+  className: string,
+  dateKey: string,
+  academicYear: string,
+): boolean {
+  return assignments.some(
+    (assignment) =>
+      assignmentMatchesClass(assignment, classId, className, academicYear) &&
+      assignmentCoversAttendanceDate(assignment, dateKey, academicYear),
+  );
+}
+
+function resolveVisibleClassesForDashboard(options: {
+  scope: DashboardScope;
+  classes: readonly ClassRecord[];
+  assignments: readonly HomeroomAssignment[];
+  academicYear: string;
+  dateKeys: readonly string[];
+}): AttendanceVisibleClass[] {
+  const { scope, classes, assignments, academicYear, dateKeys } = options;
+  const visible = new Map<string, AttendanceVisibleClass>();
+
+  if (scope === "school") {
+    for (const cls of classes) {
+      visible.set(cls.id, { classId: cls.id, className: cls.name });
+    }
+  } else if (scope === "homeroom") {
+    for (const assignment of assignments) {
+      const coversAny = dateKeys.some((dateKey) =>
+        assignmentCoversAttendanceDate(assignment, dateKey, academicYear),
+      );
+      if (!coversAny) {
+        continue;
+      }
+      const matched = classes.find((cls) =>
+        assignmentMatchesClass(assignment, cls.id, cls.name, academicYear),
+      );
+      if (matched) {
+        visible.set(matched.id, { classId: matched.id, className: matched.name });
+      } else {
+        visible.set(assignment.classId, {
+          classId: assignment.classId,
+          className: assignment.className,
+        });
+      }
+    }
+  }
+
+  return [...visible.values()].sort((left, right) => {
+    const cmp = idCollator.compare(left.className, right.className);
+    return cmp !== 0 ? cmp : left.classId.localeCompare(right.classId);
+  });
+}
+
+function resolveClassIdFilter(options: {
+  scope: DashboardScope;
+  requestedClassId: string;
+  visibleClasses: readonly AttendanceVisibleClass[];
+  academicYear: string;
+}):
+  | { ok: true; selectedClassId: string | null }
+  | { ok: false; status: 400 | 403; message: string } {
+  const { scope, requestedClassId, visibleClasses, academicYear } = options;
+  if (!requestedClassId) {
+    return { ok: true, selectedClassId: null };
+  }
+
+  if (scope === "duty") {
+    return {
+      ok: false,
+      status: 403,
+      message: "Anda tidak memiliki izin untuk membuka ringkasan kelas ini.",
+    };
+  }
+
+  const matched = visibleClasses.find((item) =>
+    classFilterMatches(requestedClassId, item.classId, item.className, academicYear),
+  );
+  if (!matched) {
+    if (scope === "homeroom") {
+      return {
+        ok: false,
+        status: 403,
+        message: "Anda tidak memiliki izin untuk membuka ringkasan kelas ini.",
+      };
+    }
+    return {
+      ok: false,
+      status: 400,
+      message: "Kelas yang dipilih tidak ditemukan.",
+    };
+  }
+
+  return { ok: true, selectedClassId: matched.classId };
+}
+
+function sumClassBuckets(buckets: readonly DailySummaryClassBucket[]): DashboardTodayOverview {
+  let activeStudents = 0;
+  let present = 0;
+  let late = 0;
+  let excused = 0;
+  let sick = 0;
+  let absent = 0;
+  let unrecorded = 0;
+
+  for (const bucket of buckets) {
+    activeStudents += bucket.activeStudents;
+    present += bucket.present;
+    late += bucket.late;
+    excused += bucket.excused;
+    sick += bucket.sick;
+    absent += bucket.absent;
+    unrecorded += bucket.unrecorded;
+  }
+
+  const arrivedCount = present + late;
+  return {
+    activeStudents,
+    present,
+    late,
+    excused,
+    sick,
+    absent,
+    unrecorded,
+    arrivedCount,
+    arrivedPercent: computeArrivedPercent(arrivedCount, activeStudents),
+  };
+}
+
+function emptyTodayOverview(): DashboardTodayOverview {
+  return {
+    activeStudents: 0,
+    present: 0,
+    late: 0,
+    excused: 0,
+    sick: 0,
+    absent: 0,
+    unrecorded: 0,
+    arrivedCount: 0,
+    arrivedPercent: 0,
+  };
+}
+
+function filterBucketsForDate(options: {
+  buckets: readonly DailySummaryClassBucket[];
+  scope: DashboardScope;
+  selectedClassId: string | null;
+  assignments: readonly HomeroomAssignment[];
+  dateKey: string;
+  academicYear: string;
+}): DailySummaryClassBucket[] {
+  const { buckets, scope, selectedClassId, assignments, dateKey, academicYear } = options;
+  return buckets.filter((bucket) => {
+    if (
+      scope === "homeroom" &&
+      !assignmentCoversClassOnDate(
+        assignments,
+        bucket.classId,
+        bucket.className,
+        dateKey,
+        academicYear,
+      )
+    ) {
+      return false;
+    }
+    if (
+      selectedClassId &&
+      !classFilterMatches(selectedClassId, bucket.classId, bucket.className, academicYear)
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
+
+function recordedCountOf(overview: {
+  present: number;
+  late: number;
+  excused: number;
+  sick: number;
+  absent: number;
+}): number {
+  return overview.present + overview.late + overview.excused + overview.sick + overview.absent;
+}
+
+export async function buildDashboardResponse(options: {
+  firestore: FirestoreClient;
+  staff: StaffProfile;
+  classId?: string;
+  now?: Date;
+}): Promise<DashboardBuildResult> {
+  const { firestore, staff } = options;
+  const scope = resolveDashboardScope(staff.roles);
+  if (!scope) {
+    return {
+      ok: false,
+      status: 403,
+      message: "Anda tidak memiliki izin untuk membuka ringkasan kehadiran.",
+    };
+  }
+
+  const settings = await loadSchoolSettings(firestore);
+  const clock = resolveSchoolClock(options.now ?? new Date(), settings.timezone);
+  const todayDateKey = clock.dateKey;
+  const requestedClassId = (options.classId ?? "").trim();
+
+  if (scope === "duty" && requestedClassId) {
+    return {
+      ok: false,
+      status: 403,
+      message: "Anda tidak memiliki izin untuk membuka ringkasan kelas ini.",
+    };
+  }
+
+  const lookbackStart = addUtcDays(todayDateKey, -(MAX_TREND_LOOKBACK_DAYS - 1));
+  const [classes, assignments, schoolDaysByDate] = await Promise.all([
+    scope === "duty"
+      ? Promise.resolve([] as ClassRecord[])
+      : loadClassesForAcademicYear(firestore, settings.academicYear),
+    scope === "homeroom"
+      ? loadStaffHomeroomAssignments(firestore, settings.academicYear, staff.uid)
+      : Promise.resolve([] as HomeroomAssignment[]),
+    loadSchoolDaysInRange(firestore, scope === "duty" ? todayDateKey : lookbackStart, todayDateKey),
+  ]);
+
+  const todaySchoolDay = schoolDaysByDate.get(todayDateKey) ?? null;
+  const todayDayStatus = resolveSchoolDayState({
+    dateKey: todayDateKey,
+    weekday: clock.weekday,
+    effectiveDays: settings.effectiveDays,
+    schoolDay: todaySchoolDay,
+  });
+
+  const trendSchoolDateKeysDesc: string[] = [];
+  if (scope !== "duty") {
+    for (let offset = 0; offset < MAX_TREND_LOOKBACK_DAYS; offset += 1) {
+      const dateKey = addUtcDays(todayDateKey, -offset);
+      const dayStatus = resolveSchoolDayState({
+        dateKey,
+        weekday: dateKeyToWeekday(dateKey),
+        effectiveDays: settings.effectiveDays,
+        schoolDay: schoolDaysByDate.get(dateKey) ?? null,
+      });
+      if (dayStatus.isSchoolDay) {
+        trendSchoolDateKeysDesc.push(dateKey);
+        if (trendSchoolDateKeysDesc.length >= TREND_SCHOOL_DAY_COUNT) {
+          break;
+        }
+      }
+    }
+  }
+  const trendSchoolDateKeys = trendSchoolDateKeysDesc.reverse();
+
+  const scopeDateKeys =
+    scope === "homeroom" ? [todayDateKey, ...trendSchoolDateKeys] : [todayDateKey];
+  const visibleClasses = resolveVisibleClassesForDashboard({
+    scope,
+    classes,
+    assignments,
+    academicYear: settings.academicYear,
+    dateKeys: scopeDateKeys,
+  });
+
+  const resolvedFilter = resolveClassIdFilter({
+    scope,
+    requestedClassId,
+    visibleClasses,
+    academicYear: settings.academicYear,
+  });
+  if (!resolvedFilter.ok) {
+    return resolvedFilter;
+  }
+  const { selectedClassId } = resolvedFilter;
+
+  let studentsPromise: Promise<readonly StudentRecord[]> | null = null;
+  const loadStudentsLazy = (): Promise<readonly StudentRecord[]> => {
+    if (!studentsPromise) {
+      studentsPromise = loadStudentsForAcademicYear(firestore, settings.academicYear);
+    }
+    return studentsPromise;
+  };
+
+  const todaySummary = await getOrCreateDailySummary({
+    firestore,
+    settings,
+    dateKey: todayDateKey,
+    todayDateKey,
+    useLiveCache: true,
+    preloaded: {
+      classes: scope === "duty" ? undefined : classes,
+      loadStudents: loadStudentsLazy,
+      schoolDay: todaySchoolDay,
+    },
+  });
+
+  if (scope === "duty") {
+    const todayOverview = todayDayStatus.isSchoolDay
+      ? sumClassBuckets(todaySummary.classes)
+      : emptyTodayOverview();
+    const arrivalHistogram = todayDayStatus.isSchoolDay ? todaySummary.arrivalBuckets : [];
+
+    return {
+      ok: true,
+      response: {
+        scope,
+        todayDateKey,
+        todayWeekday: clock.weekday,
+        academicYear: settings.academicYear,
+        lateThresholdTime: settings.lateThresholdTime,
+        isSchoolDay: todayDayStatus.isSchoolDay,
+        closedReasonType: todayDayStatus.closedReasonType,
+        holidayName: todayDayStatus.holidayName,
+        selectedClassId: null,
+        visibleClasses: [],
+        today: todayOverview,
+        classesToday: [],
+        trend30Days: [],
+        arrivalHistogram,
+        hasAnyRecords: recordedCountOf(todayOverview) > 0,
+      },
+    };
+  }
+
+  const classesToday = todayDayStatus.isSchoolDay
+    ? filterBucketsForDate({
+        buckets: todaySummary.classes,
+        scope,
+        selectedClassId,
+        assignments,
+        dateKey: todayDateKey,
+        academicYear: settings.academicYear,
+      })
+    : [];
+
+  const todayOverview = todayDayStatus.isSchoolDay
+    ? sumClassBuckets(classesToday)
+    : emptyTodayOverview();
+
+  let arrivalHistogram: DailyArrivalBucket[] = [];
+  if (todayDayStatus.isSchoolDay) {
+    if (scope === "school" && !selectedClassId) {
+      arrivalHistogram = todaySummary.arrivalBuckets;
+    } else if (selectedClassId) {
+      arrivalHistogram = todaySummary.arrivalBucketsByClass?.[selectedClassId] ?? [];
+    } else {
+      const lists = classesToday
+        .map((bucket) => todaySummary.arrivalBucketsByClass?.[bucket.classId] ?? [])
+        .filter((list) => list.length > 0);
+      arrivalHistogram = mergeArrivalBucketLists(lists, settings.lateThresholdTime);
+    }
+  }
+
+  const summariesByDate = new Map<string, DailyAttendanceSummaryDoc>();
+  summariesByDate.set(todayDateKey, todaySummary);
+
+  const pastDateKeys = trendSchoolDateKeys.filter((dateKey) => dateKey !== todayDateKey);
+  const pastSummaries = await Promise.all(
+    pastDateKeys.map((dateKey) =>
+      getOrCreateDailySummary({
+        firestore,
+        settings,
+        dateKey,
+        todayDateKey,
+        useLiveCache: false,
+        preloaded: {
+          classes,
+          loadStudents: loadStudentsLazy,
+          schoolDay: schoolDaysByDate.get(dateKey) ?? null,
+        },
+      }),
+    ),
+  );
+  for (const summary of pastSummaries) {
+    summariesByDate.set(summary.dateKey, summary);
+  }
+
+  const trend30Days: DashboardTrendPoint[] = [];
+  for (const dateKey of trendSchoolDateKeys) {
+    const summary = summariesByDate.get(dateKey);
+    if (!summary) {
+      continue;
+    }
+    const dayBuckets = filterBucketsForDate({
+      buckets: summary.classes,
+      scope,
+      selectedClassId,
+      assignments,
+      dateKey,
+      academicYear: settings.academicYear,
+    });
+    const overview = sumClassBuckets(dayBuckets);
+    trend30Days.push({
+      dateKey,
+      label: formatTrendLabel(dateKey),
+      arrivedCount: overview.arrivedCount,
+      activeStudents: overview.activeStudents,
+      arrivedPercent: overview.arrivedPercent,
+      present: overview.present,
+      late: overview.late,
+      excused: overview.excused,
+      sick: overview.sick,
+      absent: overview.absent,
+      unrecorded: overview.unrecorded,
+    });
+  }
+
+  const hasAnyRecords =
+    recordedCountOf(todayOverview) > 0 || trend30Days.some((point) => recordedCountOf(point) > 0);
+
+  return {
+    ok: true,
+    response: {
+      scope,
+      todayDateKey,
+      todayWeekday: clock.weekday,
+      academicYear: settings.academicYear,
+      lateThresholdTime: settings.lateThresholdTime,
+      isSchoolDay: todayDayStatus.isSchoolDay,
+      closedReasonType: todayDayStatus.closedReasonType,
+      holidayName: todayDayStatus.holidayName,
+      selectedClassId,
+      visibleClasses,
+      today: todayOverview,
+      classesToday,
+      trend30Days,
+      arrivalHistogram,
+      hasAnyRecords,
+    },
+  };
+}
