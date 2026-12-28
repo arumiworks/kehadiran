@@ -46,6 +46,17 @@ If the school needs traffic restored immediately while preparing a revert PR, ro
 
   Add `--bypass-deployment-checks` if a Worker secret changed between the two versions.
 
+## Secret mappings
+
+In `.github/workflows/deploy.yml`, two Worker environment variables currently read from GitHub secrets with different names:
+
+| Workflow env variable   | Current GitHub secret      | Suggested future rename (owner action)                                                 |
+| ----------------------- | -------------------------- | -------------------------------------------------------------------------------------- |
+| `CLOUDFLARE_ACCOUNT_ID` | `R2_ACCOUNT_ID`            | Add/rename secret to `CLOUDFLARE_ACCOUNT_ID` and update `deploy.yml` in a follow-up PR |
+| `FIREBASE_PROJECT_ID`   | `VITE_FIREBASE_PROJECT_ID` | Keep as shared fallback or add a dedicated `FIREBASE_PROJECT_ID` secret if desired     |
+
+Do not rename GitHub secrets inside an automated PR without updating the workflow and verifying the secret exists first.
+
 ## Scheduled triggers
 
 Defined in `cloudflare.config.ts`:

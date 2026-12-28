@@ -49,6 +49,8 @@ IBM Plex Sans (variable Fontsource) for all staff screens and the Option C recap
 
 Plus Jakarta Sans stays loaded for student QR cards (`src/web/lib/student-qr-cards.ts`) only.
 
+**Token discipline (D-95):** shadcn/studio primitives, semantic CSS tokens from `src/web/styles.css`, and `.type-*` classes provide components, color, and typography. Use Tailwind utilities for layout, spacing, and semantic token classes only; do not add new raw Tailwind palette utilities (for example `text-blue-600`, `bg-emerald-50`) or ad-hoc typography overrides.
+
 ## Actions and anti-slop rules
 
 - One primary `Button` (`variant="default"`, `data-primary-action="true"`) per view, and one per dialog (tested). `Button` defaults to `type="button"`. Other actions use `outline`, `secondary`, or `ghost`.

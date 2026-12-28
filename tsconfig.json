@@ -13,7 +13,6 @@
     "types": ["vite/client", "node"],
     "paths": {
       "@/*": ["./src/web/*"],
-      "@web/*": ["./src/web/*"],
       "@worker/*": ["./src/worker/*"],
       "@shared/*": ["./src/shared/*"]
     }
@@ -21,6 +20,7 @@
   "include": [
     "src",
     "scripts",
+    "config/aliases.ts",
     "vite.config.ts",
     "vitest.config.ts",
     "cloudflare.config.ts",
