@@ -28,6 +28,27 @@ export const AttendanceRosterStudentSchema = z.object({
 });
 export type AttendanceRosterStudent = z.infer<typeof AttendanceRosterStudentSchema>;
 
+/**
+ * A new scan may replace only an ABS-32 absence: source `correction` and no arrival time.
+ * Any other existing status, including a homeroom correction that already has an arrival time,
+ * stays as the record for the day.
+ */
+export function rosterArrivalIsAlreadyFinal<
+  T extends Pick<
+    AttendanceRosterStudent,
+    "recordedStatus" | "recordedSource" | "recordedArrivalTime"
+  >,
+>(
+  student: T,
+): student is T & {
+  recordedStatus: NonNullable<AttendanceRosterStudent["recordedStatus"]>;
+} {
+  if (student.recordedStatus === null) {
+    return false;
+  }
+  return !(student.recordedSource === "correction" && student.recordedArrivalTime === null);
+}
+
 export const AttendanceRosterResponseSchema = z.object({
   dateKey: DateKeySchema,
   weekday: WeekdaySchema,

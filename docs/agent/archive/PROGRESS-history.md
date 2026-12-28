@@ -2,6 +2,10 @@
 
 Back to [Progress](../PROGRESS.md). Older session verification notes and full history moved here from `docs/agent/PROGRESS.md` under D-91.
 
+## One-line history moved from PROGRESS
+
+- **ABS-31 (Option C recap flyer & IBM Plex Sans PDF, PR #36, D-86):** Shipped Opsi C (`Matriks Dua Zona`) flyer, closed-day disabling, and embedded static IBM Plex Sans TTF fonts in `report-pdf.ts`; verified in Chrome and `pnpm verify` (210/210).
+
 ## Detailed milestone records (ABS-15 through ABS-33)
 
 - **ABS-33 (Complete Carbon removal & shadcn/studio full React migration):** Merged on `main` (PR #37) per D-87, using a coordinator session and 4 parallel subagents with exclusive file ownership.

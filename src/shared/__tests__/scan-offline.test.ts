@@ -7,6 +7,7 @@ import {
   BatchScanRequestSchema,
   computeClockOffsetMs,
   computeCorrectedDate,
+  rosterArrivalIsAlreadyFinal,
 } from "../scan-offline.ts";
 
 describe("scan-offline shared schemas and clock helpers", () => {
@@ -125,6 +126,37 @@ describe("scan-offline shared schemas and clock helpers", () => {
         message: "Alasan tidak valid.",
       }).success,
     ).toBe(true);
+  });
+
+  it("keeps a correction with an arrival time and still allows an absence override", () => {
+    expect(
+      rosterArrivalIsAlreadyFinal({
+        recordedStatus: null,
+        recordedSource: null,
+        recordedArrivalTime: null,
+      }),
+    ).toBe(false);
+    expect(
+      rosterArrivalIsAlreadyFinal({
+        recordedStatus: "excused",
+        recordedSource: "correction",
+        recordedArrivalTime: "07:10",
+      }),
+    ).toBe(true);
+    expect(
+      rosterArrivalIsAlreadyFinal({
+        recordedStatus: "present",
+        recordedSource: "qr_scan",
+        recordedArrivalTime: "06:50",
+      }),
+    ).toBe(true);
+    expect(
+      rosterArrivalIsAlreadyFinal({
+        recordedStatus: "absent",
+        recordedSource: "correction",
+        recordedArrivalTime: null,
+      }),
+    ).toBe(false);
   });
 
   it("computes midpoint RTT clock offset for fast and slow devices", () => {
