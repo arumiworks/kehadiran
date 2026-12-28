@@ -1,6 +1,6 @@
 # Feature plans
 
-The user asked on 27 December 2026 for the full planning set before any code, then a build in stages (D-73). Stages 1, 2 (ABS-24), 3, 4, and 6 shipped in PR #34 (D-81); stages 2 (ABS-25), 5 (ABS-28), 7 (ABS-30), and ABS-32 shipped together in `feat/abs-25-28-30-32` (D-85); stage 8 (ABS-31) shipped on stacked branch `feat/abs-31-flyer` (D-86). Their rules now live in the [attendance design](../rancangan.md). Staff screens were subsequently migrated from Carbon to shadcn/studio full React in ABS-33 (D-87); the historical stage summaries below reflect what each stage delivered at the time.
+The user asked on 27 December 2026 for the full planning set before any code, then a build in stages (D-73). Stages 1, 2 (ABS-24), 3, 4, and 6 shipped in PR #34 (D-81); stages 2 (ABS-25), 5 (ABS-28), 7 (ABS-30), and ABS-32 shipped together in `feat/abs-25-28-30-32` (D-85); stage 8 (ABS-31) shipped on stacked branch `feat/abs-31-flyer` (D-86). Their rules now live in the [attendance design](../rancangan.md). Staff screens were subsequently migrated from Carbon to shadcn/studio full React in ABS-33 (D-87); the historical stage summaries below reflect what each stage delivered at the time. The dashboard plan's Look section now says shipped Beranda charts use lazy Recharts, and keeps the Carbon chart sentence as the original stage plan.
 
 ## Stages
 

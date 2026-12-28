@@ -7,6 +7,7 @@ Back to [Progress](../PROGRESS.md). Older session verification notes and full hi
 - **ABS-31 (Option C recap flyer & IBM Plex Sans PDF, PR #36, D-86):** Shipped Opsi C (`Matriks Dua Zona`) flyer, closed-day disabling, and embedded static IBM Plex Sans TTF fonts in `report-pdf.ts`; verified in Chrome and `pnpm verify` (210/210).
 - **ABS-33 (shadcn/studio full React migration, PR #37, D-87):** Removed Carbon (`@carbon/*`, `sass`, `carbon.scss`), added 21 Radix-backed primitives + lazy Recharts, neutral monochrome light theme; CSS cut from 935 kB to 60.22 kB; `pnpm verify` 35/35 files, 210/210 tests.
 - **AUD-01 (Single-job Deploy & health check, PR #38, D-88):** Added `.github/actions/setup`, moved `build` to `vite build`, added `verify:static`, consolidated `deploy.yml` with `PRODUCTION_URL` `/api/health` check and rollback docs; CI passed in 39s.
+- **AUD-02 (SHA-pinned actions & Dependabot, PR #46 replacing closed #39, D-89):** Pinned all `.github/` actions to commit SHAs and added weekly grouped `.github/dependabot.yml`; `grep -R "uses: .*@v" .github` returned 0 hits; CI passed in 45s.
 
 ## Detailed milestone records (ABS-15 through ABS-33)
 
