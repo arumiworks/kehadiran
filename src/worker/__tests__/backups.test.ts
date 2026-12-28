@@ -752,4 +752,124 @@ describe("Backup API (/api/admin/backups) cadangan data sekolah", () => {
     expect(r2Objects.has(sharedKey)).toBe(true);
     expect(r2Objects.has(orphanKey)).toBe(false);
   });
+
+  it("mengosongkan photoUpdatedAt di snapshot bila berkas foto siswa tidak tersalin", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    const versionIso = "2026-08-20T01:00:00.000Z";
+    const seededAt = "2026-07-15T01:00:00.000Z";
+    const citra: StudentRecord = {
+      id: "stu-citra",
+      nisn: "0091234563",
+      nis: "1003",
+      name: "Citra Lestari",
+      nameLower: "citra lestari",
+      gender: "P",
+      birthDate: "2013-02-02",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: "2026/2027",
+      active: true,
+      lastAttendanceDate: null,
+      photoUpdatedAt: versionIso,
+      createdAt: seededAt,
+      updatedAt: seededAt,
+      createdBy: "staff-admin-rina",
+      updatedBy: "staff-admin-rina",
+    };
+    const farhan: StudentRecord = {
+      id: "stu-farhan",
+      nisn: "0091234564",
+      nis: "1004",
+      name: "Farhan Nugroho",
+      nameLower: "farhan nugroho",
+      gender: "L",
+      birthDate: "2013-03-03",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: "2026/2027",
+      active: true,
+      lastAttendanceDate: null,
+      photoUpdatedAt: versionIso,
+      createdAt: seededAt,
+      updatedAt: seededAt,
+      createdBy: "staff-admin-rina",
+      updatedBy: "staff-admin-rina",
+    };
+    const gina: StudentRecord = {
+      id: "stu-gina",
+      nisn: "0091234565",
+      nis: "1005",
+      name: "Gina Maharani",
+      nameLower: "gina maharani",
+      gender: "P",
+      birthDate: "2013-05-05",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: "2026/2027",
+      active: true,
+      lastAttendanceDate: null,
+      photoUpdatedAt: versionIso,
+      createdAt: seededAt,
+      updatedAt: seededAt,
+      createdBy: "staff-admin-rina",
+      updatedBy: "staff-admin-rina",
+    };
+    putDoc(`students/${citra.id}`, citra as unknown as Record<string, unknown>);
+    putDoc(`students/${farhan.id}`, farhan as unknown as Record<string, unknown>);
+    putDoc(`students/${gina.id}`, gina as unknown as Record<string, unknown>);
+    r2Objects.set(`students/${farhan.id}`, {
+      data: new TextEncoder().encode("foto-farhan-fiktif").buffer,
+      metadata: { contentType: "image/jpeg" },
+    });
+    r2Objects.set(`students/${gina.id}`, {
+      data: new TextEncoder().encode("foto-gina-fiktif").buffer,
+      metadata: { contentType: "image/jpeg" },
+    });
+
+    const r2Bucket = env.STORAGE as R2Bucket;
+    const origGet = r2Bucket.get.bind(r2Bucket);
+    r2Bucket.get = async (key: string) => {
+      if (key === `students/${gina.id}`) {
+        return null;
+      }
+      return origGet(key);
+    };
+
+    const created = await app.request(
+      `${ORIGIN}/api/admin/backups`,
+      { method: "POST", headers: adminHeaders },
+      env,
+    );
+    expect(created.status).toBe(201);
+    const payload = (await created.json()) as BackupCreateResponse;
+
+    const snapshot = JSON.parse(
+      new TextDecoder().decode(r2Objects.get(`backups/${payload.backup.id}/snapshot.json`)?.data),
+    ) as { students: Array<{ id: string; photoUpdatedAt: string | null }> };
+    expect(snapshot.students.find((student) => student.id === citra.id)?.photoUpdatedAt).toBeNull();
+    expect(snapshot.students.find((student) => student.id === gina.id)?.photoUpdatedAt).toBeNull();
+    expect(snapshot.students.find((student) => student.id === farhan.id)?.photoUpdatedAt).toBe(
+      versionIso,
+    );
+
+    const manifest = JSON.parse(
+      new TextDecoder().decode(r2Objects.get(`backups/${payload.backup.id}/manifest.json`)?.data),
+    ) as { photoRefs: Array<{ studentId: string; key: string }> };
+    expect(manifest.photoRefs.some((ref) => ref.studentId === citra.id)).toBe(false);
+    expect(manifest.photoRefs.some((ref) => ref.studentId === gina.id)).toBe(false);
+    const farhanRef = manifest.photoRefs.find((ref) => ref.studentId === farhan.id);
+    expect(farhanRef?.key.startsWith("backups/photo-store/stu-farhan__")).toBe(true);
+    expect(farhanRef ? r2Objects.has(farhanRef.key) : false).toBe(true);
+
+    const liveCitra = decodeFirestoreFields(docs.get(`students/${citra.id}`)?.fields ?? {}) as {
+      photoUpdatedAt?: string;
+    };
+    expect(liveCitra.photoUpdatedAt).toBe(versionIso);
+  });
 });

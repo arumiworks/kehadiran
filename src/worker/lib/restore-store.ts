@@ -404,21 +404,53 @@ async function resolveBackupPhotoRefs(options: {
   return refs;
 }
 
-async function restoreStudentPhotos(options: {
+const RESTORE_PHOTOS_MISSING_MESSAGE =
+  "Foto di cadangan tidak lengkap. Pemulihan dibatalkan. Data sekolah tidak diubah.";
+
+function restoreRolledBackMessage(safetyBackupId: string): string {
+  return `Pemulihan gagal. Data sekolah dikembalikan dari cadangan pengaman ${safetyBackupId}.`;
+}
+
+function restoreIncompleteMessage(safetyBackupId: string): string {
+  return (
+    "Pemulihan gagal. Data sekolah mungkin belum lengkap. " +
+    `Pulihkan cadangan pengaman ${safetyBackupId}.`
+  );
+}
+
+async function loadReadableBackupPhotoRefs(options: {
   storage: BackupStorage;
   backupId: string;
   manifest: BackupSummary;
-}): Promise<number> {
+}): Promise<Array<{ studentId: string; key: string }>> {
   const photoRefs = await resolveBackupPhotoRefs(options);
-  const restoredIds = new Set<string>();
-
   for (const ref of photoRefs) {
     const object = await options.storage.get(ref.key);
     if (!object) {
-      continue;
+      throw new RestoreError(RESTORE_PHOTOS_MISSING_MESSAGE, 400);
+    }
+    try {
+      await object.arrayBuffer();
+    } catch {
+      throw new RestoreError(RESTORE_PHOTOS_MISSING_MESSAGE, 400);
+    }
+  }
+  return photoRefs;
+}
+
+async function restoreStudentPhotos(
+  storage: BackupStorage,
+  photoRefs: ReadonlyArray<{ studentId: string; key: string }>,
+): Promise<number> {
+  const restoredIds = new Set<string>();
+
+  for (const ref of photoRefs) {
+    const object = await storage.get(ref.key);
+    if (!object) {
+      throw new Error(`Berkas foto cadangan hilang saat pemulihan: ${ref.studentId}`);
     }
     const body = await object.arrayBuffer();
-    await options.storage.put(buildR2Key("students", ref.studentId), body, {
+    await storage.put(buildR2Key("students", ref.studentId), body, {
       httpMetadata: {
         contentType: object.httpMetadata?.contentType ?? "application/octet-stream",
         cacheControl: getCacheControlForPrefix("students"),
@@ -427,13 +459,57 @@ async function restoreStudentPhotos(options: {
     restoredIds.add(ref.studentId);
   }
 
-  const liveKeys = await listR2Keys(options.storage, STUDENT_PHOTO_PREFIX);
+  const liveKeys = await listR2Keys(storage, STUDENT_PHOTO_PREFIX);
   const staleKeys = liveKeys.filter((key) => {
     const studentId = studentIdFromPhotoKey(key, STUDENT_PHOTO_PREFIX);
     return Boolean(studentId && !restoredIds.has(studentId));
   });
-  await deleteR2Keys(options.storage, staleKeys);
+  await deleteR2Keys(storage, staleKeys);
   return restoredIds.size;
+}
+
+async function applyRestoredSchoolData(options: {
+  firestore: FirestoreClient;
+  storage: BackupStorage;
+  snapshot: SchoolBackupSnapshot;
+  photoRefs: ReadonlyArray<{ studentId: string; key: string }>;
+  nowIso: string;
+}): Promise<number> {
+  const { writes, keepPaths } = collectSnapshotWrites(options.snapshot, options.nowIso);
+  await writeDocsInChunks(options.firestore, writes);
+  await deleteLiveDocsMissingFromSnapshot(options.firestore, keepPaths);
+  return restoreStudentPhotos(options.storage, options.photoRefs);
+}
+
+async function rollbackToSafetyBackup(options: {
+  firestore: FirestoreClient;
+  storage: BackupStorage;
+  safetyBackupId: string;
+  nowIso: string;
+}): Promise<never> {
+  try {
+    const loaded = await loadStoredBackup({
+      storage: options.storage,
+      backupId: options.safetyBackupId,
+    });
+    const photoRefs = await loadReadableBackupPhotoRefs({
+      storage: options.storage,
+      backupId: options.safetyBackupId,
+      manifest: loaded.manifest,
+    });
+    await applyRestoredSchoolData({
+      firestore: options.firestore,
+      storage: options.storage,
+      snapshot: loaded.snapshot,
+      photoRefs,
+      nowIso: options.nowIso,
+    });
+  } catch (error) {
+    console.error("Safety backup rollback failed:", error);
+    throw new RestoreError(restoreIncompleteMessage(options.safetyBackupId), 503);
+  }
+
+  throw new RestoreError(restoreRolledBackMessage(options.safetyBackupId), 503);
 }
 
 function nextSafetyBackupNow(now: Date, backupId: string): Date {
@@ -541,14 +617,31 @@ export async function restoreBackupSnapshot(options: {
       );
     }
 
-    const { writes, keepPaths } = collectSnapshotWrites(snapshot, now.toISOString());
-    await writeDocsInChunks(options.firestore, writes);
-    await deleteLiveDocsMissingFromSnapshot(options.firestore, keepPaths);
-    const photoCount = await restoreStudentPhotos({
+    const nowIso = now.toISOString();
+    const photoRefs = await loadReadableBackupPhotoRefs({
       storage: options.storage,
       backupId: options.backupId,
       manifest,
     });
+
+    let photoCount: number;
+    try {
+      photoCount = await applyRestoredSchoolData({
+        firestore: options.firestore,
+        storage: options.storage,
+        snapshot,
+        photoRefs,
+        nowIso,
+      });
+    } catch (error) {
+      console.error("Restore failed after school data writes started:", error);
+      throw await rollbackToSafetyBackup({
+        firestore: options.firestore,
+        storage: options.storage,
+        safetyBackupId,
+        nowIso,
+      });
+    }
 
     return {
       restoredBackupId: options.backupId,

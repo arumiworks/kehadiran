@@ -798,4 +798,175 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
       "foto-legacy-aisyah",
     );
   });
+
+  it("membatalkan pemulihan sebelum mengubah dokumen siswa bila berkas foto cadangan hilang", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    const current = readDoc<StudentRecord>("students/stu-aisyah");
+    expect(current).not.toBeNull();
+    putDoc("students/stu-aisyah", {
+      ...(current as StudentRecord),
+      photoUpdatedAt: "2026-08-01T00:00:00.000Z",
+    });
+    r2Objects.set("students/stu-aisyah", {
+      data: new TextEncoder().encode("foto-aisyah-fiktif").buffer,
+      metadata: { contentType: "image/jpeg" },
+    });
+
+    const created = await createBackup(adminHeaders);
+    const manifest = JSON.parse(
+      new TextDecoder().decode(r2Objects.get(`backups/${created.backup.id}/manifest.json`)?.data),
+    ) as { photoRefs?: Array<{ studentId: string; key: string }> };
+    const aisyahRef = manifest.photoRefs?.find((ref) => ref.studentId === "stu-aisyah");
+    expect(aisyahRef?.key).toBeTruthy();
+    r2Objects.delete(aisyahRef?.key ?? "");
+
+    putDoc("students/stu-aisyah", {
+      ...(readDoc<StudentRecord>("students/stu-aisyah") as StudentRecord),
+      name: "Citra Lestari",
+      nameLower: "citra lestari",
+      photoUpdatedAt: "2026-12-01T00:00:00.000Z",
+    });
+    const farhan: StudentRecord = {
+      id: "stu-farhan",
+      nisn: "0091234564",
+      nis: "1004",
+      name: "Farhan Nugroho",
+      nameLower: "farhan nugroho",
+      gender: "L",
+      birthDate: "2013-03-03",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: "2026/2027",
+      active: true,
+      lastAttendanceDate: null,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+      createdBy: "staff-admin-rina",
+      updatedBy: "staff-admin-rina",
+    };
+    putDoc(`students/${farhan.id}`, farhan as unknown as Record<string, unknown>);
+
+    const fetchBefore = globalThis.fetch;
+    let studentDocWrites = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+        );
+        const method = init?.method ?? "GET";
+        if (
+          url.hostname === "firestore.googleapis.com" &&
+          (method === "PATCH" || method === "DELETE") &&
+          /\/documents\/students\/[^/]+$/.test(decodeURIComponent(url.pathname))
+        ) {
+          studentDocWrites += 1;
+        }
+        return fetchBefore(input, init);
+      }),
+    );
+
+    vi.setSystemTime(new Date("2026-12-26T15:08:09.000Z"));
+    const restore = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restore.status).toBe(400);
+    const body = (await restore.json()) as { message: string };
+    expect(body.message).toContain("Pemulihan dibatalkan");
+    expect(body.message).toContain("Data sekolah tidak diubah");
+    expect(studentDocWrites).toBe(0);
+    expect(readDoc<StudentRecord>("students/stu-aisyah")?.name).toBe("Citra Lestari");
+    expect(readDoc<StudentRecord>("students/stu-farhan")?.name).toBe("Farhan Nugroho");
+    expect(docs.has("settings/restore")).toBe(false);
+    expect(r2Objects.has("backups/manual-20261226T150809Z/snapshot.json")).toBe(true);
+    expect(r2Objects.has(aisyahRef?.key ?? "")).toBe(false);
+  });
+
+  it("mengembalikan nama siswa dari cadangan pengaman bila pemulihan gagal setelah menulis", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    r2Objects.set("students/stu-aisyah", {
+      data: new TextEncoder().encode("foto-aisyah-fiktif").buffer,
+      metadata: { contentType: "image/jpeg" },
+    });
+    const created = await createBackup(adminHeaders);
+
+    putDoc("students/stu-aisyah", {
+      ...(readDoc<StudentRecord>("students/stu-aisyah") as StudentRecord),
+      name: "Salsa Amelia Putri",
+      nameLower: "salsa amelia putri",
+    });
+    const farhan: StudentRecord = {
+      id: "stu-farhan",
+      nisn: "0091234564",
+      nis: "1004",
+      name: "Farhan Nugroho",
+      nameLower: "farhan nugroho",
+      gender: "L",
+      birthDate: "2013-03-03",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: "2026/2027",
+      active: true,
+      lastAttendanceDate: null,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+      createdBy: "staff-admin-rina",
+      updatedBy: "staff-admin-rina",
+    };
+    putDoc(`students/${farhan.id}`, farhan as unknown as Record<string, unknown>);
+
+    const r2Bucket = env.STORAGE as R2Bucket;
+    const origPut = r2Bucket.put.bind(r2Bucket);
+    let studentPhotoPuts = 0;
+    r2Bucket.put = async (
+      key: string,
+      value: ArrayBuffer | ArrayBufferView | string,
+      opts?: R2PutOptions,
+    ) => {
+      if (key.startsWith("students/")) {
+        studentPhotoPuts += 1;
+        if (studentPhotoPuts === 1) {
+          throw new Error("forced photo write failure");
+        }
+      }
+      return origPut(key, value, opts);
+    };
+
+    vi.setSystemTime(new Date("2026-12-26T15:09:10.000Z"));
+    const restore = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restore.status).toBe(503);
+    const body = (await restore.json()) as { message: string };
+    expect(body.message).toContain("dikembalikan dari cadangan pengaman");
+    expect(body.message).toContain("manual-20261226T150910Z");
+    expect(readDoc<StudentRecord>("students/stu-aisyah")?.name).toBe("Salsa Amelia Putri");
+    expect(readDoc<StudentRecord>("students/stu-farhan")?.name).toBe("Farhan Nugroho");
+    expect(docs.has("settings/restore")).toBe(false);
+    expect(studentPhotoPuts).toBeGreaterThan(1);
+  });
 });
