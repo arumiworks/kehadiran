@@ -54,7 +54,7 @@ Use Node.js `>=26.0.0` and `pnpm >=12.0.0`. On Windows, enable symlinks before c
 
 ## GitHub and Cloudflare secrets
 
-These 13 secrets are stored in GitHub repository secrets for `akubapakmu/kehadiran` and are wired in `.github/workflows/deploy.yml`:
+These 13 secrets are stored in GitHub repository secrets for `arumiworks/kehadiran` and are wired in `.github/workflows/deploy.yml`:
 
 | Secret                                                                                                   | Location                        | Purpose                                                                                                                |
 | -------------------------------------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |

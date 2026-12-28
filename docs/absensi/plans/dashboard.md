@@ -29,6 +29,8 @@ Not included: lists of the most absent or most late students. That is personal d
 
 ## Look
 
+The shipped Beranda charts use lazy Recharts after ABS-33 (D-87). The Carbon chart sentence below is the original stage plan.
+
 - Use `@carbon/charts-react`, the chart library that belongs to Carbon. Version 1.27.28 accepts React 19 and has the Apache 2.0 licence. It is large, because it brings D3, so load it only on Beranda and after the figures.
 - Straight lines. A single day still shows its point.
 - Attendance colours from `DESIGN.md`. Izin, Sakit, Alfa, and Belum ada catatan need their own colours. Choose them in this stage, test them for colour blindness, and add them to `DESIGN.md`.

@@ -15,9 +15,9 @@ Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](de
 | D-09 | Active     | Browser camera scans NISN on laptop or phone; tables support sort and filter.                                                | [Full](decisions/D-01-D-40.md#d-09)  |
 | D-10 | Active     | JPG flyer is a one-day recap with logo, date, counts, and class summary (no names/NISN).                                     | [Full](decisions/D-01-D-40.md#d-10)  |
 | D-11 | Active     | PDF downloads follow staff roles (TU operational, headmaster recap, homeroom assigned class).                                | [Full](decisions/D-01-D-40.md#d-11)  |
-| D-12 | Active     | Duty teacher can enter NISN manually with reason with reason if camera/card fails; 1/day rule holds.                         | [Full](decisions/D-01-D-40.md#d-12)  |
+| D-12 | Active     | Duty teacher can enter NISN manually with reason if camera/card fails; 1/day rule holds.                                     | [Full](decisions/D-01-D-40.md#d-12)  |
 | D-13 | Active     | Use existing development Firebase project for local configuration.                                                           | [Full](decisions/D-01-D-40.md#d-13)  |
-| D-14 | Active     | Official repo is `akubapakmu/kehadiran` (now `arumiworks/kehadiran`) (now `arumiworks/kehadiran`), 1 prod env + local dev.   | [Full](decisions/D-01-D-40.md#d-14)  |
+| D-14 | Active     | Official repo is `akubapakmu/kehadiran` (now `arumiworks/kehadiran`), 1 prod env + local dev.                                | [Full](decisions/D-01-D-40.md#d-14)  |
 | D-15 | Active     | Backend stack: Hono, Zod, Hono RPC, Firestore REST + service account, Firebase Auth, and `jose`.                             | [Full](decisions/D-01-D-40.md#d-15)  |
 | D-16 | Updated    | Frontend core: React, Vite, TanStack Router/Query/Table, Tailwind CSS v4, RHF, Zod, Sonner (UI updated by D-87).             | [Full](decisions/D-01-D-40.md#d-16)  |
 | D-17 | Active     | One private R2 bucket per environment served via Worker (`school-assets/`, `exports/`, `imports/`, `students/`, `backups/`). | [Full](decisions/D-01-D-40.md#d-17)  |
