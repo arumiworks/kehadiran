@@ -9,6 +9,12 @@ A merge to `main` deploys straight to the school production Worker (`spensada-ke
 
 There is no pull-request preview (D-72).
 
+## Dependency updates (Dependabot)
+
+`.github/dependabot.yml` checks `github-actions` and `npm` dependencies weekly (minor and patch updates grouped per ecosystem, max 5 open PRs each, commit prefix `chore(deps)`). All third-party GitHub Actions in `.github/` are pinned to full commit SHAs.
+
+Dependabot pull requests deploy straight to production when merged into `main`, so the owner reviews and merges them deliberately rather than auto-merging.
+
 ## Post-deploy health check
 
 After `pnpm run cf:deploy -- --prebuilt` succeeds, Deploy reads the GitHub repository variable `PRODUCTION_URL` (the production base URL without a trailing slash or `/api/health`).

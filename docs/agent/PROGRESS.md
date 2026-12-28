@@ -2,7 +2,11 @@
 
 ## Current state
 
-- **AUD-01 (CI single-build Deploy & post-deploy health check):** Implemented on branch `chore/ci-single-build-healthcheck` from `main` (D-88).
+- **AUD-02 (SHA-pinned GitHub Actions & Dependabot):** Implemented on stacked branch `chore/pin-actions-dependabot` over PR #38 (`chore/ci-single-build-healthcheck`) per D-89.
+  - Pinned every `uses:` reference in `.github/workflows/` and `.github/actions/` to verified commit SHAs: `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1` (`v7.0.1`), `pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115` (`v6.1.1`), and `actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce` (`v7.2.0`).
+  - Added `.github/dependabot.yml` (weekly grouped minor+patch updates for `github-actions` and `npm`, `open-pull-requests-limit: 5`, commit prefix `chore(deps)`) and documented deliberate merging in `docs/deployment.md`.
+  - Verification: `grep -R "uses: .*@v" .github` returned 0 matches; `pnpm verify` passed (35/35 files, 210/210 tests).
+- **AUD-01 (CI single-build Deploy & post-deploy health check):** Implemented on branch `chore/ci-single-build-healthcheck` (PR #38) from `main` (D-88).
   - Created `.github/actions/setup/action.yml` (`pnpm/action-setup@v6`, `actions/setup-node@v7` with `node-version-file: .nvmrc`, `cache: pnpm`, `package-manager-cache: false`, and `pnpm install --frozen-lockfile`) and reused it in `test.yml` and `deploy.yml`.
   - Updated `package.json`: `"build": "vite build"` (confirmed clean `rm -rf .cloudflare dist && pnpm exec vite build` passes without `.cloudflare/types`), added `"verify:static": "pnpm lint && pnpm typecheck && pnpm test && pnpm visuals"`, updated `"verify": "pnpm verify:static && pnpm build"`, and fixed `"engines.pnpm"` to `">=12.0.0"`.
   - Consolidated `.github/workflows/deploy.yml` into a single `Verify and deploy` job (`timeout-minutes: 20`, `if: github.ref == 'refs/heads/main'`, `deploy-production` concurrency) running `pnpm verify:static` (no secrets), `pnpm build` (`R2_BUCKET_NAME` + `VITE_FIREBASE_*` only), `pnpm run cf:deploy -- --prebuilt`, and a post-deploy `/api/health` check via `vars.PRODUCTION_URL` (6 retries, 10s apart; warns and skips if unset). Removed `workflow_call` from `.github/workflows/test.yml` while keeping the `Lint, Typecheck, Test, and Build` job name.
