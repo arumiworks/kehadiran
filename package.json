@@ -6,11 +6,11 @@
   "packageManager": "pnpm@12.31.0",
   "engines": {
     "node": ">=26.0.0",
-    "pnpm": ">=10.0.0"
+    "pnpm": ">=12.0.0"
   },
   "scripts": {
     "dev": "vite",
-    "build": "cf workers types && vite build && tsc --noEmit",
+    "build": "vite build",
     "preview": "vite preview",
     "cf:types": "cf workers types",
     "typecheck": "cf workers types && tsc --noEmit",
@@ -19,7 +19,8 @@
     "format": "biome format --write .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm visuals && pnpm build",
+    "verify:static": "pnpm lint && pnpm typecheck && pnpm test && pnpm visuals",
+    "verify": "pnpm verify:static && pnpm build",
     "visuals": "node scripts/visuals-cli.ts",
     "visuals:index": "node scripts/visuals-cli.ts index",
     "visuals:prompt": "node scripts/visuals-cli.ts prompt",
