@@ -2,16 +2,21 @@ import ExcelJS from "exceljs";
 import { exportPKCS8, generateKeyPair } from "jose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseStudentImportWorkbook } from "@/lib/student-xlsx";
-import type {
-  ImportCommitResult,
-  ImportPreviewResult,
-  StudentListResponse,
-  StudentRecord,
+import {
+  type ImportCommitResult,
+  type ImportPreviewResult,
+  STUDENT_IMPORT_FORMULA_ERROR,
+  STUDENT_IMPORT_MAX_BYTES,
+  STUDENT_IMPORT_MAX_ROWS,
+  type StudentActivePeriod,
+  type StudentListResponse,
+  type StudentRecord,
 } from "../../shared/students.ts";
 import { app } from "../index.ts";
 import {
   clearGoogleTokenCache,
   decodeFirestoreFields,
+  encodeFirestoreFields,
   type FirestoreValue,
   type FirestoreWrite,
   type StructuredQuery,
@@ -455,6 +460,10 @@ describe("Students API (/api/students), transactional studentNisns, D-32 delete 
       birthDate?: string | null;
       classId: string;
       active: boolean;
+      parentWhatsapp?: string | null;
+      parentName?: string | null;
+      address?: string | null;
+      activePeriods?: StudentActivePeriod[];
     },
   ) {
     return app.request(
@@ -938,5 +947,660 @@ describe("Students API (/api/students), transactional studentNisns, D-32 delete 
     expect(byNisn.get("0081234563")?.active).toBe(false);
     // Baris error 91234577 tidak pernah tersimpan
     expect(byNisn.has("91234577")).toBe(false);
+  });
+
+  it("menyimpan dan memperbarui kontak orang tua, alamat, serta transisi activePeriods pada CRUD siswa", async () => {
+    const { tu } = await seedSchoolAndStaff();
+
+    // 1. Buat siswa aktif dengan nomor WA 08..., nama orang tua, alamat (15 Juli 2026 WIB)
+    const createActiveRes = await createStudentAsTu(tu, {
+      nisn: "0091234561",
+      nis: "2607001",
+      name: "Aisyah Putri Ramadhani",
+      gender: "P",
+      birthDate: "2013-05-14",
+      classId: "2026-2027_7a",
+      active: true,
+      parentWhatsapp: "0812-3456-7890",
+      parentName: "  Ibu   Lestari  ",
+      address: "  Jl. Muria Raya No. 8, Dawe  ",
+    });
+    expect(createActiveRes.status).toBe(201);
+    const aisyah = ((await createActiveRes.json()) as { student: StudentRecord }).student;
+    expect(aisyah.parentWhatsapp).toBe("6281234567890");
+    expect(aisyah.parentName).toBe("Ibu Lestari");
+    expect(aisyah.address).toBe("Jl. Muria Raya No. 8, Dawe");
+    expect(aisyah.activePeriods).toEqual([{ startDate: "2026-07-15", endDate: null }]);
+
+    // 2. Buat siswa nonaktif tanpa activePeriods eksplisit -> periode tertutup pada tanggal hari ini
+    const createInactiveRes = await createStudentAsTu(tu, {
+      nisn: "0091234562",
+      name: "Bima Prasetyo",
+      gender: "L",
+      classId: "2026-2027_7a",
+      active: false,
+    });
+    expect(createInactiveRes.status).toBe(201);
+    const bima = ((await createInactiveRes.json()) as { student: StudentRecord }).student;
+    expect(bima.parentWhatsapp).toBeNull();
+    expect(bima.parentName).toBeNull();
+    expect(bima.address).toBeNull();
+    expect(bima.activePeriods).toEqual([{ startDate: "2026-07-15", endDate: "2026-07-15" }]);
+
+    // 3. Validasi nomor WA tidak valid ditolak 400
+    const invalidWaRes = await createStudentAsTu(tu, {
+      nisn: "0091234563",
+      name: "Citra Lestari",
+      gender: "P",
+      classId: "2026-2027_7a",
+      active: true,
+      parentWhatsapp: "0211234567",
+    });
+    expect(invalidWaRes.status).toBe(400);
+
+    // 4. Nonaktifkan Aisyah pada 10 Agustus 2026 WIB -> menutup periode aktif terbuka
+    vi.setSystemTime(new Date("2026-08-10T02:00:00.000Z"));
+    const tuAugLogin = await app.request(
+      `${ORIGIN}/api/auth/username`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: ORIGIN },
+        body: JSON.stringify({ username: "siti.tu", password: "PasswordSiti123!" }),
+      },
+      env,
+    );
+    const tuAug = {
+      cookie: formatCookieHeader(extractCookies(tuAugLogin)),
+      csrf: ((await tuAugLogin.json()) as { csrfToken: string }).csrfToken,
+    };
+    const deactivateRes = await app.request(
+      `${ORIGIN}/api/students/${aisyah.id}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: tuAug.cookie,
+          "x-csrf-token": tuAug.csrf,
+          Origin: ORIGIN,
+        },
+        body: JSON.stringify({
+          active: false,
+          parentWhatsapp: "+62 813 9988 7766",
+          address: "",
+        }),
+      },
+      env,
+    );
+    expect(deactivateRes.status).toBe(200);
+    const deactivated = ((await deactivateRes.json()) as { student: StudentRecord }).student;
+    expect(deactivated.active).toBe(false);
+    expect(deactivated.parentWhatsapp).toBe("6281399887766");
+    expect(deactivated.parentName).toBe("Ibu Lestari");
+    expect(deactivated.address).toBeNull();
+    expect(deactivated.activePeriods).toEqual([{ startDate: "2026-07-15", endDate: "2026-08-10" }]);
+
+    // 5. Aktifkan kembali Aisyah pada 5 September 2026 WIB -> menambah periode terbuka baru
+    vi.setSystemTime(new Date("2026-09-05T02:00:00.000Z"));
+    const tuSepLogin = await app.request(
+      `${ORIGIN}/api/auth/username`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: ORIGIN },
+        body: JSON.stringify({ username: "siti.tu", password: "PasswordSiti123!" }),
+      },
+      env,
+    );
+    const tuSep = {
+      cookie: formatCookieHeader(extractCookies(tuSepLogin)),
+      csrf: ((await tuSepLogin.json()) as { csrfToken: string }).csrfToken,
+    };
+    const reactivateRes = await app.request(
+      `${ORIGIN}/api/students/${aisyah.id}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: tuSep.cookie,
+          "x-csrf-token": tuSep.csrf,
+          Origin: ORIGIN,
+        },
+        body: JSON.stringify({ active: true }),
+      },
+      env,
+    );
+    expect(reactivateRes.status).toBe(200);
+    const reactivated = ((await reactivateRes.json()) as { student: StudentRecord }).student;
+    expect(reactivated.active).toBe(true);
+    expect(reactivated.activePeriods).toEqual([
+      { startDate: "2026-07-15", endDate: "2026-08-10" },
+      { startDate: "2026-09-05", endDate: null },
+    ]);
+  });
+
+  it("membaca dokumen siswa lama Firestore tanpa activePeriods/kontak orang tua secara aman", async () => {
+    const { tu } = await seedSchoolAndStaff();
+
+    // Sisipkan dokumen siswa lama langsung di Firestore tanpa field ADP-P1
+    docs.set("students/legacy-active", {
+      fields: encodeFirestoreFields({
+        id: "legacy-active",
+        nisn: "0081111111",
+        nis: "2507011",
+        name: "Nadia Kartika",
+        nameLower: "nadia kartika",
+        gender: "P",
+        birthDate: "2012-06-11",
+        classId: "2026-2027_7a",
+        className: "7A",
+        academicYear: "2026/2027",
+        active: true,
+        lastAttendanceDate: null,
+        createdAt: "2026-07-15T01:00:00.000Z",
+        updatedAt: "2026-07-15T01:00:00.000Z",
+        createdBy: "admin-1",
+        updatedBy: "admin-1",
+      }),
+    });
+    docs.set("students/legacy-inactive", {
+      fields: encodeFirestoreFields({
+        id: "legacy-inactive",
+        nisn: "0081111112",
+        nis: null,
+        name: "Raka Mahendra",
+        nameLower: "raka mahendra",
+        gender: "L",
+        birthDate: null,
+        classId: "2026-2027_8b",
+        className: "8B",
+        academicYear: "2026/2027",
+        active: false,
+        lastAttendanceDate: null,
+        createdAt: "2026-07-15T01:00:00.000Z",
+        updatedAt: "2026-08-20T03:00:00.000Z",
+        createdBy: "admin-1",
+        updatedBy: "admin-1",
+      }),
+    });
+
+    const listRes = await app.request(
+      `${ORIGIN}/api/students?sort=nisn&dir=asc`,
+      { headers: { Cookie: tu.cookie } },
+      env,
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as StudentListResponse;
+    expect(listBody.students).toHaveLength(2);
+
+    const legacyActive = listBody.students.find((s) => s.id === "legacy-active");
+    expect(legacyActive).toMatchObject({
+      parentWhatsapp: null,
+      parentName: null,
+      address: null,
+      activePeriods: [{ startDate: "2026-07-15", endDate: null }],
+    });
+
+    const legacyInactive = listBody.students.find((s) => s.id === "legacy-inactive");
+    expect(legacyInactive).toMatchObject({
+      parentWhatsapp: null,
+      parentName: null,
+      address: null,
+      activePeriods: [{ startDate: "2026-07-15", endDate: "2026-08-20" }],
+    });
+  });
+
+  it("menolak Guru BK (counselor) dan Wakasek (vice_headmaster) dengan 403 pada seluruh rute mutasi & data siswa", async () => {
+    const { admin, tu } = await seedSchoolAndStaff();
+
+    const seededStudentRes = await createStudentAsTu(tu, {
+      nisn: "0091234561",
+      name: "Aisyah Putri Ramadhani",
+      gender: "P",
+      classId: "2026-2027_7a",
+      active: true,
+    });
+    const seededStudent = ((await seededStudentRes.json()) as { student: StudentRecord }).student;
+
+    const restrictedStaff = [
+      {
+        name: "Ratna Dewi, S.Pd.",
+        username: "ratna.bk",
+        password: "PasswordRatna123!",
+        roles: ["counselor"],
+      },
+      {
+        name: "Hendra Kusuma, M.Pd.",
+        username: "hendra.wakasek",
+        password: "PasswordHendra123!",
+        roles: ["vice_headmaster"],
+      },
+    ];
+
+    for (const staff of restrictedStaff) {
+      const createStaffRes = await app.request(
+        `${ORIGIN}/api/admin/staff`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: admin.cookie,
+            "x-csrf-token": admin.csrf,
+            Origin: ORIGIN,
+          },
+          body: JSON.stringify({
+            ...staff,
+            allowedGoogleEmail: "",
+            active: true,
+            homeroomClassName: "",
+          }),
+        },
+        env,
+      );
+      expect(createStaffRes.status).toBe(201);
+
+      const loginRes = await app.request(
+        `${ORIGIN}/api/auth/username`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Origin: ORIGIN },
+          body: JSON.stringify({ username: staff.username, password: staff.password }),
+        },
+        env,
+      );
+      expect(loginRes.status).toBe(200);
+      const cookie = formatCookieHeader(extractCookies(loginRes));
+      const csrf = ((await loginRes.json()) as { csrfToken: string }).csrfToken;
+
+      const getRes = await app.request(
+        `${ORIGIN}/api/students`,
+        { headers: { Cookie: cookie } },
+        env,
+      );
+      expect(getRes.status).toBe(403);
+
+      const postRes = await app.request(
+        `${ORIGIN}/api/students`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: cookie,
+            "x-csrf-token": csrf,
+            Origin: ORIGIN,
+          },
+          body: JSON.stringify({
+            nisn: "0099999991",
+            name: "Siswa Uji",
+            gender: "L",
+            classId: "2026-2027_7a",
+            active: true,
+          }),
+        },
+        env,
+      );
+      expect(postRes.status).toBe(403);
+
+      const patchRes = await app.request(
+        `${ORIGIN}/api/students/${seededStudent.id}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: cookie,
+            "x-csrf-token": csrf,
+            Origin: ORIGIN,
+          },
+          body: JSON.stringify({ name: "Nama Diubah" }),
+        },
+        env,
+      );
+      expect(patchRes.status).toBe(403);
+
+      const deleteRes = await app.request(
+        `${ORIGIN}/api/students/${seededStudent.id}`,
+        {
+          method: "DELETE",
+          headers: {
+            Cookie: cookie,
+            "x-csrf-token": csrf,
+            Origin: ORIGIN,
+          },
+        },
+        env,
+      );
+      expect(deleteRes.status).toBe(403);
+
+      const importPreviewRes = await app.request(
+        `${ORIGIN}/api/students/imports/preview`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: cookie,
+            "x-csrf-token": csrf,
+            Origin: ORIGIN,
+          },
+          body: JSON.stringify({
+            fileName: "uji.xlsx",
+            rows: [
+              {
+                rowNumber: 2,
+                nisn: "0099999992",
+                name: "Siswa Impor",
+                className: "7A",
+                gender: "L",
+              },
+            ],
+          }),
+        },
+        env,
+      );
+      expect(importPreviewRes.status).toBe(403);
+    }
+  });
+
+  it("mendukung impor 3 kolom baru dengan diff akurat, menolak rumus, dan menolak berkas >5 MB atau >2.000 baris", async () => {
+    const { tu } = await seedSchoolAndStaff();
+
+    // Seed Aisyah (akan diupdate 3 kolom baru + dinonaktifkan) & Bima (akan diimpor dengan payload lama 7 kolom tanpa menghapus field baru)
+    await createStudentAsTu(tu, {
+      nisn: "0091234561",
+      nis: "2607001",
+      name: "Aisyah Putri Ramadhani",
+      gender: "P",
+      birthDate: "2013-05-14",
+      classId: "2026-2027_7a",
+      active: true,
+      address: "Jl. Lama No. 1",
+      parentName: "Bapak Rahman",
+      parentWhatsapp: "081200001111",
+    });
+    await createStudentAsTu(tu, {
+      nisn: "0091234562",
+      nis: "2607002",
+      name: "Bima Prasetyo",
+      gender: "L",
+      birthDate: "2013-08-21",
+      classId: "2026-2027_7a",
+      active: true,
+      address: "Jl. Melati No. 5",
+      parentName: "Ibu Susi",
+      parentWhatsapp: "081255556666",
+    });
+
+    // 1. Batas ukuran file > 5 MB ditolak 400
+    const oversizeRes = await app.request(
+      `${ORIGIN}/api/students/imports/preview`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: tu.cookie,
+          "x-csrf-token": tu.csrf,
+          Origin: ORIGIN,
+        },
+        body: JSON.stringify({
+          fileName: "terlalu-besar.xlsx",
+          fileSizeBytes: STUDENT_IMPORT_MAX_BYTES + 1,
+          rows: [
+            {
+              rowNumber: 2,
+              nisn: "0081234564",
+              name: "Dimas Saputra",
+              className: "7A",
+              gender: "L",
+            },
+          ],
+        }),
+      },
+      env,
+    );
+    expect(oversizeRes.status).toBe(400);
+
+    // 2. Batas baris > 2.000 ditolak 400
+    const tooManyRows = Array.from({ length: STUDENT_IMPORT_MAX_ROWS + 1 }, (_, index) => ({
+      rowNumber: index + 2,
+      nisn: String(1000000000 + index),
+      name: `Siswa Uji ${index + 1}`,
+      className: "7A",
+      gender: "L",
+    }));
+    const overRowsRes = await app.request(
+      `${ORIGIN}/api/students/imports/preview`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: tu.cookie,
+          "x-csrf-token": tu.csrf,
+          Origin: ORIGIN,
+        },
+        body: JSON.stringify({
+          fileName: "terlalu-banyak.xlsx",
+          rows: tooManyRows,
+        }),
+      },
+      env,
+    );
+    expect(overRowsRes.status).toBe(400);
+
+    // 3. Pratinjau gabungan: baris baru dengan +62 (bukan rumus), update 3 kolom baru, payload 7 kolom lama (unchanged),
+    //    baris error rumus via formulaColumns, baris error rumus via awalan "=", dan nomor WA tidak valid
+    vi.setSystemTime(new Date("2026-08-12T02:00:00.000Z"));
+    const tuAugImportLogin = await app.request(
+      `${ORIGIN}/api/auth/username`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: ORIGIN },
+        body: JSON.stringify({ username: "siti.tu", password: "PasswordSiti123!" }),
+      },
+      env,
+    );
+    const tuAugImport = {
+      cookie: formatCookieHeader(extractCookies(tuAugImportLogin)),
+      csrf: ((await tuAugImportLogin.json()) as { csrfToken: string }).csrfToken,
+    };
+    const previewRes = await app.request(
+      `${ORIGIN}/api/students/imports/preview`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: tuAugImport.cookie,
+          "x-csrf-token": tuAugImport.csrf,
+          Origin: ORIGIN,
+        },
+        body: JSON.stringify({
+          fileName: "impor-10-kolom.xlsx",
+          fileSizeBytes: 1024 * 64,
+          rows: [
+            // Baris 2: NEW dengan awalan "+62" pada WA -> valid, BUKAN rumus
+            {
+              rowNumber: 2,
+              nisn: "0081234564",
+              nis: "2509004",
+              name: "Dimas Saputra",
+              className: "7A",
+              gender: "L",
+              birthDate: "2012-04-19",
+              status: "Aktif",
+              address: "Jl. Kudus Baru No. 12",
+              parentName: "Bapak Wahyu",
+              parentWhatsapp: "+62 812-3456-7890",
+            },
+            // Baris 3: UPDATE Aisyah pada 3 kolom baru + status Nonaktif
+            {
+              rowNumber: 3,
+              nisn: "0091234561",
+              nis: "2607001",
+              name: "Aisyah Putri Ramadhani",
+              className: "7A",
+              gender: "P",
+              birthDate: "2013-05-14",
+              status: "Nonaktif",
+              address: "Jl. Baru No. 99",
+              parentName: "Ibu Rahman",
+              parentWhatsapp: "(0813) 4567.8901",
+            },
+            // Baris 4: UNCHANGED Bima (lembar lama 7 kolom tanpa address/parentName/parentWhatsapp -> tidak menghapus data lama)
+            {
+              rowNumber: 4,
+              nisn: "0091234562",
+              nis: "2607002",
+              name: "Bima Prasetyo",
+              className: "7A",
+              gender: "L",
+              birthDate: "2013-08-21",
+              status: "Aktif",
+            },
+            // Baris 5: ERROR rumus via formulaColumns
+            {
+              rowNumber: 5,
+              nisn: "0081234565",
+              name: "Fajar Nugroho",
+              className: "7A",
+              gender: "L",
+              formulaColumns: ["name"],
+            },
+            // Baris 6: ERROR rumus via nilai sel diawali "="
+            {
+              rowNumber: 6,
+              nisn: "0081234566",
+              name: "Gita Permata",
+              className: "7A",
+              gender: "P",
+              address: '=HYPERLINK("https://contoh.id","Klik")',
+            },
+            // Baris 7: ERROR nomor WA tidak valid
+            {
+              rowNumber: 7,
+              nisn: "0081234567",
+              name: "Hadi Wijaya",
+              className: "7A",
+              gender: "L",
+              parentWhatsapp: "0215551234",
+            },
+          ],
+        }),
+      },
+      env,
+    );
+    expect(previewRes.status).toBe(200);
+    const preview = (await previewRes.json()) as ImportPreviewResult;
+    expect(preview.summary).toEqual({
+      totalRows: 6,
+      newCount: 1,
+      updateCount: 1,
+      unchangedCount: 1,
+      errorCount: 3,
+    });
+
+    const newRow = preview.rows.find((r) => r.rowNumber === 2);
+    expect(newRow?.status).toBe("new");
+    expect(newRow?.normalized).toMatchObject({
+      address: "Jl. Kudus Baru No. 12",
+      parentName: "Bapak Wahyu",
+      parentWhatsapp: "6281234567890",
+    });
+
+    const updateRow = preview.rows.find((r) => r.rowNumber === 3);
+    expect(updateRow?.status).toBe("update");
+    expect(updateRow?.diffs).toEqual([
+      { field: "active", label: "Status Aktif", before: "Aktif", after: "Nonaktif" },
+      { field: "address", label: "Alamat", before: "Jl. Lama No. 1", after: "Jl. Baru No. 99" },
+      {
+        field: "parentName",
+        label: "Nama Orang Tua/Wali",
+        before: "Bapak Rahman",
+        after: "Ibu Rahman",
+      },
+      {
+        field: "parentWhatsapp",
+        label: "Nomor WA Orang Tua/Wali",
+        before: "6281200001111",
+        after: "6281345678901",
+      },
+    ]);
+
+    const legacyUnchangedRow = preview.rows.find((r) => r.rowNumber === 4);
+    expect(legacyUnchangedRow?.status).toBe("unchanged");
+
+    const formulaColRow = preview.rows.find((r) => r.rowNumber === 5);
+    expect(formulaColRow?.status).toBe("error");
+    expect(formulaColRow?.errors).toContain(STUDENT_IMPORT_FORMULA_ERROR);
+    expect(formulaColRow?.errors).toContain(
+      "Sel berisi rumus. Salin sebagai nilai, lalu unggah lagi.",
+    );
+
+    const formulaPrefixRow = preview.rows.find((r) => r.rowNumber === 6);
+    expect(formulaPrefixRow?.status).toBe("error");
+    expect(formulaPrefixRow?.errors).toContain(
+      "Sel berisi rumus. Salin sebagai nilai, lalu unggah lagi.",
+    );
+
+    const invalidWaRow = preview.rows.find((r) => r.rowNumber === 7);
+    expect(invalidWaRow?.status).toBe("error");
+
+    // 4. Commit impor dan pastikan seluruh field baru + activePeriods tersimpan di Firestore
+    const commitRes = await app.request(
+      `${ORIGIN}/api/students/imports/${preview.importId}/commit`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: tuAugImport.cookie,
+          "x-csrf-token": tuAugImport.csrf,
+          Origin: ORIGIN,
+        },
+        body: JSON.stringify({ updateNisns: ["0091234561"] }),
+      },
+      env,
+    );
+    expect(commitRes.status).toBe(200);
+    const commitResult = (await commitRes.json()) as ImportCommitResult;
+    expect(commitResult).toMatchObject({
+      createdCount: 1,
+      updatedCount: 1,
+      skippedUpdateCount: 0,
+      unchangedCount: 1,
+      errorCount: 3,
+      conflicts: [],
+    });
+
+    const finalListRes = await app.request(
+      `${ORIGIN}/api/students?sort=nisn&dir=asc`,
+      { headers: { Cookie: tuAugImport.cookie } },
+      env,
+    );
+    const finalList = (await finalListRes.json()) as StudentListResponse;
+    const byNisn = new Map(finalList.students.map((s) => [s.nisn, s]));
+
+    expect(byNisn.get("0081234564")).toMatchObject({
+      name: "Dimas Saputra",
+      address: "Jl. Kudus Baru No. 12",
+      parentName: "Bapak Wahyu",
+      parentWhatsapp: "6281234567890",
+      active: true,
+      activePeriods: [{ startDate: "2026-08-12", endDate: null }],
+    });
+
+    expect(byNisn.get("0091234561")).toMatchObject({
+      address: "Jl. Baru No. 99",
+      parentName: "Ibu Rahman",
+      parentWhatsapp: "6281345678901",
+      active: false,
+      activePeriods: [{ startDate: "2026-07-15", endDate: "2026-08-12" }],
+    });
+
+    // Bima tidak berubah dan field lamanya tetap utuh
+    expect(byNisn.get("0091234562")).toMatchObject({
+      address: "Jl. Melati No. 5",
+      parentName: "Ibu Susi",
+      parentWhatsapp: "6281255556666",
+    });
+
+    // Baris rumus & error tidak tersimpan
+    expect(byNisn.has("0081234565")).toBe(false);
+    expect(byNisn.has("0081234566")).toBe(false);
+    expect(byNisn.has("0081234567")).toBe(false);
   });
 });

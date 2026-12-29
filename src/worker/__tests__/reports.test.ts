@@ -954,4 +954,355 @@ describe("Reports API (/api/reports/attendance) rekap kehadiran", () => {
     expect((future.body as AttendanceReportResponse).rows).toEqual([]);
     expect((future.body as AttendanceReportResponse).totals.unrecorded).toBe(0);
   });
+
+  it("menegakkan RBAC 7 peran penuh untuk Guru BK, Wakasek, dan TU lintas laporan, dasbor, absensi, ekspor, dan siswa (ADP-P1)", async () => {
+    // Seed Aisyah (7A) recorded, Bima (7A) unrecorded, Dimas (8B) recorded
+    const aisyah = makeEntry({
+      studentId: "stu-aisyah",
+      nisn: "0091234561",
+      studentName: "Aisyah Putri Ramadhani",
+      classId: "2026-2027_7a",
+      className: "7A",
+      status: "present",
+      dateKey: "2026-08-17",
+    });
+    const dimas = makeEntry({
+      studentId: "stu-dimas",
+      nisn: "0081234564",
+      studentName: "Dimas Saputra",
+      classId: "2026-2027_8b",
+      className: "8B",
+      status: "late",
+      dateKey: "2026-08-17",
+    });
+    putDoc(
+      "attendanceDays/2026-08-17/entries/stu-aisyah",
+      aisyah as unknown as Record<string, unknown>,
+    );
+    putDoc(
+      "attendanceDays/2026-08-17/entries/stu-dimas",
+      dimas as unknown as Record<string, unknown>,
+    );
+
+    const storedExports = new Map<string, ArrayBuffer>();
+    env = {
+      ...env,
+      STORAGE: {
+        put: async (key: string, value: ArrayBuffer) => {
+          storedExports.set(key, value);
+          return { key } as unknown as R2Object;
+        },
+      } as unknown as R2Bucket,
+    };
+
+    const counselorHeaders = await makeStaffAuthHeaders({
+      uid: "staff-bk-dewi",
+      name: "Dewi Anggraini, S.Pd.",
+      username: "dewi.bk",
+      roles: ["counselor"],
+    });
+    const viceHeadHeaders = await makeStaffAuthHeaders({
+      uid: "staff-wakasek-hendra",
+      name: "Hendra Gunawan, M.Pd.",
+      username: "hendra.wakasek",
+      roles: ["vice_headmaster"],
+    });
+    const tuHeaders = await makeStaffAuthHeaders({
+      uid: "staff-tu-siti",
+      name: "Siti Rahmawati",
+      username: "siti.tu",
+      roles: ["tu"],
+    });
+
+    // 1. Counselor (Guru BK): school-wide reports, dashboard, attendance list, correction, absence, exports
+    const bkReport = await getReport(counselorHeaders, "dateKey=2026-08-17");
+    expect(bkReport.status).toBe(200);
+    expect((bkReport.body as AttendanceReportResponse).visibleClasses).toHaveLength(2);
+
+    const bkDashboard = await app.request(
+      `${ORIGIN}/api/dashboard`,
+      { method: "GET", headers: { Cookie: counselorHeaders.Cookie ?? "" } },
+      env,
+    );
+    expect(bkDashboard.status).toBe(200);
+    expect((await bkDashboard.json()) as { scope: string }).toMatchObject({ scope: "school" });
+
+    const bkAttendanceList = await app.request(
+      `${ORIGIN}/api/attendance?dateKey=2026-08-17`,
+      { method: "GET", headers: { Cookie: counselorHeaders.Cookie ?? "" } },
+      env,
+    );
+    expect(bkAttendanceList.status).toBe(200);
+    const bkListBody = (await bkAttendanceList.json()) as {
+      canCorrectAny: boolean;
+      visibleClasses: Array<{ classId: string }>;
+      rows: Array<{
+        studentId: string;
+        kind: string;
+        canCorrect: boolean;
+        canRecordAbsence?: boolean;
+      }>;
+    };
+    expect(bkListBody.visibleClasses).toHaveLength(2);
+    expect(bkListBody.canCorrectAny).toBe(true);
+    expect(bkListBody.rows.find((r) => r.studentId === "stu-dimas")?.canCorrect).toBe(true);
+    expect(bkListBody.rows.find((r) => r.studentId === "stu-bima")?.canRecordAbsence).toBe(true);
+
+    // Counselor can correct existing entry in any class (8B) and record absence for unrecorded student (7A)
+    const bkCorrect = await app.request(
+      `${ORIGIN}/api/attendance/2026-08-17/stu-dimas`,
+      {
+        method: "PATCH",
+        headers: counselorHeaders,
+        body: JSON.stringify({
+          status: "excused",
+          reason: "Konfirmasi pendampingan BK bersama orang tua.",
+        }),
+      },
+      env,
+    );
+    expect(bkCorrect.status).toBe(200);
+
+    const bkAbsence = await app.request(
+      `${ORIGIN}/api/attendance/2026-08-17/stu-bima/absence`,
+      {
+        method: "POST",
+        headers: counselorHeaders,
+        body: JSON.stringify({
+          status: "sick",
+          reason: "Surat keterangan sakit diterima ruang BK.",
+        }),
+      },
+      env,
+    );
+    expect(bkAbsence.status).toBe(201);
+
+    // Counselor exports: recap_pdf & all-classes flyer_jpg allowed; students_pdf & classes_pdf denied 403
+    const bkFlyerExport = await app.request(
+      `${ORIGIN}/api/exports?kind=flyer_jpg&dateKey=2026-08-17&filename=flyer-sekolah.jpg`,
+      {
+        method: "POST",
+        headers: {
+          ...counselorHeaders,
+          "Content-Type": "image/jpeg",
+        },
+        body: new Uint8Array([255, 216, 255, 217]),
+      },
+      env,
+    );
+    expect(bkFlyerExport.status).toBe(201);
+
+    const bkStudentsPdfDenied = await app.request(
+      `${ORIGIN}/api/exports?kind=students_pdf&dateKey=2026-08-17&filename=siswa.pdf`,
+      {
+        method: "POST",
+        headers: {
+          ...counselorHeaders,
+          "Content-Type": "application/pdf",
+        },
+        body: new Uint8Array([37, 80, 68, 70]),
+      },
+      env,
+    );
+    expect(bkStudentsPdfDenied.status).toBe(403);
+
+    // Counselor denied 403 on scan, manual, roster, students edit/list, admin
+    for (const req of [
+      app.request(
+        `${ORIGIN}/api/attendance/today`,
+        { method: "GET", headers: { Cookie: counselorHeaders.Cookie ?? "" } },
+        env,
+      ),
+      app.request(
+        `${ORIGIN}/api/attendance/roster`,
+        { method: "GET", headers: { Cookie: counselorHeaders.Cookie ?? "" } },
+        env,
+      ),
+      app.request(
+        `${ORIGIN}/api/attendance/scans`,
+        {
+          method: "POST",
+          headers: counselorHeaders,
+          body: JSON.stringify({ nisn: "0091234561" }),
+        },
+        env,
+      ),
+      app.request(
+        `${ORIGIN}/api/attendance/manual`,
+        {
+          method: "POST",
+          headers: counselorHeaders,
+          body: JSON.stringify({ nisn: "0091234561", reason: "Kartu hilang di rumah." }),
+        },
+        env,
+      ),
+      app.request(
+        `${ORIGIN}/api/students`,
+        { method: "GET", headers: { Cookie: counselorHeaders.Cookie ?? "" } },
+        env,
+      ),
+      app.request(
+        `${ORIGIN}/api/admin/settings`,
+        { method: "GET", headers: { Cookie: counselorHeaders.Cookie ?? "" } },
+        env,
+      ),
+    ]) {
+      const res = await req;
+      expect(res.status).toBe(403);
+    }
+
+    // 2. Vice headmaster (Wakasek): school-wide read-only parity with headmaster
+    const wakasekReport = await getReport(viceHeadHeaders, "dateKey=2026-08-17");
+    expect(wakasekReport.status).toBe(200);
+    expect((wakasekReport.body as AttendanceReportResponse).visibleClasses).toHaveLength(2);
+
+    const wakasekDashboard = await app.request(
+      `${ORIGIN}/api/dashboard`,
+      { method: "GET", headers: { Cookie: viceHeadHeaders.Cookie ?? "" } },
+      env,
+    );
+    expect(wakasekDashboard.status).toBe(200);
+    expect((await wakasekDashboard.json()) as { scope: string }).toMatchObject({ scope: "school" });
+
+    const wakasekAttendance = await app.request(
+      `${ORIGIN}/api/attendance?dateKey=2026-08-17`,
+      { method: "GET", headers: { Cookie: viceHeadHeaders.Cookie ?? "" } },
+      env,
+    );
+    expect(wakasekAttendance.status).toBe(200);
+    const wakasekListBody = (await wakasekAttendance.json()) as {
+      canCorrectAny: boolean;
+      visibleClasses: Array<{ classId: string }>;
+    };
+    expect(wakasekListBody.visibleClasses).toHaveLength(2);
+    expect(wakasekListBody.canCorrectAny).toBe(false);
+
+    const wakasekFlyerExport = await app.request(
+      `${ORIGIN}/api/exports?kind=flyer_jpg&dateKey=2026-08-17&filename=flyer-wakasek.jpg`,
+      {
+        method: "POST",
+        headers: {
+          ...viceHeadHeaders,
+          "Content-Type": "image/jpeg",
+        },
+        body: new Uint8Array([255, 216, 255, 217]),
+      },
+      env,
+    );
+    expect(wakasekFlyerExport.status).toBe(201);
+
+    // Vice headmaster denied 403 on correction, absence, scan, manual, students, students_pdf, admin
+    for (const req of [
+      app.request(
+        `${ORIGIN}/api/attendance/2026-08-17/stu-aisyah`,
+        {
+          method: "PATCH",
+          headers: viceHeadHeaders,
+          body: JSON.stringify({ status: "late", reason: "Percobaan koreksi wakasek." }),
+        },
+        env,
+      ),
+      app.request(
+        `${ORIGIN}/api/attendance/2026-08-17/stu-bima/absence`,
+        {
+          method: "POST",
+          headers: viceHeadHeaders,
+          body: JSON.stringify({ status: "absent", reason: "Percobaan catat alfa." }),
+        },
+        env,
+      ),
+      app.request(
+        `${ORIGIN}/api/attendance/2026-08-17/absences`,
+        {
+          method: "POST",
+          headers: viceHeadHeaders,
+          body: JSON.stringify({
+            studentIds: ["stu-bima"],
+            status: "absent",
+            reason: "Percobaan massal.",
+          }),
+        },
+        env,
+      ),
+      app.request(
+        `${ORIGIN}/api/attendance/scans`,
+        {
+          method: "POST",
+          headers: viceHeadHeaders,
+          body: JSON.stringify({ nisn: "0091234561" }),
+        },
+        env,
+      ),
+      app.request(
+        `${ORIGIN}/api/students`,
+        { method: "GET", headers: { Cookie: viceHeadHeaders.Cookie ?? "" } },
+        env,
+      ),
+      app.request(
+        `${ORIGIN}/api/exports?kind=classes_pdf&dateKey=2026-08-17&filename=kelas.pdf`,
+        {
+          method: "POST",
+          headers: { ...viceHeadHeaders, "Content-Type": "application/pdf" },
+          body: new Uint8Array([37, 80, 68, 70]),
+        },
+        env,
+      ),
+      app.request(
+        `${ORIGIN}/api/admin/settings`,
+        { method: "GET", headers: { Cookie: viceHeadHeaders.Cookie ?? "" } },
+        env,
+      ),
+    ]) {
+      const res = await req;
+      expect(res.status).toBe(403);
+    }
+
+    // 3. TU remains denied 403 on attendance correction and unrecorded absence
+    const tuAttendance = await app.request(
+      `${ORIGIN}/api/attendance?dateKey=2026-08-17`,
+      { method: "GET", headers: { Cookie: tuHeaders.Cookie ?? "" } },
+      env,
+    );
+    expect(tuAttendance.status).toBe(200);
+    expect((await tuAttendance.json()) as { canCorrectAny: boolean }).toMatchObject({
+      canCorrectAny: false,
+    });
+
+    for (const req of [
+      app.request(
+        `${ORIGIN}/api/attendance/2026-08-17/stu-aisyah`,
+        {
+          method: "PATCH",
+          headers: tuHeaders,
+          body: JSON.stringify({ status: "late", reason: "Percobaan koreksi TU." }),
+        },
+        env,
+      ),
+      app.request(
+        `${ORIGIN}/api/attendance/2026-08-17/stu-bima/absence`,
+        {
+          method: "POST",
+          headers: tuHeaders,
+          body: JSON.stringify({ status: "absent", reason: "Percobaan catat alfa TU." }),
+        },
+        env,
+      ),
+      app.request(
+        `${ORIGIN}/api/attendance/2026-08-17/absences`,
+        {
+          method: "POST",
+          headers: tuHeaders,
+          body: JSON.stringify({
+            studentIds: ["stu-bima"],
+            status: "absent",
+            reason: "Percobaan massal TU.",
+          }),
+        },
+        env,
+      ),
+    ]) {
+      const res = await req;
+      expect(res.status).toBe(403);
+    }
+  });
 });

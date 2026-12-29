@@ -3,7 +3,9 @@ import { z } from "zod";
 export const STAFF_ROLES = [
   "admin",
   "headmaster",
+  "vice_headmaster",
   "tu",
+  "counselor",
   "duty_teacher",
   "homeroom_teacher",
 ] as const;
@@ -14,10 +16,144 @@ export type StaffRole = z.infer<typeof StaffRoleSchema>;
 export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   admin: "Admin",
   headmaster: "Kepala Sekolah",
+  vice_headmaster: "Wakasek",
   tu: "Tata Usaha (TU)",
+  counselor: "Guru BK",
   duty_teacher: "Guru Piket",
   homeroom_teacher: "Wali Kelas",
 };
+
+export const ROLE_CAPABILITY_GROUPS = {
+  scan: ["admin", "duty_teacher"] as const satisfies readonly StaffRole[],
+  viewAttendance: [
+    "admin",
+    "tu",
+    "headmaster",
+    "vice_headmaster",
+    "counselor",
+    "homeroom_teacher",
+  ] as const satisfies readonly StaffRole[],
+  viewAttendanceSchoolWide: [
+    "admin",
+    "tu",
+    "headmaster",
+    "vice_headmaster",
+    "counselor",
+  ] as const satisfies readonly StaffRole[],
+  correctAttendance: [
+    "admin",
+    "counselor",
+    "homeroom_teacher",
+  ] as const satisfies readonly StaffRole[],
+  correctAttendanceSchoolWide: ["admin", "counselor"] as const satisfies readonly StaffRole[],
+  verifyLeave: ["admin", "counselor", "homeroom_teacher"] as const satisfies readonly StaffRole[],
+  verifyLeaveSchoolWide: ["admin", "counselor"] as const satisfies readonly StaffRole[],
+  viewReports: [
+    "admin",
+    "tu",
+    "headmaster",
+    "vice_headmaster",
+    "counselor",
+    "homeroom_teacher",
+  ] as const satisfies readonly StaffRole[],
+  viewReportsSchoolWide: [
+    "admin",
+    "tu",
+    "headmaster",
+    "vice_headmaster",
+    "counselor",
+  ] as const satisfies readonly StaffRole[],
+  manageStudents: ["admin", "tu"] as const satisfies readonly StaffRole[],
+  manageAdmin: ["admin"] as const satisfies readonly StaffRole[],
+  restoreBackup: ["admin"] as const satisfies readonly StaffRole[],
+} as const;
+
+export function hasAnyStaffRole(
+  roles: readonly StaffRole[],
+  allowed: readonly StaffRole[],
+): boolean {
+  return roles.some((role) => allowed.includes(role));
+}
+
+export function canScanByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.scan);
+}
+
+export function canViewAttendanceByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.viewAttendance);
+}
+
+export function hasSchoolWideAttendanceViewByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.viewAttendanceSchoolWide);
+}
+
+export function canCorrectAttendanceByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.correctAttendance);
+}
+
+export function hasSchoolWideAttendanceCorrectionByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.correctAttendanceSchoolWide);
+}
+
+export function canVerifyLeaveByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.verifyLeave);
+}
+
+export function hasSchoolWideLeaveVerifyByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.verifyLeaveSchoolWide);
+}
+
+export function canViewReportsByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.viewReports);
+}
+
+export function hasSchoolWideReportsByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.viewReportsSchoolWide);
+}
+
+export function canManageStudentsByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.manageStudents);
+}
+
+export function canManageAdminByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.manageAdmin);
+}
+
+export function canRestoreBackupByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.restoreBackup);
+}
+
+export interface RoleCapabilities {
+  canScan: boolean;
+  canViewAttendance: boolean;
+  hasSchoolWideAttendanceView: boolean;
+  canCorrectAttendance: boolean;
+  hasSchoolWideAttendanceCorrection: boolean;
+  canVerifyLeave: boolean;
+  hasSchoolWideLeaveVerify: boolean;
+  canViewReports: boolean;
+  hasSchoolWideReports: boolean;
+  canManageStudents: boolean;
+  canManageAdmin: boolean;
+  canRestoreBackup: boolean;
+}
+
+export function getRoleCapabilities(roles: readonly StaffRole[]): RoleCapabilities {
+  return {
+    canScan: canScanByRole(roles),
+    canViewAttendance: canViewAttendanceByRole(roles),
+    hasSchoolWideAttendanceView: hasSchoolWideAttendanceViewByRole(roles),
+    canCorrectAttendance: canCorrectAttendanceByRole(roles),
+    hasSchoolWideAttendanceCorrection: hasSchoolWideAttendanceCorrectionByRole(roles),
+    canVerifyLeave: canVerifyLeaveByRole(roles),
+    hasSchoolWideLeaveVerify: hasSchoolWideLeaveVerifyByRole(roles),
+    canViewReports: canViewReportsByRole(roles),
+    hasSchoolWideReports: hasSchoolWideReportsByRole(roles),
+    canManageStudents: canManageStudentsByRole(roles),
+    canManageAdmin: canManageAdminByRole(roles),
+    canRestoreBackup: canRestoreBackupByRole(roles),
+  };
+}
 
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export const WeekdaySchema = z.enum(WEEKDAYS);
@@ -170,6 +306,7 @@ export const BackupCountsSchema = z.object({
   classes: z.number().int().nonnegative(),
   classAssignments: z.number().int().nonnegative(),
   holidays: z.number().int().nonnegative(),
+  schoolYears: z.number().int().nonnegative().optional(),
   attendanceEntries: z.number().int().nonnegative(),
   attendanceChanges: z.number().int().nonnegative(),
   photos: z.number().int().nonnegative().optional(),

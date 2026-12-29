@@ -7,7 +7,13 @@ import type {
   BackupRestoreResponse,
 } from "../../shared/backups.ts";
 import type { StaffRole } from "../../shared/domain.ts";
-import { DEFAULT_SCHOOL_SETTINGS, type HolidayEntry } from "../../shared/schemas.ts";
+import {
+  DEFAULT_PRIVACY_NOTICE_TEXT,
+  DEFAULT_SCHOOL_SETTINGS,
+  type HolidayEntry,
+  type SchoolSettings,
+  type SchoolYearRecord,
+} from "../../shared/schemas.ts";
 import type { ClassRecord, StudentNisnIndexDoc, StudentRecord } from "../../shared/students.ts";
 import { app } from "../index.ts";
 import type { StoredClassAssignmentDoc, StoredStaffDoc } from "../lib/auth.ts";
@@ -968,5 +974,351 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
     expect(readDoc<StudentRecord>("students/stu-farhan")?.name).toBe("Farhan Nugroho");
     expect(docs.has("settings/restore")).toBe(false);
     expect(studentPhotoPuts).toBeGreaterThan(1);
+  });
+
+  it("menolak pratinjau dan pemulihan untuk Guru BK dan Wakasek (ADP-P1 RBAC)", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+    const created = await createBackup(adminHeaders);
+
+    const deniedRoles: Array<{ uid: string; name: string; username: string; roles: StaffRole[] }> =
+      [
+        {
+          uid: "staff-bk-dewi",
+          name: "Dewi Anggraini, S.Pd.",
+          username: "dewi.bk",
+          roles: ["counselor"],
+        },
+        {
+          uid: "staff-wakasek-hendra",
+          name: "Hendra Gunawan, M.Pd.",
+          username: "hendra.wakasek",
+          roles: ["vice_headmaster"],
+        },
+      ];
+
+    for (const staff of deniedRoles) {
+      const headers = await makeStaffAuthHeaders(staff);
+      const preview = await app.request(
+        `${ORIGIN}/api/admin/backups/${created.backup.id}/restore-preview`,
+        { method: "GET", headers: { Cookie: headers.Cookie ?? "" } },
+        env,
+      );
+      expect(preview.status).toBe(403);
+
+      const restore = await app.request(
+        `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+        },
+        env,
+      );
+      expect(restore.status).toBe(403);
+    }
+  });
+
+  it("mencadangkan dan memulihkan schoolYears, pengaturan lanjutan, NIP staf, dan kontak/activePeriods siswa (ADP-P1)", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    // Enrich staff with NIP
+    const adminDoc = readDoc<StoredStaffDoc>("staff/staff-admin-rina") as StoredStaffDoc;
+    putDoc("staff/staff-admin-rina", {
+      ...adminDoc,
+      nip: "19850101 201001 2 001",
+    });
+
+    // Enrich settings/school with extended fields
+    putDoc("settings/school", {
+      ...DEFAULT_SCHOOL_SETTINGS,
+      schoolName: SCHOOL_NAME,
+      schoolAddress: "Jl. Piji Dawe No. 10, Kudus",
+      schoolCity: "Kabupaten Kudus",
+      activeSchoolYearId: "2026-2027",
+      privacyNoticeText: "Pemberitahuan privasi sekolah uji coba.",
+      retentionPolicyStatus: "hold_until_policy",
+    });
+
+    // Seed schoolYears collection
+    const schoolYear: SchoolYearRecord = {
+      id: "2026-2027",
+      name: "2026/2027",
+      startDate: "2026-07-13",
+      endDate: "2027-06-19",
+      oddSemesterStart: "2026-07-13",
+      oddSemesterEnd: "2026-12-19",
+      evenSemesterStart: "2027-01-04",
+      evenSemesterEnd: "2027-06-19",
+      isActive: true,
+      createdAt: "2026-07-01T00:00:00.000Z",
+      updatedAt: "2026-07-01T00:00:00.000Z",
+    };
+    putDoc("schoolYears/2026-2027", schoolYear as unknown as Record<string, unknown>);
+
+    // Enrich student with new P1 fields
+    const aisyah = readDoc<StudentRecord>("students/stu-aisyah") as StudentRecord;
+    putDoc("students/stu-aisyah", {
+      ...aisyah,
+      parentWhatsapp: "6281234567890",
+      parentName: "Ibu Aminah Contoh",
+      address: "Desa Dawe RT 02 RW 01",
+      activePeriods: [{ startDate: "2026-07-13", endDate: null }],
+    });
+
+    const created = await createBackup(adminHeaders);
+    expect(created.backup.counts.schoolYears).toBe(1);
+
+    const studentsCsv = new TextDecoder().decode(
+      r2Objects.get(`backups/${created.backup.id}/students.csv`)?.data,
+    );
+    expect(studentsCsv).toContain("6281234567890");
+    expect(studentsCsv).toContain("Ibu Aminah Contoh");
+    expect(studentsCsv).toContain("Desa Dawe RT 02 RW 01");
+
+    const staffCsv = new TextDecoder().decode(
+      r2Objects.get(`backups/${created.backup.id}/staff.csv`)?.data,
+    );
+    expect(staffCsv).toContain("19850101 201001 2 001");
+
+    // Mutate live state
+    docs.delete("schoolYears/2026-2027");
+    putDoc("schoolYears/2027-2028", {
+      ...schoolYear,
+      id: "2027-2028",
+      name: "2027/2028",
+      startDate: "2027-07-12",
+      endDate: "2028-06-17",
+      oddSemesterStart: "2027-07-12",
+      oddSemesterEnd: "2027-12-18",
+      evenSemesterStart: "2028-01-03",
+      evenSemesterEnd: "2028-06-17",
+    });
+    putDoc("staff/staff-admin-rina", { ...adminDoc, nip: null });
+    putDoc("students/stu-aisyah", {
+      ...aisyah,
+      parentWhatsapp: null,
+      parentName: null,
+      address: null,
+      activePeriods: [],
+    });
+
+    vi.setSystemTime(new Date("2026-12-26T15:10:00.000Z"));
+    const restoreRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restoreRes.status).toBe(200);
+    const restoreBody = (await restoreRes.json()) as BackupRestoreResponse;
+    expect(restoreBody.counts.schoolYears).toBe(1);
+
+    expect(docs.has("schoolYears/2027-2028")).toBe(false);
+    expect(readDoc<SchoolYearRecord>("schoolYears/2026-2027")).toMatchObject({
+      id: "2026-2027",
+      name: "2026/2027",
+      isActive: true,
+    });
+    expect(readDoc<SchoolSettings>("settings/school")).toMatchObject({
+      schoolAddress: "Jl. Piji Dawe No. 10, Kudus",
+      schoolCity: "Kabupaten Kudus",
+      activeSchoolYearId: "2026-2027",
+      privacyNoticeText: "Pemberitahuan privasi sekolah uji coba.",
+      retentionPolicyStatus: "hold_until_policy",
+    });
+    expect(readDoc<StoredStaffDoc>("staff/staff-admin-rina")?.nip).toBe("19850101 201001 2 001");
+    expect(readDoc<StudentRecord>("students/stu-aisyah")).toMatchObject({
+      parentWhatsapp: "6281234567890",
+      parentName: "Ibu Aminah Contoh",
+      address: "Desa Dawe RT 02 RW 01",
+      activePeriods: [{ startDate: "2026-07-13", endDate: null }],
+    });
+  });
+
+  it("memulihkan cadangan lama pra-P1 tanpa schoolYears, nip, kontak siswa, activePeriods, dan retentionPolicyStatus dengan aman (ADP-P1)", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    // Seed a live P1 schoolYear so we also verify stale schoolYears cleanup on legacy restore
+    putDoc("schoolYears/2026-2027", {
+      id: "2026-2027",
+      name: "2026/2027",
+      startDate: "2026-07-13",
+      endDate: "2027-06-19",
+      oddSemesterStart: "2026-07-13",
+      oddSemesterEnd: "2026-12-19",
+      evenSemesterStart: "2027-01-04",
+      evenSemesterEnd: "2027-06-19",
+      isActive: true,
+      createdAt: "2026-07-01T00:00:00.000Z",
+      updatedAt: "2026-07-01T00:00:00.000Z",
+    });
+
+    const legacyBackupId = "bulanan-2026-07";
+    const legacySnapshot = {
+      settings: {
+        school: {
+          schoolName: SCHOOL_NAME,
+          timezone: "Asia/Jakarta",
+          lateThresholdTime: "07:00",
+          effectiveDays: ["mon", "tue", "wed", "thu", "fri", "sat"],
+          academicYear: "2026/2027",
+          logoLandscapeKey: null,
+          logoSquareKey: null,
+        },
+        bootstrap: { completed: true },
+      },
+      schoolDays: [],
+      staff: [
+        {
+          id: "staff-admin-rina",
+          uid: "staff-admin-rina",
+          name: "Rina Kusuma, S.Pd.",
+          username: "admin.rina",
+          allowedGoogleEmail: null,
+          hasPassword: true,
+          roles: ["admin"],
+          active: true,
+          createdAt: "2026-07-01T00:00:00.000Z",
+          updatedAt: "2026-07-01T00:00:00.000Z",
+        },
+      ],
+      staffUsernames: [{ id: "admin.rina", uid: "staff-admin-rina" }],
+      classes: [
+        {
+          id: "2026-2027_7a",
+          name: "7A",
+          academicYear: "2026/2027",
+          createdAt: "2026-07-15T01:00:00.000Z",
+          updatedAt: "2026-07-15T01:00:00.000Z",
+        },
+      ],
+      classAssignments: [],
+      students: [
+        {
+          id: "stu-aisyah",
+          nisn: "0091234561",
+          nis: "1001",
+          name: "Aisyah Putri Ramadhani",
+          nameLower: "aisyah putri ramadhani",
+          gender: "P",
+          birthDate: "2013-04-12",
+          classId: "2026-2027_7a",
+          className: "7A",
+          academicYear: "2026/2027",
+          active: true,
+          lastAttendanceDate: null,
+          createdAt: "2026-07-15T01:00:00.000Z",
+          updatedAt: "2026-07-15T01:00:00.000Z",
+          createdBy: "staff-admin-rina",
+          updatedBy: "staff-admin-rina",
+        },
+      ],
+      studentNisns: [
+        {
+          id: "0091234561",
+          nisn: "0091234561",
+          studentId: "stu-aisyah",
+          createdAt: "2026-07-15T01:00:00.000Z",
+          updatedAt: "2026-07-15T01:00:00.000Z",
+        },
+      ],
+      staffGoogleEmails: [],
+      attendanceDays: [],
+    };
+    const legacyManifest = {
+      id: legacyBackupId,
+      createdAt: "2026-07-31T15:00:00.000Z",
+      schoolDate: "2026-07-31",
+      trigger: "scheduled",
+      actorUid: null,
+      actorName: null,
+      academicYear: "2026/2027",
+      schoolName: SCHOOL_NAME,
+      counts: {
+        staff: 1,
+        students: 1,
+        classes: 1,
+        classAssignments: 0,
+        holidays: 0,
+        attendanceEntries: 0,
+        attendanceChanges: 0,
+      },
+      files: [
+        { name: "manifest.json", contentType: "application/json; charset=utf-8", bytes: 100 },
+        { name: "snapshot.json", contentType: "application/json; charset=utf-8", bytes: 500 },
+      ],
+    };
+
+    r2Objects.set(`backups/${legacyBackupId}/manifest.json`, {
+      data: new TextEncoder().encode(JSON.stringify(legacyManifest)).buffer,
+      metadata: { contentType: "application/json; charset=utf-8" },
+    });
+    r2Objects.set(`backups/${legacyBackupId}/snapshot.json`, {
+      data: new TextEncoder().encode(JSON.stringify(legacySnapshot)).buffer,
+      metadata: { contentType: "application/json; charset=utf-8" },
+    });
+
+    const previewRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${legacyBackupId}/restore-preview`,
+      { method: "GET", headers: { Cookie: adminHeaders.Cookie ?? "" } },
+      env,
+    );
+    expect(previewRes.status).toBe(200);
+    const previewBody = (await previewRes.json()) as BackupRestorePreview;
+    expect(previewBody.backupCounts.schoolYears).toBe(0);
+    expect(previewBody.currentCounts.schoolYears).toBe(1);
+
+    vi.setSystemTime(new Date("2026-12-26T15:11:00.000Z"));
+    const restoreRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${legacyBackupId}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restoreRes.status).toBe(200);
+
+    expect(docs.has("schoolYears/2026-2027")).toBe(false);
+    expect(readDoc<SchoolSettings>("settings/school")).toMatchObject({
+      schoolName: SCHOOL_NAME,
+      schoolAddress: null,
+      schoolCity: null,
+      activeSchoolYearId: null,
+      privacyNoticeText: DEFAULT_PRIVACY_NOTICE_TEXT,
+      retentionPolicyStatus: "hold_until_policy",
+    });
+
+    // Legacy staff doc without nip reads cleanly through /api/admin/staff with nip: null
+    const staffList = await app.request(
+      `${ORIGIN}/api/admin/staff`,
+      { method: "GET", headers: { Cookie: adminHeaders.Cookie ?? "" } },
+      env,
+    );
+    expect(staffList.status).toBe(200);
+    const staffBody = (await staffList.json()) as {
+      staff: Array<{ uid: string; nip: string | null }>;
+    };
+    expect(staffBody.staff.find((s) => s.uid === "staff-admin-rina")?.nip).toBeNull();
+    expect(readDoc<StudentRecord>("students/stu-aisyah")?.name).toBe("Aisyah Putri Ramadhani");
   });
 });

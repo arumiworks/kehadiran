@@ -1,4 +1,4 @@
-import type { StaffRole } from "@shared/domain";
+import { ROLE_CAPABILITY_GROUPS, type StaffRole } from "@shared/domain";
 import { useQuery } from "@tanstack/react-query";
 import {
   createRootRoute,
@@ -197,7 +197,7 @@ const scanRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/scan",
   component: () => (
-    <ProtectedLayout allowedRoles={["duty_teacher", "admin"]}>
+    <ProtectedLayout allowedRoles={ROLE_CAPABILITY_GROUPS.scan}>
       {(session) => <ScanPage session={session} />}
     </ProtectedLayout>
   ),
@@ -223,7 +223,7 @@ const attendanceRoute = createRoute({
   component: () => {
     const search = attendanceRoute.useSearch();
     return (
-      <ProtectedLayout allowedRoles={["homeroom_teacher", "tu", "headmaster", "admin"]}>
+      <ProtectedLayout allowedRoles={ROLE_CAPABILITY_GROUPS.viewAttendance}>
         {(session) => (
           <LazyRoute>
             <AttendancePage
@@ -242,7 +242,7 @@ const studentsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/students",
   component: () => (
-    <ProtectedLayout allowedRoles={["tu", "admin"]}>
+    <ProtectedLayout allowedRoles={ROLE_CAPABILITY_GROUPS.manageStudents}>
       {(session) => (
         <LazyRoute>
           <StudentsPage session={session} />
@@ -256,7 +256,7 @@ const reportsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/reports",
   component: () => (
-    <ProtectedLayout allowedRoles={["headmaster", "tu", "homeroom_teacher", "admin"]}>
+    <ProtectedLayout allowedRoles={ROLE_CAPABILITY_GROUPS.viewReports}>
       {(session) => (
         <LazyRoute>
           <ReportsPage session={session} />
@@ -270,7 +270,7 @@ const calendarRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/calendar",
   component: () => (
-    <ProtectedLayout allowedRoles={["admin"]}>
+    <ProtectedLayout allowedRoles={ROLE_CAPABILITY_GROUPS.manageAdmin}>
       {(session) => (
         <LazyRoute>
           <CalendarPage session={session} />
@@ -284,7 +284,7 @@ const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin",
   component: () => (
-    <ProtectedLayout allowedRoles={["admin"]}>
+    <ProtectedLayout allowedRoles={ROLE_CAPABILITY_GROUPS.manageAdmin}>
       {(session) => (
         <LazyRoute>
           <AdminPage session={session} />

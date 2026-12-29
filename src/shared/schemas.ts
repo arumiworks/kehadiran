@@ -60,6 +60,33 @@ export const IanaTimezoneSchema = z
   .min(1, "Zona waktu wajib diisi.")
   .refine((tz) => isValidIanaTimezone(tz), "Zona waktu IANA tidak valid.");
 
+export const RETENTION_POLICY_STATUSES = ["hold_until_policy"] as const;
+export const RetentionPolicyStatusSchema = z.enum(RETENTION_POLICY_STATUSES);
+export type RetentionPolicyStatus = z.infer<typeof RetentionPolicyStatusSchema>;
+
+export const DEFAULT_PRIVACY_NOTICE_TEXT =
+  "PRIMA Absensi mencatat data kehadiran siswa SMP Negeri 1 Dawe Kudus untuk keperluan administrasi sekolah dan pendampingan belajar. Data siswa hanya diakses oleh staf sekolah yang berwenang. Untuk pertanyaan atau perbaikan data, silakan hubungi Tata Usaha atau Admin sekolah.";
+
+export const OptionalNipSchema = z
+  .union([
+    z.null(),
+    z
+      .string()
+      .trim()
+      .max(30, "NIP maksimal 30 karakter.")
+      .refine(
+        (value) => value === "" || /^[0-9 .-]+$/.test(value),
+        "NIP hanya boleh berisi angka, spasi, titik, atau tanda hubung.",
+      ),
+  ])
+  .transform((value) => {
+    if (value === null) {
+      return null;
+    }
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  });
+
 export const SchoolSettingsSchema = z.object({
   schoolName: z.string().trim().min(2, "Nama sekolah minimal 2 karakter.").max(120),
   timezone: IanaTimezoneSchema,
@@ -68,6 +95,26 @@ export const SchoolSettingsSchema = z.object({
   academicYear: AcademicYearSchema,
   logoLandscapeKey: z.string().nullable(),
   logoSquareKey: z.string().nullable(),
+  schoolAddress: z
+    .string()
+    .trim()
+    .max(255, "Alamat sekolah maksimal 255 karakter.")
+    .nullable()
+    .optional(),
+  schoolCity: z
+    .string()
+    .trim()
+    .max(100, "Kota/kabupaten maksimal 100 karakter.")
+    .nullable()
+    .optional(),
+  activeSchoolYearId: z.string().trim().max(40).nullable().optional(),
+  privacyNoticeText: z
+    .string()
+    .trim()
+    .max(2000, "Pemberitahuan privasi maksimal 2.000 karakter.")
+    .nullable()
+    .optional(),
+  retentionPolicyStatus: RetentionPolicyStatusSchema.optional(),
 });
 export type SchoolSettings = z.infer<typeof SchoolSettingsSchema>;
 
@@ -79,6 +126,11 @@ export const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
   academicYear: "2026/2027",
   logoLandscapeKey: null,
   logoSquareKey: null,
+  schoolAddress: null,
+  schoolCity: null,
+  activeSchoolYearId: null,
+  privacyNoticeText: DEFAULT_PRIVACY_NOTICE_TEXT,
+  retentionPolicyStatus: "hold_until_policy",
 };
 
 export const UpdateSchoolSettingsSchema = z.object({
@@ -89,8 +141,152 @@ export const UpdateSchoolSettingsSchema = z.object({
   academicYear: AcademicYearSchema,
   logoLandscapeKey: z.string().nullable().optional(),
   logoSquareKey: z.string().nullable().optional(),
+  schoolAddress: z
+    .string()
+    .trim()
+    .max(255, "Alamat sekolah maksimal 255 karakter.")
+    .nullable()
+    .optional(),
+  schoolCity: z
+    .string()
+    .trim()
+    .max(100, "Kota/kabupaten maksimal 100 karakter.")
+    .nullable()
+    .optional(),
+  activeSchoolYearId: z.string().trim().max(40).nullable().optional(),
+  privacyNoticeText: z
+    .string()
+    .trim()
+    .max(2000, "Pemberitahuan privasi maksimal 2.000 karakter.")
+    .nullable()
+    .optional(),
+  retentionPolicyStatus: RetentionPolicyStatusSchema.optional(),
 });
 export type UpdateSchoolSettingsInput = z.infer<typeof UpdateSchoolSettingsSchema>;
+
+export function makeSchoolYearDocId(name: string): string {
+  return name.trim().replace(/\//g, "-");
+}
+
+export interface SchoolYearBounds {
+  startDate: string;
+  endDate: string;
+  oddSemesterStart: string;
+  oddSemesterEnd: string;
+  evenSemesterStart: string;
+  evenSemesterEnd: string;
+}
+
+export function schoolYearsOverlap(
+  a: Pick<SchoolYearBounds, "startDate" | "endDate">,
+  b: Pick<SchoolYearBounds, "startDate" | "endDate">,
+): boolean {
+  return a.startDate <= b.endDate && b.startDate <= a.endDate;
+}
+
+function validateSchoolYearBounds(data: SchoolYearBounds, ctx: z.RefinementCtx): void {
+  if (data.startDate >= data.endDate) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["endDate"],
+      message: "Tanggal akhir tahun ajaran harus setelah tanggal mulai.",
+    });
+  }
+  if (data.oddSemesterStart < data.startDate || data.oddSemesterStart > data.endDate) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["oddSemesterStart"],
+      message: "Tanggal mulai semester ganjil harus berada di dalam rentang tahun ajaran.",
+    });
+  }
+  if (data.oddSemesterEnd < data.oddSemesterStart || data.oddSemesterEnd > data.endDate) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["oddSemesterEnd"],
+      message:
+        "Tanggal akhir semester ganjil harus sama atau setelah mulai semester ganjil dan berada di dalam tahun ajaran.",
+    });
+  }
+  if (data.evenSemesterStart < data.startDate || data.evenSemesterStart > data.endDate) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["evenSemesterStart"],
+      message: "Tanggal mulai semester genap harus berada di dalam rentang tahun ajaran.",
+    });
+  }
+  if (data.evenSemesterEnd < data.evenSemesterStart || data.evenSemesterEnd > data.endDate) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["evenSemesterEnd"],
+      message:
+        "Tanggal akhir semester genap harus sama atau setelah mulai semester genap dan berada di dalam tahun ajaran.",
+    });
+  }
+  if (data.oddSemesterEnd >= data.evenSemesterStart) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["evenSemesterStart"],
+      message: "Semester genap harus dimulai setelah semester ganjil berakhir.",
+    });
+  }
+}
+
+const SchoolYearBaseSchema = z.object({
+  name: AcademicYearSchema,
+  startDate: DateKeySchema,
+  endDate: DateKeySchema,
+  oddSemesterStart: DateKeySchema,
+  oddSemesterEnd: DateKeySchema,
+  evenSemesterStart: DateKeySchema,
+  evenSemesterEnd: DateKeySchema,
+  isActive: z.boolean().default(false),
+});
+
+export const SchoolYearRecordSchema = SchoolYearBaseSchema.extend({
+  id: z.string().min(1),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+}).superRefine(validateSchoolYearBounds);
+export type SchoolYearRecord = z.infer<typeof SchoolYearRecordSchema>;
+
+export const CreateSchoolYearInputSchema =
+  SchoolYearBaseSchema.superRefine(validateSchoolYearBounds);
+export type CreateSchoolYearInput = z.infer<typeof CreateSchoolYearInputSchema>;
+
+export const UpdateSchoolYearInputSchema = z
+  .object({
+    name: AcademicYearSchema.optional(),
+    startDate: DateKeySchema.optional(),
+    endDate: DateKeySchema.optional(),
+    oddSemesterStart: DateKeySchema.optional(),
+    oddSemesterEnd: DateKeySchema.optional(),
+    evenSemesterStart: DateKeySchema.optional(),
+    evenSemesterEnd: DateKeySchema.optional(),
+    isActive: z.boolean().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.startDate !== undefined &&
+      data.endDate !== undefined &&
+      data.oddSemesterStart !== undefined &&
+      data.oddSemesterEnd !== undefined &&
+      data.evenSemesterStart !== undefined &&
+      data.evenSemesterEnd !== undefined
+    ) {
+      validateSchoolYearBounds(
+        {
+          startDate: data.startDate,
+          endDate: data.endDate,
+          oddSemesterStart: data.oddSemesterStart,
+          oddSemesterEnd: data.oddSemesterEnd,
+          evenSemesterStart: data.evenSemesterStart,
+          evenSemesterEnd: data.evenSemesterEnd,
+        },
+        ctx,
+      );
+    }
+  });
+export type UpdateSchoolYearInput = z.infer<typeof UpdateSchoolYearInputSchema>;
 
 export const HolidayEntrySchema = SchoolDayEntrySchema;
 export type HolidayEntry = SchoolDayEntry;
@@ -114,6 +310,7 @@ export const StaffProfileSchema = z.object({
   uid: z.string().min(1),
   name: z.string().min(1),
   username: z.string().min(1),
+  nip: z.string().nullable().optional(),
   allowedGoogleEmail: z.string().nullable(),
   hasPassword: z.boolean(),
   roles: z.array(StaffRoleSchema).min(1),
@@ -149,6 +346,7 @@ export const CreateStaffInputSchema = z
   .object({
     name: z.string().trim().min(2, "Nama staf minimal 2 karakter.").max(120),
     username: UsernameSchema,
+    nip: OptionalNipSchema.optional(),
     password: z.string().max(128),
     allowedGoogleEmail: OptionalEmailSchema,
     roles: z.array(StaffRoleSchema).min(1, "Pilih minimal satu peran."),
@@ -181,6 +379,7 @@ export const UpdateStaffInputSchema = z
   .object({
     name: z.string().trim().min(2, "Nama staf minimal 2 karakter.").max(120).optional(),
     username: UsernameSchema.optional(),
+    nip: OptionalNipSchema.optional(),
     password: z.string().max(128).optional(),
     allowedGoogleEmail: OptionalEmailSchema.optional(),
     roles: z.array(StaffRoleSchema).min(1, "Pilih minimal satu peran.").optional(),

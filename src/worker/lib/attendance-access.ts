@@ -3,15 +3,17 @@ import {
   ATTENDANCE_LIST_ROLES,
   ATTENDANCE_SCAN_ROLES,
 } from "../../shared/attendance.ts";
-import type { StaffRole } from "../../shared/domain.ts";
+import {
+  hasSchoolWideAttendanceCorrectionByRole,
+  hasSchoolWideAttendanceViewByRole,
+  type StaffRole,
+} from "../../shared/domain.ts";
 import {
   assignmentCoversAttendanceDate,
   assignmentMatchesClass,
 } from "../../shared/homeroom-scope.ts";
 import type { HomeroomAssignment, StaffProfile } from "../../shared/schemas.ts";
 import type { ClassRecord } from "../../shared/students.ts";
-
-const SCHOOL_WIDE_LIST_ROLES: readonly StaffRole[] = ["admin", "tu", "headmaster"];
 
 export function staffHasAnyRole(
   staff: Pick<StaffProfile, "roles">,
@@ -33,7 +35,7 @@ export function canCorrectAttendanceRole(staff: Pick<StaffProfile, "roles">): bo
 }
 
 export function hasSchoolWideAttendanceList(staff: Pick<StaffProfile, "roles">): boolean {
-  return staffHasAnyRole(staff, SCHOOL_WIDE_LIST_ROLES);
+  return hasSchoolWideAttendanceViewByRole(staff.roles);
 }
 
 export function classMatchesAssignment(
@@ -97,7 +99,7 @@ export function canCorrectAttendanceClass(options: {
   className: string;
   academicYear: string;
 }): boolean {
-  if (options.staff.roles.includes("admin")) {
+  if (hasSchoolWideAttendanceCorrectionByRole(options.staff.roles)) {
     return true;
   }
   if (!options.staff.roles.includes("homeroom_teacher")) {

@@ -23,7 +23,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
-import { downloadStudentImportTemplate, parseStudentImportWorkbook } from "@/lib/student-xlsx";
+import {
+  downloadStudentImportTemplate,
+  type ParsedStudentImportFile,
+  parseStudentImportFile,
+} from "@/lib/student-xlsx";
 
 interface ImportXlsxDialogProps {
   open: boolean;
@@ -50,10 +54,7 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
   }
 
   const previewMutation = useMutation({
-    mutationFn: async (payload: {
-      fileName: string;
-      rows: Awaited<ReturnType<typeof parseStudentImportWorkbook>>;
-    }) => {
+    mutationFn: async (payload: ParsedStudentImportFile) => {
       const response = await apiClient.api.students.imports.preview.$post({
         json: payload,
       });
@@ -141,9 +142,8 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
     setErrorMessage(null);
     setParsingFile(true);
     try {
-      const buffer = await file.arrayBuffer();
-      const rows = await parseStudentImportWorkbook(buffer);
-      previewMutation.mutate({ fileName: file.name, rows });
+      const parsed = await parseStudentImportFile(file);
+      previewMutation.mutate(parsed);
     } catch (error) {
       setPreview(null);
       setErrorMessage(
@@ -232,7 +232,11 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
               {STUDENT_IMPORT_COLUMNS.filter((column) => column.required)
                 .map((column) => column.header)
                 .join(", ")}
-              . Tulis tanggal lahir seperti 2026-06-04.
+              . Kolom tambahan:{" "}
+              {STUDENT_IMPORT_COLUMNS.filter((column) => !column.required)
+                .map((column) => column.header)
+                .join(", ")}
+              . Tulis tanggal lahir seperti 2026-06-04 dan nomor WA diawali 08 atau 628.
             </p>
             <Button
               variant="outline"
@@ -247,7 +251,9 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
           <section className="space-y-2">
             <h3 className="type-item">2. Unggah berkas</h3>
             <p className="type-body text-muted-foreground">
-              Paling banyak 5.000 siswa. Anda bisa memeriksa perubahannya sebelum disimpan.
+              Ukuran paling besar 5 MB dan paling banyak 2.000 siswa. Jangan pakai rumus di sel
+              data; salin sebagai nilai sebelum diunggah. Anda bisa memeriksa perubahannya sebelum
+              disimpan.
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <FilePickerButton
@@ -282,12 +288,15 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
           {errorRows.length > 0 ? (
             <Notice kind="error" title={`${errorRows.length} baris tidak akan disimpan`}>
               <ul className="app-scroller max-h-44 overflow-y-auto">
-                {errorRows.map((row) => (
-                  <li key={row.rowNumber}>
-                    Baris {row.rowNumber}
-                    {row.raw.name ? `, ${row.raw.name}` : ""}: {row.errors.join(" ")}
-                  </li>
-                ))}
+                {errorRows.map((row) => {
+                  const showName = row.raw.name && !row.raw.formulaColumns?.includes("name");
+                  return (
+                    <li key={row.rowNumber}>
+                      Baris {row.rowNumber}
+                      {showName ? `, ${row.raw.name}` : ""}: {row.errors.join(" ")}
+                    </li>
+                  );
+                })}
               </ul>
             </Notice>
           ) : null}
@@ -358,14 +367,14 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
                         <TableCell className="text-muted-foreground">
                           {row.diffs.map((diff) => (
                             <p key={diff.field}>
-                              {diff.label}: {diff.before}
+                              {diff.label}: {diff.before || "Kosong"}
                             </p>
                           ))}
                         </TableCell>
                         <TableCell>
                           {row.diffs.map((diff) => (
                             <p key={diff.field} className="text-foreground">
-                              {diff.label}: {diff.after}
+                              {diff.label}: {diff.after || "Kosong"}
                             </p>
                           ))}
                         </TableCell>

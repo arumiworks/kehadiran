@@ -25,7 +25,7 @@ import {
   RESTORE_IN_PROGRESS_MESSAGE,
   releaseRestoreLock,
 } from "./restore-lock.ts";
-import { loadSchoolSettings } from "./school-data.ts";
+import { hydrateSchoolSettings, loadSchoolSettings } from "./school-data.ts";
 import { chunkArray } from "./student-store.ts";
 
 const WRITE_CHUNK_SIZE = 40;
@@ -34,6 +34,7 @@ const STUDENT_PHOTO_PREFIX = "students/";
 
 const RESTORE_COLLECTIONS = [
   "schoolDays",
+  "schoolYears",
   "staff",
   "staffUsernames",
   "staffGoogleEmails",
@@ -90,7 +91,7 @@ function stripSnapshotMeta(doc: SnapshotDoc): Record<string, unknown> {
   return rest;
 }
 
-function parseSnapshot(raw: SchoolBackupSnapshot | null): SchoolBackupSnapshot {
+function parseSnapshot(raw: Partial<SchoolBackupSnapshot> | null): SchoolBackupSnapshot {
   if (!raw || typeof raw !== "object") {
     throw new RestoreError(
       "Berkas cadangan tidak dapat dibaca. Pilih cadangan lain, lalu coba lagi.",
@@ -113,6 +114,7 @@ function parseSnapshot(raw: SchoolBackupSnapshot | null): SchoolBackupSnapshot {
       bootstrap: settings.bootstrap ? asRecord(settings.bootstrap) : null,
     },
     schoolDays: asDocArray(raw.schoolDays),
+    schoolYears: asDocArray(raw.schoolYears),
     staff: asDocArray(raw.staff),
     staffUsernames: asDocArray(raw.staffUsernames),
     classes: asDocArray(raw.classes),
@@ -140,6 +142,7 @@ function countsFromSnapshot(snapshot: SchoolBackupSnapshot, photos = 0): BackupC
     classes: snapshot.classes.length,
     classAssignments: snapshot.classAssignments.length,
     holidays: snapshot.schoolDays.filter((day) => day.type === "holiday").length,
+    schoolYears: snapshot.schoolYears.length,
     attendanceEntries,
     attendanceChanges,
     photos,
@@ -239,7 +242,14 @@ function collectSnapshotWrites(
   };
 
   if (snapshot.settings.school) {
-    remember("settings/school", snapshot.settings.school);
+    const hydratedSchool = hydrateSchoolSettings({
+      exists: true,
+      data: snapshot.settings.school,
+    });
+    remember("settings/school", {
+      ...snapshot.settings.school,
+      ...hydratedSchool,
+    });
   }
   if (snapshot.settings.bootstrap) {
     remember("settings/bootstrap", snapshot.settings.bootstrap);
@@ -247,6 +257,12 @@ function collectSnapshotWrites(
 
   for (const day of snapshot.schoolDays) {
     remember(`schoolDays/${day.id}`, stripSnapshotMeta(day));
+  }
+  for (const schoolYear of snapshot.schoolYears) {
+    remember(`schoolYears/${schoolYear.id}`, {
+      ...stripSnapshotMeta(schoolYear),
+      id: schoolYear.id,
+    });
   }
   for (const person of snapshot.staff) {
     remember(`staff/${person.id}`, stripSnapshotMeta(person));

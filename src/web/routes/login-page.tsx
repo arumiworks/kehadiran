@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   type BootstrapAdminInput,
   BootstrapAdminInputSchema,
+  DEFAULT_PRIVACY_NOTICE_TEXT,
   type UsernameLoginInput,
   UsernameLoginInputSchema,
 } from "@shared/schemas";
@@ -292,6 +293,8 @@ export function LoginPage() {
 
   const needsBootstrap = setupQuery.data?.needsBootstrap === true;
   const serverConfigured = setupQuery.data ? setupQuery.data.configured : true;
+  const privacyNoticeText =
+    setupQuery.data?.privacyNoticeText?.trim() || DEFAULT_PRIVACY_NOTICE_TEXT;
 
   const { errors, isSubmitting } = loginForm.formState;
 
@@ -378,6 +381,12 @@ export function LoginPage() {
               Belum punya akun? Minta admin sekolah membuatnya.
             </p>
           </div>
+        ) : null}
+
+        {!setupQuery.isPending ? (
+          <section aria-label="Pemberitahuan privasi" className="border-t border-border pt-4">
+            <p className="type-help text-muted-foreground">{privacyNoticeText}</p>
+          </section>
         ) : null}
       </div>
 

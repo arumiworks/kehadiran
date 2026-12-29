@@ -38,7 +38,13 @@ import {
   loadStudentsForAcademicYear,
 } from "./student-store.ts";
 
-const SCHOOL_WIDE_DASHBOARD_ROLES: readonly StaffRole[] = ["headmaster", "tu", "admin"];
+const SCHOOL_WIDE_DASHBOARD_ROLES: readonly StaffRole[] = [
+  "headmaster",
+  "vice_headmaster",
+  "counselor",
+  "tu",
+  "admin",
+];
 const TODAY_CACHE_TTL_MS = 60_000;
 const TREND_SCHOOL_DAY_COUNT = 30;
 const MAX_TREND_LOOKBACK_DAYS = 90;

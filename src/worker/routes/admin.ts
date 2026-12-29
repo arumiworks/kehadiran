@@ -9,9 +9,17 @@ import {
 } from "../../shared/calendar.ts";
 import { normalizeClassId, normalizeEmail, normalizeUsername } from "../../shared/domain.ts";
 import {
+  CreateSchoolYearInputSchema,
   CreateStaffInputSchema,
   DateKeySchema,
+  DEFAULT_PRIVACY_NOTICE_TEXT,
+  makeSchoolYearDocId,
+  type SchoolSettings,
+  type SchoolYearRecord,
+  SchoolYearRecordSchema,
+  schoolYearsOverlap,
   UpdateSchoolSettingsSchema,
+  UpdateSchoolYearInputSchema,
   UpdateStaffInputSchema,
   UpsertHolidayInputSchema,
 } from "../../shared/schemas.ts";
@@ -41,8 +49,11 @@ import {
 } from "../lib/school-calendar.ts";
 import {
   formatSchoolDateKey,
+  hydrateSchoolSettings,
+  hydrateSchoolYearRecord,
   loadActiveHomeroomAssignments,
   loadSchoolSettings,
+  loadSchoolYears,
 } from "../lib/school-data.ts";
 
 const ALLOWED_SCHOOL_ASSET_TYPES = new Set([
@@ -59,6 +70,20 @@ function formatValidationMessage(issues: ReadonlyArray<{ message?: string }>): s
 
 function makeAssignmentDocId(academicYear: string, staffUid: string, classId: string): string {
   return `${academicYear.replace("/", "-")}_${classId}_${staffUid.slice(0, 8)}`;
+}
+
+function normalizeOptionalSettingText(
+  incoming: string | null | undefined,
+  fallback: string | null | undefined,
+): string | null {
+  if (incoming === undefined) {
+    return fallback && fallback.trim().length > 0 ? fallback.trim() : null;
+  }
+  if (incoming === null) {
+    return null;
+  }
+  const trimmed = incoming.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 export const adminRoutes = new Hono<WorkerAppEnv>()
@@ -90,7 +115,7 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
       const input = context.req.valid("json");
       const uniqueEffectiveDays = Array.from(new Set(input.effectiveDays));
 
-      const updated = {
+      const updated: SchoolSettings = {
         schoolName: input.schoolName,
         timezone: input.timezone,
         lateThresholdTime: input.lateThresholdTime,
@@ -100,11 +125,236 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
           input.logoLandscapeKey !== undefined ? input.logoLandscapeKey : current.logoLandscapeKey,
         logoSquareKey:
           input.logoSquareKey !== undefined ? input.logoSquareKey : current.logoSquareKey,
+        schoolAddress: normalizeOptionalSettingText(input.schoolAddress, current.schoolAddress),
+        schoolCity: normalizeOptionalSettingText(input.schoolCity, current.schoolCity),
+        activeSchoolYearId: normalizeOptionalSettingText(
+          input.activeSchoolYearId,
+          current.activeSchoolYearId,
+        ),
+        privacyNoticeText:
+          normalizeOptionalSettingText(input.privacyNoticeText, current.privacyNoticeText) ??
+          DEFAULT_PRIVACY_NOTICE_TEXT,
+        retentionPolicyStatus: "hold_until_policy",
       };
 
-      await firestore.setDocument("settings/school", updated);
+      await firestore.setDocument("settings/school", updated as unknown as Record<string, unknown>);
       clearDashboardSummaryCache();
       return context.json({ settings: updated });
+    },
+  )
+  .get("/school-years", async (context) => {
+    const firestore = createWorkerFirestore(context.env);
+    if (!firestore) {
+      return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+    }
+
+    const schoolYears = await loadSchoolYears(firestore);
+    return context.json({ schoolYears });
+  })
+  .post(
+    "/school-years",
+    zValidator("json", CreateSchoolYearInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
+
+      const input = context.req.valid("json");
+      const id = makeSchoolYearDocId(input.name);
+      const existingList = await loadSchoolYears(firestore);
+
+      const duplicate = existingList.find(
+        (item) =>
+          item.id === id || item.name.trim().toLowerCase() === input.name.trim().toLowerCase(),
+      );
+      if (duplicate) {
+        return context.json({ message: "Tahun ajaran dengan nama ini sudah terdaftar." }, 409);
+      }
+
+      const overlapping = existingList.find((item) => schoolYearsOverlap(input, item));
+      if (overlapping) {
+        return context.json(
+          { message: `Rentang tanggal bertabrakan dengan tahun ajaran ${overlapping.name}.` },
+          409,
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      const record: SchoolYearRecord = {
+        id,
+        name: input.name,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        oddSemesterStart: input.oddSemesterStart,
+        oddSemesterEnd: input.oddSemesterEnd,
+        evenSemesterStart: input.evenSemesterStart,
+        evenSemesterEnd: input.evenSemesterEnd,
+        isActive: Boolean(input.isActive),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      try {
+        await firestore.runTransaction(async (tx) => {
+          const existingDoc = await tx.get(`schoolYears/${id}`);
+          if (existingDoc.exists) {
+            throw new FirestoreConflictError("Tahun ajaran dengan nama ini sudah terdaftar.");
+          }
+
+          const schoolSnap = record.isActive
+            ? await tx.get<Partial<SchoolSettings>>("settings/school")
+            : null;
+
+          tx.create(`schoolYears/${id}`, record as unknown as Record<string, unknown>);
+
+          if (record.isActive) {
+            for (const other of existingList) {
+              if (other.isActive && other.id !== id) {
+                tx.update(`schoolYears/${other.id}`, {
+                  isActive: false,
+                  updatedAt: nowIso,
+                });
+              }
+            }
+
+            const hydrated = hydrateSchoolSettings(schoolSnap ?? { exists: false, data: null });
+            tx.set("settings/school", {
+              ...hydrated,
+              academicYear: record.name,
+              activeSchoolYearId: record.id,
+              retentionPolicyStatus: "hold_until_policy",
+            });
+          }
+        });
+      } catch (error) {
+        if (error instanceof FirestoreConflictError) {
+          return context.json({ message: error.message }, 409);
+        }
+        throw error;
+      }
+
+      if (record.isActive) {
+        clearDashboardSummaryCache();
+      }
+
+      return context.json({ schoolYear: record }, 201);
+    },
+  )
+  .patch(
+    "/school-years/:id",
+    zValidator("json", UpdateSchoolYearInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
+
+      const id = context.req.param("id").trim();
+      const existingSnap = await firestore.getDocument<Partial<SchoolYearRecord>>(
+        `schoolYears/${id}`,
+      );
+      if (!existingSnap.exists || !existingSnap.data) {
+        return context.json({ message: "Tahun ajaran tidak ditemukan." }, 404);
+      }
+
+      const existing = hydrateSchoolYearRecord(id, existingSnap.data);
+      if (!existing) {
+        return context.json({ message: "Tahun ajaran tidak ditemukan." }, 404);
+      }
+
+      const input = context.req.valid("json");
+      const nowIso = new Date().toISOString();
+      const mergedCandidate = {
+        id: existing.id,
+        name: input.name ?? existing.name,
+        startDate: input.startDate ?? existing.startDate,
+        endDate: input.endDate ?? existing.endDate,
+        oddSemesterStart: input.oddSemesterStart ?? existing.oddSemesterStart,
+        oddSemesterEnd: input.oddSemesterEnd ?? existing.oddSemesterEnd,
+        evenSemesterStart: input.evenSemesterStart ?? existing.evenSemesterStart,
+        evenSemesterEnd: input.evenSemesterEnd ?? existing.evenSemesterEnd,
+        isActive: input.isActive !== undefined ? input.isActive : existing.isActive,
+        createdAt: existing.createdAt,
+        updatedAt: nowIso,
+      };
+
+      const parsed = SchoolYearRecordSchema.safeParse(mergedCandidate);
+      if (!parsed.success) {
+        return context.json({ message: formatValidationMessage(parsed.error.issues) }, 400);
+      }
+
+      const updated = parsed.data;
+      const existingList = await loadSchoolYears(firestore);
+      const others = existingList.filter((item) => item.id !== existing.id);
+
+      const duplicate = others.find(
+        (item) =>
+          item.name.trim().toLowerCase() === updated.name.trim().toLowerCase() ||
+          makeSchoolYearDocId(item.name) === makeSchoolYearDocId(updated.name),
+      );
+      if (duplicate) {
+        return context.json({ message: "Tahun ajaran dengan nama ini sudah terdaftar." }, 409);
+      }
+
+      const overlapping = others.find((item) => schoolYearsOverlap(updated, item));
+      if (overlapping) {
+        return context.json(
+          { message: `Rentang tanggal bertabrakan dengan tahun ajaran ${overlapping.name}.` },
+          409,
+        );
+      }
+
+      const needsSettingsRead = updated.isActive || existing.isActive;
+      await firestore.runTransaction(async (tx) => {
+        const schoolSnap = needsSettingsRead
+          ? await tx.get<Partial<SchoolSettings>>("settings/school")
+          : null;
+
+        tx.set(`schoolYears/${updated.id}`, updated as unknown as Record<string, unknown>);
+
+        if (updated.isActive) {
+          for (const other of others) {
+            if (other.isActive) {
+              tx.update(`schoolYears/${other.id}`, {
+                isActive: false,
+                updatedAt: nowIso,
+              });
+            }
+          }
+
+          const hydrated = hydrateSchoolSettings(schoolSnap ?? { exists: false, data: null });
+          tx.set("settings/school", {
+            ...hydrated,
+            academicYear: updated.name,
+            activeSchoolYearId: updated.id,
+            retentionPolicyStatus: "hold_until_policy",
+          });
+        } else if (existing.isActive) {
+          const hydrated = hydrateSchoolSettings(schoolSnap ?? { exists: false, data: null });
+          if (hydrated.activeSchoolYearId === updated.id) {
+            tx.set("settings/school", {
+              ...hydrated,
+              activeSchoolYearId: null,
+              retentionPolicyStatus: "hold_until_policy",
+            });
+          }
+        }
+      });
+
+      if (updated.isActive) {
+        clearDashboardSummaryCache();
+      }
+
+      return context.json({ schoolYear: updated }, 200);
     },
   )
   .get("/holidays", async (context) => {
@@ -462,6 +712,7 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
         uid,
         name: input.name,
         username,
+        nip: input.nip ?? null,
         allowedGoogleEmail,
         hasPassword,
         roles,
@@ -553,6 +804,12 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
 
       const nextName = input.name ?? current.name;
       const nextUsername = input.username ? normalizeUsername(input.username) : current.username;
+      const nextNip =
+        input.nip !== undefined
+          ? input.nip
+          : typeof current.nip === "string" && current.nip.trim().length > 0
+            ? current.nip.trim()
+            : null;
       const nextAllowedEmail =
         input.allowedGoogleEmail !== undefined
           ? input.allowedGoogleEmail
@@ -637,6 +894,7 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
         uid: targetUid,
         name: nextName,
         username: nextUsername,
+        nip: nextNip,
         allowedGoogleEmail: nextAllowedEmail,
         hasPassword: nextHasPassword,
         roles: nextRoles,
@@ -685,6 +943,7 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
           tx.update(`staff/${targetUid}`, {
             name: updatedDoc.name,
             username: updatedDoc.username,
+            nip: updatedDoc.nip ?? null,
             allowedGoogleEmail: updatedDoc.allowedGoogleEmail,
             hasPassword: updatedDoc.hasPassword,
             roles: updatedDoc.roles,

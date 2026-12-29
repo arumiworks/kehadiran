@@ -14,6 +14,7 @@ export interface SetupStatusPayload {
   configured: boolean;
   needsBootstrap: boolean;
   passwordAuthReady: boolean;
+  privacyNoticeText?: string;
   backendError?: {
     code: string;
     status: number;
@@ -86,13 +87,13 @@ export function getDefaultRouteForRoles(roles: readonly StaffRole[]): string {
   if (roles.includes("admin")) {
     return "/";
   }
-  if (roles.includes("homeroom_teacher")) {
+  if (roles.includes("homeroom_teacher") || roles.includes("counselor")) {
     return "/attendance";
   }
   if (roles.includes("tu")) {
     return "/students";
   }
-  if (roles.includes("headmaster")) {
+  if (roles.includes("headmaster") || roles.includes("vice_headmaster")) {
     return "/reports";
   }
   return "/";

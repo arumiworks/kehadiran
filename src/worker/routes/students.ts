@@ -1,5 +1,6 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import { ROLE_CAPABILITY_GROUPS } from "../../shared/domain.ts";
 import {
   type ClassRecord,
   type ClassSummary,
@@ -10,6 +11,7 @@ import {
   MoveStudentsInputSchema,
   normalizeStudentName,
   normalizeStudentNameLower,
+  resolveStudentActivePeriods,
   StudentListQuerySchema,
   type StudentNisnIndexDoc,
   type StudentRecord,
@@ -18,7 +20,7 @@ import {
 import { createWorkerFirestore, requireAuth, requireRole, type WorkerAppEnv } from "../lib/auth.ts";
 import { FirestoreConflictError } from "../lib/firestore.ts";
 import { rejectWritesDuringRestore } from "../lib/restore-lock.ts";
-import { loadSchoolSettings } from "../lib/school-data.ts";
+import { formatSchoolDateKey, loadSchoolSettings } from "../lib/school-data.ts";
 import { commitStudentImport, createStudentImportPreview } from "../lib/student-import.ts";
 import {
   deleteStudentPhoto,
@@ -35,7 +37,12 @@ import {
   loadStudentsByClassId,
   loadStudentsForAcademicYear,
 } from "../lib/student-store.ts";
-import { findStudentById, hydrateStudentRecord } from "../lib/students.ts";
+import {
+  buildInitialStudentActivePeriods,
+  findStudentById,
+  hydrateStudentRecord,
+  transitionStudentActivePeriods,
+} from "../lib/students.ts";
 
 async function readStudentPhotoUpload(context: {
   req: {
@@ -82,7 +89,7 @@ async function readStudentPhotoUpload(context: {
 }
 
 export const studentsRoutes = new Hono<WorkerAppEnv>()
-  .use("*", requireAuth, requireRole("tu", "admin"))
+  .use("*", requireAuth, requireRole(...ROLE_CAPABILITY_GROUPS.manageStudents))
   .use("*", rejectWritesDuringRestore)
   .get(
     "/",
@@ -238,6 +245,8 @@ export const studentsRoutes = new Hono<WorkerAppEnv>()
       const importId = context.req.param("id");
       const authStaff = context.get("authStaff");
       const input = context.req.valid("json");
+      const settings = await loadSchoolSettings(firestore);
+      const schoolDateKey = formatSchoolDateKey(new Date(), settings.timezone);
 
       const outcome = await commitStudentImport({
         firestore,
@@ -245,6 +254,7 @@ export const studentsRoutes = new Hono<WorkerAppEnv>()
         importId,
         actorUid: authStaff.uid,
         input,
+        schoolDateKey,
       });
 
       if (outcome.status === "invalid_id") {
@@ -336,12 +346,22 @@ export const studentsRoutes = new Hono<WorkerAppEnv>()
       }
 
       const studentId = crypto.randomUUID();
-      const nowIso = new Date().toISOString();
+      const now = new Date();
+      const nowIso = now.toISOString();
+      const todayDateKey = formatSchoolDateKey(now, settings.timezone);
       const cleanNisn = input.nisn.trim();
       const cleanNis = input.nis && input.nis.trim().length > 0 ? input.nis.trim() : null;
       const cleanName = normalizeStudentName(input.name);
       const cleanBirthDate =
         input.birthDate && input.birthDate.trim().length > 0 ? input.birthDate.trim() : null;
+      const parentWhatsapp = input.parentWhatsapp ?? null;
+      const parentName = input.parentName ?? null;
+      const address = input.address ?? null;
+      const activePeriods = buildInitialStudentActivePeriods(
+        input.active,
+        todayDateKey,
+        input.activePeriods,
+      );
 
       let studentDoc: StudentRecord = {
         id: studentId,
@@ -355,6 +375,10 @@ export const studentsRoutes = new Hono<WorkerAppEnv>()
         className: classDoc.name,
         academicYear: settings.academicYear,
         active: input.active,
+        parentWhatsapp,
+        parentName,
+        address,
+        activePeriods,
         lastAttendanceDate: null,
         photoUpdatedAt: null,
         createdAt: nowIso,
@@ -568,7 +592,9 @@ export const studentsRoutes = new Hono<WorkerAppEnv>()
         }
       }
 
-      const nowIso = new Date().toISOString();
+      const now = new Date();
+      const nowIso = now.toISOString();
+      const todayDateKey = formatSchoolDateKey(now, settings.timezone);
       type PatchTxOutcome =
         | { status: "not_found" }
         | { status: "class_missing" }
@@ -632,6 +658,28 @@ export const studentsRoutes = new Hono<WorkerAppEnv>()
                 : null
               : current.birthDate;
           const nextActive = input.active !== undefined ? input.active : current.active;
+          const nextParentWhatsapp =
+            input.parentWhatsapp !== undefined
+              ? input.parentWhatsapp
+              : (current.parentWhatsapp ?? null);
+          const nextParentName =
+            input.parentName !== undefined ? input.parentName : (current.parentName ?? null);
+          const nextAddress =
+            input.address !== undefined ? input.address : (current.address ?? null);
+          const currentPeriods =
+            current.activePeriods ??
+            resolveStudentActivePeriods({
+              active: current.active,
+              createdAt: current.createdAt,
+              updatedAt: current.updatedAt,
+            });
+          const nextActivePeriods = transitionStudentActivePeriods({
+            currentActive: current.active,
+            nextActive,
+            currentPeriods,
+            todayDateKey,
+            explicitPeriods: input.activePeriods,
+          });
 
           const updatedStudent: StudentRecord = {
             ...current,
@@ -644,6 +692,10 @@ export const studentsRoutes = new Hono<WorkerAppEnv>()
             classId: nextClassId,
             className: nextClassName,
             active: nextActive,
+            parentWhatsapp: nextParentWhatsapp,
+            parentName: nextParentName,
+            address: nextAddress,
+            activePeriods: nextActivePeriods,
             updatedAt: nowIso,
             updatedBy: authStaff.uid,
           };
@@ -658,6 +710,10 @@ export const studentsRoutes = new Hono<WorkerAppEnv>()
             classId: updatedStudent.classId,
             className: updatedStudent.className,
             active: updatedStudent.active,
+            parentWhatsapp: updatedStudent.parentWhatsapp,
+            parentName: updatedStudent.parentName,
+            address: updatedStudent.address,
+            activePeriods: updatedStudent.activePeriods,
             updatedAt: updatedStudent.updatedAt,
             updatedBy: updatedStudent.updatedBy,
           });

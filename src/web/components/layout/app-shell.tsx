@@ -1,5 +1,5 @@
 import { TZDate } from "@date-fns/tz";
-import type { StaffRole } from "@shared/domain";
+import { ROLE_CAPABILITY_GROUPS, type StaffRole } from "@shared/domain";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { format } from "date-fns";
@@ -36,22 +36,37 @@ interface NavItem {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: "/", label: "Beranda", icon: Home },
-  { to: "/scan", label: "Pindai QR", icon: QrCode, roles: ["duty_teacher", "admin"] },
+  { to: "/scan", label: "Pindai QR", icon: QrCode, roles: ROLE_CAPABILITY_GROUPS.scan },
   {
     to: "/attendance",
     label: "Absensi kelas",
     icon: ClipboardCheck,
-    roles: ["homeroom_teacher", "tu", "headmaster", "admin"],
+    roles: ROLE_CAPABILITY_GROUPS.viewAttendance,
   },
-  { to: "/students", label: "Data siswa", icon: GraduationCap, roles: ["tu", "admin"] },
+  {
+    to: "/students",
+    label: "Data siswa",
+    icon: GraduationCap,
+    roles: ROLE_CAPABILITY_GROUPS.manageStudents,
+  },
   {
     to: "/reports",
     label: "Rekap",
     icon: BarChart3,
-    roles: ["headmaster", "tu", "homeroom_teacher", "admin"],
+    roles: ROLE_CAPABILITY_GROUPS.viewReports,
   },
-  { to: "/calendar", label: "Kalender sekolah", icon: CalendarDays, roles: ["admin"] },
-  { to: "/admin", label: "Administrasi", icon: Settings, roles: ["admin"] },
+  {
+    to: "/calendar",
+    label: "Kalender sekolah",
+    icon: CalendarDays,
+    roles: ROLE_CAPABILITY_GROUPS.manageAdmin,
+  },
+  {
+    to: "/admin",
+    label: "Administrasi",
+    icon: Settings,
+    roles: ROLE_CAPABILITY_GROUPS.manageAdmin,
+  },
 ];
 
 interface AppShellProps {

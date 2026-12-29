@@ -1,4 +1,9 @@
-import { STAFF_ROLE_LABELS, type StaffRole, WEEKDAY_LABELS } from "@shared/domain";
+import {
+  ROLE_CAPABILITY_GROUPS,
+  STAFF_ROLE_LABELS,
+  type StaffRole,
+  WEEKDAY_LABELS,
+} from "@shared/domain";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -20,37 +25,37 @@ const TASKS: readonly {
     to: "/scan",
     label: "Pindai QR",
     description: "Catat kedatangan siswa dengan kamera atau NISN.",
-    roles: ["duty_teacher", "admin"],
+    roles: ROLE_CAPABILITY_GROUPS.scan,
   },
   {
     to: "/attendance",
     label: "Absensi kelas",
     description: "Lihat catatan per tanggal dan koreksi status.",
-    roles: ["homeroom_teacher", "tu", "headmaster", "admin"],
+    roles: ROLE_CAPABILITY_GROUPS.viewAttendance,
   },
   {
     to: "/students",
     label: "Data siswa",
     description: "Kelola siswa, kelas, impor Excel, dan kartu QR.",
-    roles: ["tu", "admin"],
+    roles: ROLE_CAPABILITY_GROUPS.manageStudents,
   },
   {
     to: "/reports",
     label: "Rekap",
     description: "Lihat dan unduh jumlah kehadiran per kelas.",
-    roles: ["headmaster", "tu", "homeroom_teacher", "admin"],
+    roles: ROLE_CAPABILITY_GROUPS.viewReports,
   },
   {
     to: "/calendar",
     label: "Kalender sekolah",
     description: "Atur hari libur nasional, cuti bersama, dan libur sekolah.",
-    roles: ["admin"],
+    roles: ROLE_CAPABILITY_GROUPS.manageAdmin,
   },
   {
     to: "/admin",
     label: "Administrasi",
     description: "Atur jam batas, hari sekolah, akun staf, dan cadangan data.",
-    roles: ["admin"],
+    roles: ROLE_CAPABILITY_GROUPS.manageAdmin,
   },
 ];
 

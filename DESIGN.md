@@ -19,6 +19,7 @@ Use the local shadcn/studio primitives in `src/web/components/ui/` first, plain 
 | `src/web/__tests__/dashboard.test.tsx`          | Tests ABS-30 Beranda dashboard questions, `"Lihat sebagai tabel"` toggles, closed-day mode, empty state, and duty-teacher scope                                                                                                                                                 |
 | `src/web/__tests__/attendance-absence.test.tsx` | Tests ABS-32 single and bulk unrecorded absence recording modal, permissions, and Indonesian copy                                                                                                                                                                               |
 | `src/web/__tests__/reports-flyer.test.tsx`      | Tests ABS-31 closed-day and range-mode flyer button disabling, Indonesian hints, and `downloadFlyerJpg` rejection on closed days                                                                                                                                                |
+| `src/web/__tests__/student-xlsx.test.ts`        | Tests ADP-P1 student XLSX template (`No.` `ROW()-1`, text `@` format, `quotePrefix` safety), 3 optional parent/address columns, formula rejection, and 5 MB / 2,000-row limits                                                                                                  |
 
 ## Layout
 

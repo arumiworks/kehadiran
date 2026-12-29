@@ -123,8 +123,15 @@ export const AttendanceTodayContextSchema = z.object({
 });
 export type AttendanceTodayContext = z.infer<typeof AttendanceTodayContextSchema>;
 
-export const ATTENDANCE_LIST_ROLES = ["homeroom_teacher", "tu", "headmaster", "admin"] as const;
-export const ATTENDANCE_CORRECTION_ROLES = ["homeroom_teacher", "admin"] as const;
+export const ATTENDANCE_LIST_ROLES = [
+  "homeroom_teacher",
+  "tu",
+  "headmaster",
+  "vice_headmaster",
+  "counselor",
+  "admin",
+] as const;
+export const ATTENDANCE_CORRECTION_ROLES = ["homeroom_teacher", "counselor", "admin"] as const;
 export const ATTENDANCE_SCAN_ROLES = ["duty_teacher", "admin"] as const;
 
 export const ATTENDANCE_LIST_STATUS_FILTERS = [

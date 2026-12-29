@@ -20,6 +20,7 @@ export interface StoredStaffDoc {
   uid: string;
   name: string;
   username: string;
+  nip?: string | null;
   allowedGoogleEmail: string | null;
   hasPassword: boolean;
   roles: StaffRole[];
@@ -81,10 +82,13 @@ export function toStaffProfile(
   doc: StoredStaffDoc,
   homeroomClassName: string | null = null,
 ): StaffProfile {
+  const normalizedNip =
+    typeof doc.nip === "string" && doc.nip.trim().length > 0 ? doc.nip.trim() : null;
   return {
     uid: doc.uid,
     name: doc.name,
     username: doc.username,
+    nip: normalizedNip,
     allowedGoogleEmail: doc.allowedGoogleEmail ?? null,
     hasPassword: Boolean(doc.hasPassword),
     roles: doc.roles,

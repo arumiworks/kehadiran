@@ -231,3 +231,8 @@ Back to [Open task list](../TASKS.md). All completed tasks preserved verbatim.
 
 - **Status:** Done
 - **Owner and acceptance:** Agent. Wrote 7-phase Workers implementation roadmap (`ADP-P1` through `ADP-P7`) in `docs/adaptasi/implementation-plan.md`. Full implementation stays postponed until the owner starts each phase (D-73, D-96, D-122).
+
+## ADP-P1 — Seven staff roles, student contact/active periods, XLSX formula guard, academic years, and D-118 retention guard
+
+- **Status:** Done
+- **Owner and acceptance:** Agent (coordinator + 3 parallel subagents) on branch `feat/adp-p1-roles-students-retention` after owner opened Phase 1 (`D-103`, `D-113`, `D-115`, `D-118`, `D-122`). Added 7-role RBAC (`counselor` / `Guru BK` school-wide view/recap/correct/verify, no scan/student-edit/restore; `vice_headmaster` / `Wakasek` = `headmaster` read-only; `tu` denied correction), optional staff `nip`, `schoolYears/{id}` CRUD (`GET/POST/PATCH /api/admin/school-years`) with semester bounds and overlap checks, extended `settings/school` (`schoolAddress`, `schoolCity`, `activeSchoolYearId`, editable `privacyNoticeText` exposed safely via `/api/auth/setup-status` and shown on `/login`, `retentionPolicyStatus: "hold_until_policy"`), D-118 no-auto-delete guard for live Firestore records, backup/restore parity with legacy pre-P1 restore tests, optional student `parentWhatsapp` (normalized `628...`), `parentName`, `address`, and `activePeriods` with legacy document fallback, and formula-safe XLSX template/import (5 MB / 2,000 rows, rejecting non-`No.` formula cells with `"Sel berisi rumus. Salin sebagai nilai, lalu unggah lagi."`). Live arrival scoring, scanning windows, and QR/PDF/flyer layouts unchanged.

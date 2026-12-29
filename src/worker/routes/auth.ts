@@ -3,8 +3,10 @@ import { Hono } from "hono";
 import { normalizeEmail, normalizeUsername } from "../../shared/domain.ts";
 import {
   BootstrapAdminInputSchema,
+  DEFAULT_PRIVACY_NOTICE_TEXT,
   DEFAULT_SCHOOL_SETTINGS,
   GoogleLoginInputSchema,
+  type SchoolSettings,
   UsernameLoginInputSchema,
 } from "../../shared/schemas.ts";
 import {
@@ -32,7 +34,11 @@ import {
   isLoginRateLimited,
   recordLoginFailure,
 } from "../lib/rate-limit.ts";
-import { loadActiveHomeroomAssignments, loadSchoolSettings } from "../lib/school-data.ts";
+import {
+  hydrateSchoolSettings,
+  loadActiveHomeroomAssignments,
+  loadSchoolSettings,
+} from "../lib/school-data.ts";
 import {
   clearAuthCookies,
   createSessionToken,
@@ -80,17 +86,25 @@ export const authRoutes = new Hono<WorkerAppEnv>()
         configured: false,
         needsBootstrap: false,
         passwordAuthReady,
+        privacyNoticeText: DEFAULT_PRIVACY_NOTICE_TEXT,
         backendError: null,
       });
     }
 
     try {
-      const bootstrapSnap = await firestore.getDocument<BootstrapLockDoc>("settings/bootstrap");
+      const [bootstrapSnap, schoolSnap] = await Promise.all([
+        firestore.getDocument<BootstrapLockDoc>("settings/bootstrap"),
+        firestore.getDocument<Partial<SchoolSettings>>("settings/school"),
+      ]);
+      const school = hydrateSchoolSettings(schoolSnap);
+      const privacyNoticeText = school.privacyNoticeText?.trim() || DEFAULT_PRIVACY_NOTICE_TEXT;
+
       if (bootstrapSnap.exists) {
         return context.json({
           configured: true,
           needsBootstrap: false,
           passwordAuthReady,
+          privacyNoticeText,
           backendError: null,
         });
       }
@@ -104,6 +118,7 @@ export const authRoutes = new Hono<WorkerAppEnv>()
         configured: true,
         needsBootstrap: existingStaff.length === 0,
         passwordAuthReady,
+        privacyNoticeText,
         backendError: null,
       });
     } catch (error) {
@@ -119,6 +134,7 @@ export const authRoutes = new Hono<WorkerAppEnv>()
         configured: true,
         needsBootstrap: false,
         passwordAuthReady,
+        privacyNoticeText: DEFAULT_PRIVACY_NOTICE_TEXT,
         backendError: {
           code:
             error instanceof FirestoreError ? (error.code ?? "FIRESTORE_ERROR") : "INTERNAL_ERROR",
@@ -220,6 +236,7 @@ export const authRoutes = new Hono<WorkerAppEnv>()
         uid,
         name: input.adminName,
         username,
+        nip: null,
         allowedGoogleEmail,
         hasPassword: true,
         roles: ["admin"],

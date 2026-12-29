@@ -1,10 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
+  canCorrectAttendanceByRole,
+  canManageAdminByRole,
+  canManageStudentsByRole,
+  canRestoreBackupByRole,
+  canScanByRole,
+  canVerifyLeaveByRole,
+  canViewAttendanceByRole,
+  canViewReportsByRole,
   evaluateArrivalStatus,
+  getRoleCapabilities,
+  hasSchoolWideAttendanceCorrectionByRole,
+  hasSchoolWideAttendanceViewByRole,
+  hasSchoolWideLeaveVerifyByRole,
+  hasSchoolWideReportsByRole,
   isEffectiveSchoolDay,
   NisnSchema,
   R2_PREFIXES,
   STAFF_ROLE_LABELS,
+  STAFF_ROLES,
+  type StaffRole,
 } from "../domain.ts";
 import {
   ClientEnvSchema,
@@ -165,5 +180,162 @@ describe("R2_PREFIXES", () => {
       "students",
       "backups",
     ]);
+  });
+});
+
+describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
+  it("mencakup seluruh 7 peran staf beserta label Bahasa Indonesia", () => {
+    expect(STAFF_ROLES).toEqual([
+      "admin",
+      "headmaster",
+      "vice_headmaster",
+      "tu",
+      "counselor",
+      "duty_teacher",
+      "homeroom_teacher",
+    ]);
+    expect(STAFF_ROLE_LABELS).toEqual({
+      admin: "Admin",
+      headmaster: "Kepala Sekolah",
+      vice_headmaster: "Wakasek",
+      tu: "Tata Usaha (TU)",
+      counselor: "Guru BK",
+      duty_teacher: "Guru Piket",
+      homeroom_teacher: "Wali Kelas",
+    });
+  });
+
+  it("menghasilkan matriks kemampuan yang akurat untuk setiap peran", () => {
+    const expectedMatrix: Record<StaffRole, ReturnType<typeof getRoleCapabilities>> = {
+      admin: {
+        canScan: true,
+        canViewAttendance: true,
+        hasSchoolWideAttendanceView: true,
+        canCorrectAttendance: true,
+        hasSchoolWideAttendanceCorrection: true,
+        canVerifyLeave: true,
+        hasSchoolWideLeaveVerify: true,
+        canViewReports: true,
+        hasSchoolWideReports: true,
+        canManageStudents: true,
+        canManageAdmin: true,
+        canRestoreBackup: true,
+      },
+      headmaster: {
+        canScan: false,
+        canViewAttendance: true,
+        hasSchoolWideAttendanceView: true,
+        canCorrectAttendance: false,
+        hasSchoolWideAttendanceCorrection: false,
+        canVerifyLeave: false,
+        hasSchoolWideLeaveVerify: false,
+        canViewReports: true,
+        hasSchoolWideReports: true,
+        canManageStudents: false,
+        canManageAdmin: false,
+        canRestoreBackup: false,
+      },
+      vice_headmaster: {
+        canScan: false,
+        canViewAttendance: true,
+        hasSchoolWideAttendanceView: true,
+        canCorrectAttendance: false,
+        hasSchoolWideAttendanceCorrection: false,
+        canVerifyLeave: false,
+        hasSchoolWideLeaveVerify: false,
+        canViewReports: true,
+        hasSchoolWideReports: true,
+        canManageStudents: false,
+        canManageAdmin: false,
+        canRestoreBackup: false,
+      },
+      tu: {
+        canScan: false,
+        canViewAttendance: true,
+        hasSchoolWideAttendanceView: true,
+        canCorrectAttendance: false,
+        hasSchoolWideAttendanceCorrection: false,
+        canVerifyLeave: false,
+        hasSchoolWideLeaveVerify: false,
+        canViewReports: true,
+        hasSchoolWideReports: true,
+        canManageStudents: true,
+        canManageAdmin: false,
+        canRestoreBackup: false,
+      },
+      counselor: {
+        canScan: false,
+        canViewAttendance: true,
+        hasSchoolWideAttendanceView: true,
+        canCorrectAttendance: true,
+        hasSchoolWideAttendanceCorrection: true,
+        canVerifyLeave: true,
+        hasSchoolWideLeaveVerify: true,
+        canViewReports: true,
+        hasSchoolWideReports: true,
+        canManageStudents: false,
+        canManageAdmin: false,
+        canRestoreBackup: false,
+      },
+      duty_teacher: {
+        canScan: true,
+        canViewAttendance: false,
+        hasSchoolWideAttendanceView: false,
+        canCorrectAttendance: false,
+        hasSchoolWideAttendanceCorrection: false,
+        canVerifyLeave: false,
+        hasSchoolWideLeaveVerify: false,
+        canViewReports: false,
+        hasSchoolWideReports: false,
+        canManageStudents: false,
+        canManageAdmin: false,
+        canRestoreBackup: false,
+      },
+      homeroom_teacher: {
+        canScan: false,
+        canViewAttendance: true,
+        hasSchoolWideAttendanceView: false,
+        canCorrectAttendance: true,
+        hasSchoolWideAttendanceCorrection: false,
+        canVerifyLeave: true,
+        hasSchoolWideLeaveVerify: false,
+        canViewReports: true,
+        hasSchoolWideReports: false,
+        canManageStudents: false,
+        canManageAdmin: false,
+        canRestoreBackup: false,
+      },
+    };
+
+    for (const role of STAFF_ROLES) {
+      const roles: StaffRole[] = [role];
+      const expected = expectedMatrix[role];
+      expect(getRoleCapabilities(roles)).toEqual(expected);
+      expect(canScanByRole(roles)).toBe(expected.canScan);
+      expect(canViewAttendanceByRole(roles)).toBe(expected.canViewAttendance);
+      expect(hasSchoolWideAttendanceViewByRole(roles)).toBe(expected.hasSchoolWideAttendanceView);
+      expect(canCorrectAttendanceByRole(roles)).toBe(expected.canCorrectAttendance);
+      expect(hasSchoolWideAttendanceCorrectionByRole(roles)).toBe(
+        expected.hasSchoolWideAttendanceCorrection,
+      );
+      expect(canVerifyLeaveByRole(roles)).toBe(expected.canVerifyLeave);
+      expect(hasSchoolWideLeaveVerifyByRole(roles)).toBe(expected.hasSchoolWideLeaveVerify);
+      expect(canViewReportsByRole(roles)).toBe(expected.canViewReports);
+      expect(hasSchoolWideReportsByRole(roles)).toBe(expected.hasSchoolWideReports);
+      expect(canManageStudentsByRole(roles)).toBe(expected.canManageStudents);
+      expect(canManageAdminByRole(roles)).toBe(expected.canManageAdmin);
+      expect(canRestoreBackupByRole(roles)).toBe(expected.canRestoreBackup);
+    }
+
+    // Wakasek persis sama dengan Kepala Sekolah
+    expect(getRoleCapabilities(["vice_headmaster"])).toEqual(getRoleCapabilities(["headmaster"]));
+
+    // Kombinasi peran menggabungkan hak akses
+    const combined = getRoleCapabilities(["duty_teacher", "homeroom_teacher"]);
+    expect(combined.canScan).toBe(true);
+    expect(combined.canViewAttendance).toBe(true);
+    expect(combined.canCorrectAttendance).toBe(true);
+    expect(combined.hasSchoolWideAttendanceCorrection).toBe(false);
+    expect(combined.canManageStudents).toBe(false);
   });
 });

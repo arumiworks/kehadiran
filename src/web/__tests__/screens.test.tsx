@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import type { StaffRole } from "@shared/domain";
+import { DEFAULT_PRIVACY_NOTICE_TEXT } from "@shared/schemas";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getDefaultRouteForRoles } from "@/lib/auth";
 import { routeTree } from "@/router";
 import { API_RESPONSES, session } from "./fixtures";
 
@@ -140,10 +142,11 @@ describe("staff screens", () => {
     expectCleanScreen();
   });
 
-  it("asks signed-out staff to sign in", async () => {
+  it("asks signed-out staff to sign in and shows the privacy notice", async () => {
     roles = null;
     await openScreen("/login", "Masuk untuk mencatat kedatangan siswa");
     await screen.findByLabelText("Kata sandi");
+    expect(screen.getByText(DEFAULT_PRIVACY_NOTICE_TEXT)).toBeTruthy();
     expect(primaryButtons()).toEqual(["Masuk"]);
     expectCleanScreen();
   });
@@ -159,6 +162,27 @@ describe("staff screens", () => {
     ).toEqual(["Beranda", "Pindai QR"]);
     expectCleanScreen();
   });
+
+  it.each([
+    ["counselor" as const, "/attendance"],
+    ["vice_headmaster" as const, "/reports"],
+    ["headmaster" as const, "/reports"],
+  ])(
+    "shows Beranda, Absensi kelas, and Rekap only for %s and routes to %s by default",
+    async (role, expectedDefaultRoute) => {
+      expect(getDefaultRouteForRoles([role])).toBe(expectedDefaultRoute);
+      roles = [role];
+      await openScreen("/", "Halo, Rina Kusuma, S.Pd.");
+      const menu = screen.getByRole("navigation", { name: "Menu utama" });
+      expect(
+        within(menu)
+          .getAllByRole("link")
+          .map((link) => link.textContent),
+      ).toEqual(["Beranda", "Absensi kelas", "Rekap"]);
+      expect(primaryButtons()).toEqual(["Buka Absensi kelas"]);
+      expectCleanScreen();
+    },
+  );
 
   it("hides the student filter bar when there are no classes", async () => {
     const baseFetch = globalThis.fetch;
@@ -303,6 +327,98 @@ describe("dialogs", () => {
     if (dialog) {
       expect(primaryButtons(dialog).length).toBeLessThanOrEqual(1);
     }
+    expectCleanScreen();
+  });
+
+  it("shows address, privacy notice, retention policy, and Academic Year dialog on /admin settings", async () => {
+    await openScreen("/admin", "Administrasi");
+    await screen.findByLabelText("Alamat sekolah (opsional)");
+    expect(screen.getByLabelText("Kota/kabupaten (opsional)")).toBeTruthy();
+    expect(screen.getByLabelText("Pemberitahuan privasi")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Data sekolah dan kehadiran disimpan tanpa penghapusan otomatis hingga ada kebijakan tertulis sekolah.",
+      ),
+    ).toBeTruthy();
+    const yearsTable = await screen.findByRole("table", { name: "Daftar tahun ajaran" });
+    expect(within(yearsTable).getByText("2026/2027")).toBeTruthy();
+    expect(primaryButtons()).toEqual(["Simpan pengaturan"]);
+
+    const dialog = await openDialog("Tambah tahun ajaran", "Tambah tahun ajaran");
+    expect(within(dialog).getByLabelText("Mulai semester ganjil")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Akhir semester genap")).toBeTruthy();
+    expect(primaryButtons(dialog)).toEqual(["Tambah tahun ajaran"]);
+    expectCleanScreen();
+  });
+
+  it("shows NIP, Guru BK, and Wakasek on /admin staff tab and dialog", async () => {
+    await openScreen("/admin", "Administrasi");
+    fireEvent.click(await screen.findByRole("tab", { name: "Akun staf" }));
+    const staffTable = await screen.findByRole("table", { name: "Daftar akun staf" });
+    expect(within(staffTable).getByText("NIP 198705142010012003")).toBeTruthy();
+    expect(within(staffTable).getByText("Guru BK")).toBeTruthy();
+    expect(within(staffTable).getByText("Wakasek")).toBeTruthy();
+
+    const dialog = await openDialog("Tambah staf", "Tambah staf");
+    expect(within(dialog).getByLabelText("NIP (opsional)")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Guru BK")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Wakasek")).toBeTruthy();
+    expect(primaryButtons(dialog)).toEqual(["Tambah staf"]);
+    expectCleanScreen();
+  });
+
+  it("validates parent WA and submits optional address, parent name, and normalized WA on /students", async () => {
+    await openScreen("/students", "Data siswa");
+    await screen.findAllByText("Bima Adi Nugraha");
+    const dialog = await openDialog("Tambah siswa", "Tambah siswa");
+
+    fireEvent.change(within(dialog).getByLabelText("Nama lengkap"), {
+      target: { value: "Citra Lestari" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("NISN"), { target: { value: "0091234563" } });
+    fireEvent.change(within(dialog).getByLabelText("Alamat (opsional)"), {
+      target: { value: "Desa Cranggang RT 01 RW 02" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Nama orang tua/wali (opsional)"), {
+      target: { value: "Nurhayati" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Nomor WA orang tua/wali (opsional)"), {
+      target: { value: "12345" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tambah siswa" }));
+
+    await within(dialog).findByText(/Nomor WA orang tua\/wali harus diawali 08 atau 628/);
+    expect(requests.filter((request) => request.method === "POST")).toEqual([]);
+
+    fireEvent.change(within(dialog).getByLabelText("Nomor WA orang tua/wali (opsional)"), {
+      target: { value: "0812-3456-7890" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tambah siswa" }));
+
+    await waitFor(() =>
+      expect(requests).toContainEqual(
+        expect.objectContaining({ path: "/api/students", method: "POST" }),
+      ),
+    );
+    const sent = requests.find((request) => request.method === "POST");
+    expect(JSON.parse(String(sent?.body))).toMatchObject({
+      name: "Citra Lestari",
+      nisn: "0091234563",
+      address: "Desa Cranggang RT 01 RW 02",
+      parentName: "Nurhayati",
+      parentWhatsapp: "6281234567890",
+    });
+  });
+
+  it("explains optional columns, 5 MB / 2.000 rows, and no-formula rule in Impor Excel dialog", async () => {
+    await openScreen("/students", "Data siswa");
+    await screen.findAllByText("Bima Adi Nugraha");
+    const dialog = await openDialog("Impor Excel", "Impor siswa dari Excel");
+    expect(within(dialog).getByText(/Nomor WA Orang Tua\/Wali/)).toBeTruthy();
+    expect(within(dialog).getByText(/5 MB/)).toBeTruthy();
+    expect(within(dialog).getByText(/2\.000 siswa/)).toBeTruthy();
+    expect(within(dialog).getByText(/Jangan pakai rumus di sel data/)).toBeTruthy();
+    expect(primaryButtons(dialog)).toEqual(["Pilih berkas Excel"]);
     expectCleanScreen();
   });
 });
