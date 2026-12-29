@@ -11,6 +11,7 @@ Back to [Progress](../PROGRESS.md). Older session verification notes and full hi
 - **AUD-03 (Docs-only CI/deploy skip, PR #40, D-90):** Added `changes` classifier and `docs-lint` fast path in `test.yml` plus matching push-range skip in `deploy.yml`; CI verified `changes` (4s) + `verify` (34s).
 - **AUD-04 (Slim agent read path, PR #41, D-91):** Indexed `DECISIONS.md`, archived Done tasks (`archive/TASKS-done.md`) and older progress (`archive/PROGRESS-history.md`), cut 4-file total from 160.4 KB to 28.6 KB; CI passed in 37s.
 - **AUD-05 (Prune unused skills, PR #42, D-92):** Removed 13 approved unused skills from `.agents/skills/`, kept 9 skills including `deslopify-ui` (D-68), cut client CSS from 60.22 kB to 49.33 kB; CI passed in 38s.
+- **AUD-06 (Claude Code parity & setup script, PR #43, D-93):** Added `CLAUDE.md`, `.claude/skills` symlink, `.claude/settings.json` (`wiring .claude: wired`), `"!.claude"` in `biome.json`, and `scripts/agent-setup.sh`; CI passed in 41s.
 
 ## Detailed milestone records (ABS-15 through ABS-33)
 

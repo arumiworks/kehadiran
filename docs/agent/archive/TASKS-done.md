@@ -216,3 +216,18 @@ Back to [Open task list](../TASKS.md). All completed tasks preserved verbatim.
 
 - **Status:** Done
 - **Owner and acceptance:** Agent. Pull request #53 merged. English docs only. W-13 through W-16 closed (D-101 through D-104). Live roles unchanged.
+
+## ADP-03 — Write business rules for the selected adaptation topics
+
+- **Status:** Done
+- **Owner and acceptance:** Agent. Closed W-17 through W-33 (D-105 through D-122), aligned Batch 1–2 docs (`README.md`, `gap-map.md`, `open-questions.md`, `product-overview.md`, `roles.md`), and wrote `docs/adaptasi/business-rules.md`. Documentation only; live attendance rules unchanged.
+
+## ADP-04 — Write data, Worker API, security, and report docs for approved rules
+
+- **Status:** Done
+- **Owner and acceptance:** Agent. Rewrote Spensada MySQL and CI4 designs onto Cloud Firestore REST, private R2, Hono Workers, and Cron Triggers in `docs/adaptasi/data-model-and-api.md`, `docs/adaptasi/security-and-privacy.md`, and `docs/adaptasi/reports-and-exports.md` (no CSV per D-121, Fonnte outbox per D-106, attachment audit per D-119, retention rule per D-118). Documentation only.
+
+## ADP-05 — Write feature plans and implementation phases
+
+- **Status:** Done
+- **Owner and acceptance:** Agent. Wrote 7-phase Workers implementation roadmap (`ADP-P1` through `ADP-P7`) in `docs/adaptasi/implementation-plan.md`. Full implementation stays postponed until the owner starts each phase (D-73, D-96, D-122).
