@@ -45,16 +45,29 @@ export const EXPORT_FILE_EXTENSIONS: Record<ExportKind, string> = {
 
 /** Peran yang boleh mengunduh tiap jenis berkas. Cakupan kelas tetap dicek Worker. */
 export const EXPORT_KIND_ROLES: Record<ExportKind, readonly string[]> = {
-  recap_xlsx: ["headmaster", "tu", "homeroom_teacher", "admin"],
-  recap_pdf: ["headmaster", "tu", "homeroom_teacher", "admin"],
-  class_report_pdf: ["homeroom_teacher", "tu", "headmaster", "admin"],
+  recap_xlsx: ["headmaster", "vice_headmaster", "counselor", "tu", "homeroom_teacher", "admin"],
+  recap_pdf: ["headmaster", "vice_headmaster", "counselor", "tu", "homeroom_teacher", "admin"],
+  class_report_pdf: [
+    "homeroom_teacher",
+    "counselor",
+    "tu",
+    "headmaster",
+    "vice_headmaster",
+    "admin",
+  ],
   students_pdf: ["tu", "admin"],
   classes_pdf: ["tu", "admin"],
-  flyer_jpg: ["headmaster", "tu", "homeroom_teacher", "admin"],
+  flyer_jpg: ["headmaster", "vice_headmaster", "counselor", "tu", "homeroom_teacher", "admin"],
 };
 
-/** Flyer semua kelas hanya untuk TU, kepala sekolah, dan admin (D-10, D-11). */
-export const FLYER_ALL_CLASSES_ROLES = ["headmaster", "tu", "admin"] as const;
+/** Flyer semua kelas hanya untuk TU, kepala sekolah, wakasek, guru BK, dan admin (D-10, D-11, D-103, D-113). */
+export const FLYER_ALL_CLASSES_ROLES = [
+  "headmaster",
+  "vice_headmaster",
+  "counselor",
+  "tu",
+  "admin",
+] as const;
 
 export const EXPORT_MAX_BYTES = 8 * 1024 * 1024;
 

@@ -1,5 +1,6 @@
 import { exportJWK, exportPKCS8, generateKeyPair, SignJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_PRIVACY_NOTICE_TEXT } from "../../shared/schemas.ts";
 import { app } from "../index.ts";
 import { clearFirebaseJwksCache } from "../lib/firebase-auth.ts";
 import {
@@ -448,6 +449,7 @@ describe("Auth, RBAC, Admin API & R2 Assets integration", () => {
       configured: true,
       needsBootstrap: true,
       passwordAuthReady: true,
+      privacyNoticeText: DEFAULT_PRIVACY_NOTICE_TEXT,
       backendError: null,
     });
 
@@ -461,6 +463,7 @@ describe("Auth, RBAC, Admin API & R2 Assets integration", () => {
       configured: true,
       needsBootstrap: false,
       passwordAuthReady: true,
+      privacyNoticeText: DEFAULT_PRIVACY_NOTICE_TEXT,
       backendError: null,
     });
 
@@ -1102,5 +1105,430 @@ describe("Auth, RBAC, Admin API & R2 Assets integration", () => {
     expect(listAllBody.holidays.find((d) => d.date === "2026-12-25")?.name).toBe(
       "Natal (catatan sekolah)",
     );
+  });
+
+  it("mengelola tahun ajaran (GET/POST/PATCH /api/admin/school-years), menolak batas semester invalid/tumpang tindih, dan menyinkronkan pengaturan aktif (ADP-P1)", async () => {
+    const admin = await bootstrapAdmin();
+    const adminCookie = formatCookieHeader(admin.cookies);
+    const adminHeaders = {
+      "Content-Type": "application/json",
+      Cookie: adminCookie,
+      "x-csrf-token": admin.body.csrfToken,
+      Origin: ORIGIN,
+    };
+
+    // 1. Create non-active 2025/2026
+    const create2025 = await app.request(
+      `${ORIGIN}/api/admin/school-years`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          name: "2025/2026",
+          startDate: "2025-07-14",
+          endDate: "2026-06-20",
+          oddSemesterStart: "2025-07-14",
+          oddSemesterEnd: "2025-12-20",
+          evenSemesterStart: "2026-01-05",
+          evenSemesterEnd: "2026-06-20",
+          isActive: false,
+        }),
+      },
+      env,
+    );
+    expect(create2025.status).toBe(201);
+    const created2025 = (await create2025.json()) as {
+      schoolYear: { id: string; name: string; isActive: boolean };
+    };
+    expect(created2025.schoolYear).toMatchObject({
+      id: "2025-2026",
+      name: "2025/2026",
+      isActive: false,
+    });
+
+    // 2. Reject invalid semester bounds (evenSemesterStart <= oddSemesterEnd)
+    const badBounds = await app.request(
+      `${ORIGIN}/api/admin/school-years`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          name: "2026/2027",
+          startDate: "2026-07-13",
+          endDate: "2027-06-19",
+          oddSemesterStart: "2026-07-13",
+          oddSemesterEnd: "2027-01-10",
+          evenSemesterStart: "2027-01-05",
+          evenSemesterEnd: "2027-06-19",
+          isActive: false,
+        }),
+      },
+      env,
+    );
+    expect(badBounds.status).toBe(400);
+
+    // 3. Reject duplicate name
+    const dupYear = await app.request(
+      `${ORIGIN}/api/admin/school-years`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          name: "2025/2026",
+          startDate: "2025-07-14",
+          endDate: "2026-06-20",
+          oddSemesterStart: "2025-07-14",
+          oddSemesterEnd: "2025-12-20",
+          evenSemesterStart: "2026-01-05",
+          evenSemesterEnd: "2026-06-20",
+          isActive: false,
+        }),
+      },
+      env,
+    );
+    expect(dupYear.status).toBe(409);
+
+    // 4. Reject overlapping date range
+    const overlapYear = await app.request(
+      `${ORIGIN}/api/admin/school-years`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          name: "2026/2027",
+          startDate: "2026-06-01",
+          endDate: "2027-06-19",
+          oddSemesterStart: "2026-06-01",
+          oddSemesterEnd: "2026-12-19",
+          evenSemesterStart: "2027-01-04",
+          evenSemesterEnd: "2027-06-19",
+          isActive: false,
+        }),
+      },
+      env,
+    );
+    expect(overlapYear.status).toBe(409);
+
+    // 5. Create active 2026/2027 -> syncs settings/school
+    const create2026 = await app.request(
+      `${ORIGIN}/api/admin/school-years`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          name: "2026/2027",
+          startDate: "2026-07-13",
+          endDate: "2027-06-19",
+          oddSemesterStart: "2026-07-13",
+          oddSemesterEnd: "2026-12-19",
+          evenSemesterStart: "2027-01-04",
+          evenSemesterEnd: "2027-06-19",
+          isActive: true,
+        }),
+      },
+      env,
+    );
+    expect(create2026.status).toBe(201);
+
+    const settingsAfter2026 = await app.request(
+      `${ORIGIN}/api/admin/settings`,
+      { headers: { Cookie: adminCookie } },
+      env,
+    );
+    expect(settingsAfter2026.status).toBe(200);
+    expect(await settingsAfter2026.json()).toMatchObject({
+      settings: {
+        academicYear: "2026/2027",
+        activeSchoolYearId: "2026-2027",
+        retentionPolicyStatus: "hold_until_policy",
+      },
+    });
+
+    // 6. GET sorted descending by startDate
+    const listRes = await app.request(
+      `${ORIGIN}/api/admin/school-years`,
+      { headers: { Cookie: adminCookie } },
+      env,
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as {
+      schoolYears: Array<{ id: string; isActive: boolean }>;
+    };
+    expect(listBody.schoolYears.map((y) => y.id)).toEqual(["2026-2027", "2025-2026"]);
+
+    // 7. PATCH partial update breaking semester bounds is rejected (400)
+    const badPatch = await app.request(
+      `${ORIGIN}/api/admin/school-years/2025-2026`,
+      {
+        method: "PATCH",
+        headers: adminHeaders,
+        body: JSON.stringify({ oddSemesterEnd: "2026-02-01" }),
+      },
+      env,
+    );
+    expect(badPatch.status).toBe(400);
+
+    // 8. PATCH partial update causing overlap is rejected (409)
+    const overlapPatch = await app.request(
+      `${ORIGIN}/api/admin/school-years/2025-2026`,
+      {
+        method: "PATCH",
+        headers: adminHeaders,
+        body: JSON.stringify({ endDate: "2026-08-01" }),
+      },
+      env,
+    );
+    expect(overlapPatch.status).toBe(409);
+
+    // 9. PATCH activate 2025-2026 -> deactivates 2026-2027 and syncs settings/school
+    const activate2025 = await app.request(
+      `${ORIGIN}/api/admin/school-years/2025-2026`,
+      {
+        method: "PATCH",
+        headers: adminHeaders,
+        body: JSON.stringify({ isActive: true }),
+      },
+      env,
+    );
+    expect(activate2025.status).toBe(200);
+
+    const listAfterActivate = await app.request(
+      `${ORIGIN}/api/admin/school-years`,
+      { headers: { Cookie: adminCookie } },
+      env,
+    );
+    const afterBody = (await listAfterActivate.json()) as {
+      schoolYears: Array<{ id: string; isActive: boolean }>;
+    };
+    expect(afterBody.schoolYears).toEqual([
+      expect.objectContaining({ id: "2026-2027", isActive: false }),
+      expect.objectContaining({ id: "2025-2026", isActive: true }),
+    ]);
+
+    const settingsAfter2025 = await app.request(
+      `${ORIGIN}/api/admin/settings`,
+      { headers: { Cookie: adminCookie } },
+      env,
+    );
+    expect(await settingsAfter2025.json()).toMatchObject({
+      settings: {
+        academicYear: "2025/2026",
+        activeSchoolYearId: "2025-2026",
+      },
+    });
+  });
+
+  it("menyimpan pengaturan sekolah lanjutan, menegakkan retentionPolicyStatus, dan menyajikan privacyNoticeText tanpa PII di setup-status (ADP-P1)", async () => {
+    const admin = await bootstrapAdmin();
+    const adminCookie = formatCookieHeader(admin.cookies);
+    const adminHeaders = {
+      "Content-Type": "application/json",
+      Cookie: adminCookie,
+      "x-csrf-token": admin.body.csrfToken,
+      Origin: ORIGIN,
+    };
+
+    // Simulate legacy pre-P1 settings/school doc without extended fields
+    docs.set("settings/school", {
+      fields: encodeFirestoreFields({
+        schoolName: "SMP Negeri 1 Dawe Kudus",
+        timezone: "Asia/Jakarta",
+        lateThresholdTime: "07:00",
+        effectiveDays: ["mon", "tue", "wed", "thu", "fri", "sat"],
+        academicYear: "2026/2027",
+        logoLandscapeKey: null,
+        logoSquareKey: null,
+      }),
+    });
+
+    const legacyGet = await app.request(
+      `${ORIGIN}/api/admin/settings`,
+      { headers: { Cookie: adminCookie } },
+      env,
+    );
+    expect(legacyGet.status).toBe(200);
+    expect(await legacyGet.json()).toEqual({
+      settings: {
+        schoolName: "SMP Negeri 1 Dawe Kudus",
+        timezone: "Asia/Jakarta",
+        lateThresholdTime: "07:00",
+        effectiveDays: ["mon", "tue", "wed", "thu", "fri", "sat"],
+        academicYear: "2026/2027",
+        logoLandscapeKey: null,
+        logoSquareKey: null,
+        schoolAddress: null,
+        schoolCity: null,
+        activeSchoolYearId: null,
+        privacyNoticeText: DEFAULT_PRIVACY_NOTICE_TEXT,
+        retentionPolicyStatus: "hold_until_policy",
+      },
+    });
+
+    const customPrivacy = "Pemberitahuan privasi resmi SMP Negeri 1 Dawe Kudus untuk staf sekolah.";
+    const updateRes = await app.request(
+      `${ORIGIN}/api/admin/settings`,
+      {
+        method: "PUT",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          schoolName: "SMP Negeri 1 Dawe Kudus",
+          timezone: "Asia/Jakarta",
+          lateThresholdTime: "07:00",
+          effectiveDays: ["mon", "tue", "wed", "thu", "fri", "sat"],
+          academicYear: "2026/2027",
+          schoolAddress: "Jl. Piji Dawe No. 10, Kudus",
+          schoolCity: "Kabupaten Kudus",
+          activeSchoolYearId: "2026-2027",
+          privacyNoticeText: customPrivacy,
+        }),
+      },
+      env,
+    );
+    expect(updateRes.status).toBe(200);
+    expect(await updateRes.json()).toMatchObject({
+      settings: {
+        schoolAddress: "Jl. Piji Dawe No. 10, Kudus",
+        schoolCity: "Kabupaten Kudus",
+        activeSchoolYearId: "2026-2027",
+        privacyNoticeText: customPrivacy,
+        retentionPolicyStatus: "hold_until_policy",
+      },
+    });
+
+    // Public setup-status exposes privacyNoticeText with zero PII
+    const statusRes = await app.request(`${ORIGIN}/api/auth/setup-status`, {}, env);
+    expect(statusRes.status).toBe(200);
+    const statusBody = (await statusRes.json()) as Record<string, unknown>;
+    expect(statusBody).toEqual({
+      configured: true,
+      needsBootstrap: false,
+      passwordAuthReady: true,
+      privacyNoticeText: customPrivacy,
+      backendError: null,
+    });
+    const serialized = JSON.stringify(statusBody);
+    expect(serialized).not.toContain("Rina Kusuma");
+    expect(serialized).not.toContain("admin.rina");
+    expect(serialized).not.toContain("rina.admin@contoh.sch.id");
+  });
+
+  it("menyimpan dan memperbarui NIP staf, menerima peran counselor & vice_headmaster, serta membaca staf lama tanpa NIP (ADP-P1)", async () => {
+    const admin = await bootstrapAdmin();
+    const adminCookie = formatCookieHeader(admin.cookies);
+    const adminHeaders = {
+      "Content-Type": "application/json",
+      Cookie: adminCookie,
+      "x-csrf-token": admin.body.csrfToken,
+      Origin: ORIGIN,
+    };
+
+    // Legacy staff doc without nip field
+    docs.set("staff/legacy-staff-1", {
+      fields: encodeFirestoreFields({
+        uid: "legacy-staff-1",
+        name: "Agus Pratama, S.Pd.",
+        username: "agus.lama",
+        allowedGoogleEmail: null,
+        hasPassword: true,
+        roles: ["headmaster"],
+        active: true,
+        createdAt: "2026-07-01T00:00:00.000Z",
+        updatedAt: "2026-07-01T00:00:00.000Z",
+      }),
+    });
+
+    // Create counselor with NIP
+    const createBk = await app.request(
+      `${ORIGIN}/api/admin/staff`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          name: "Dewi Anggraini, S.Pd.",
+          username: "dewi.bk",
+          nip: "19880512 201502 2 001",
+          password: "PasswordBk123!",
+          allowedGoogleEmail: "",
+          roles: ["counselor"],
+          active: true,
+          homeroomClassName: "",
+        }),
+      },
+      env,
+    );
+    expect(createBk.status).toBe(201);
+    const bkPayload = (await createBk.json()) as {
+      staff: { uid: string; nip: string | null; roles: string[] };
+    };
+    expect(bkPayload.staff.nip).toBe("19880512 201502 2 001");
+    expect(bkPayload.staff.roles).toEqual(["counselor"]);
+
+    // Create vice_headmaster without NIP
+    const createWakasek = await app.request(
+      `${ORIGIN}/api/admin/staff`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          name: "Hendra Gunawan, M.Pd.",
+          username: "hendra.wakasek",
+          password: "PasswordWakasek123!",
+          allowedGoogleEmail: "",
+          roles: ["vice_headmaster"],
+          active: true,
+          homeroomClassName: "",
+        }),
+      },
+      env,
+    );
+    expect(createWakasek.status).toBe(201);
+    const wakasekPayload = (await createWakasek.json()) as {
+      staff: { uid: string; nip: string | null; roles: string[] };
+    };
+    expect(wakasekPayload.staff.nip).toBeNull();
+    expect(wakasekPayload.staff.roles).toEqual(["vice_headmaster"]);
+
+    // Update NIP and then clear NIP
+    const patchNip = await app.request(
+      `${ORIGIN}/api/admin/staff/${wakasekPayload.staff.uid}`,
+      {
+        method: "PATCH",
+        headers: adminHeaders,
+        body: JSON.stringify({ nip: "19790304 200501 1 004" }),
+      },
+      env,
+    );
+    expect(patchNip.status).toBe(200);
+    expect((await patchNip.json()) as { staff: { nip: string | null } }).toMatchObject({
+      staff: { nip: "19790304 200501 1 004" },
+    });
+
+    const clearNip = await app.request(
+      `${ORIGIN}/api/admin/staff/${wakasekPayload.staff.uid}`,
+      {
+        method: "PATCH",
+        headers: adminHeaders,
+        body: JSON.stringify({ nip: "" }),
+      },
+      env,
+    );
+    expect(clearNip.status).toBe(200);
+    expect((await clearNip.json()) as { staff: { nip: string | null } }).toMatchObject({
+      staff: { nip: null },
+    });
+
+    // List staff returns legacy staff with nip: null and new staff with nip preserved
+    const listStaff = await app.request(
+      `${ORIGIN}/api/admin/staff`,
+      { headers: { Cookie: adminCookie } },
+      env,
+    );
+    expect(listStaff.status).toBe(200);
+    const listBody = (await listStaff.json()) as {
+      staff: Array<{ uid: string; username: string; nip: string | null }>;
+    };
+    expect(listBody.staff.find((s) => s.uid === "legacy-staff-1")?.nip).toBeNull();
+    expect(listBody.staff.find((s) => s.username === "dewi.bk")?.nip).toBe("19880512 201502 2 001");
+    expect(listBody.staff.find((s) => s.username === "hendra.wakasek")?.nip).toBeNull();
   });
 });

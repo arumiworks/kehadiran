@@ -1,10 +1,25 @@
 import {
   type RawStudentImportRow,
   STUDENT_IMPORT_COLUMNS,
+  STUDENT_IMPORT_MAX_BYTES,
+  STUDENT_IMPORT_MAX_ROWS,
   type StudentImportColumnKey,
 } from "@shared/students";
 
-export const STUDENT_IMPORT_SAMPLE_ROWS = [
+export interface StudentImportSampleRow {
+  nisn: string;
+  nis?: string;
+  name: string;
+  className: string;
+  gender: string;
+  birthDate?: string;
+  status?: string;
+  address?: string;
+  parentName?: string;
+  parentWhatsapp?: string;
+}
+
+export const STUDENT_IMPORT_SAMPLE_ROWS: readonly StudentImportSampleRow[] = [
   {
     nisn: "0091234561",
     nis: "2607001",
@@ -13,6 +28,9 @@ export const STUDENT_IMPORT_SAMPLE_ROWS = [
     gender: "P",
     birthDate: "2013-05-14",
     status: "Aktif",
+    address: "Desa Cendono RT 02 RW 01, Dawe, Kudus",
+    parentName: "Siti Aminah",
+    parentWhatsapp: "081234567890",
   },
   {
     nisn: "0091234562",
@@ -22,8 +40,11 @@ export const STUDENT_IMPORT_SAMPLE_ROWS = [
     gender: "L",
     birthDate: "2013-08-21",
     status: "Aktif",
+    address: "Desa Piji RT 04 RW 02, Dawe, Kudus",
+    parentName: "Slamet Widodo",
+    parentWhatsapp: "6281234567891",
   },
-] as const;
+];
 
 const COLUMN_WIDTHS: Record<StudentImportColumnKey, number> = {
   nisn: 16,
@@ -33,6 +54,9 @@ const COLUMN_WIDTHS: Record<StudentImportColumnKey, number> = {
   gender: 16,
   birthDate: 16,
   status: 16,
+  address: 34,
+  parentName: 26,
+  parentWhatsapp: 24,
 };
 
 const HEADER_ALIASES: Record<string, StudentImportColumnKey> = {
@@ -53,7 +77,30 @@ const HEADER_ALIASES: Record<string, StudentImportColumnKey> = {
   "tgl lahir": "birthDate",
   "status aktif": "status",
   status: "status",
+  alamat: "address",
+  "alamat siswa": "address",
+  "nama orang tua/wali": "parentName",
+  "nama orang tua": "parentName",
+  "nama wali": "parentName",
+  "orang tua/wali": "parentName",
+  "nomor wa orang tua/wali": "parentWhatsapp",
+  "no wa orang tua/wali": "parentWhatsapp",
+  "nomor wa": "parentWhatsapp",
+  "wa orang tua": "parentWhatsapp",
+  "no hp orang tua": "parentWhatsapp",
+  "wa orang tua/wali": "parentWhatsapp",
 };
+
+const ROW_NUMBER_HEADERS = new Set(["no", "no.", "nomor"]);
+
+const FORMULA_INJECTION_PREFIX_PATTERN = /^[=+\-@\t\r]/;
+
+export function applyQuotePrefixSafety(value: string): string {
+  if (FORMULA_INJECTION_PREFIX_PATTERN.test(value)) {
+    return `'${value}`;
+  }
+  return value;
+}
 
 async function loadExcelJs() {
   const mod = await import("exceljs");
@@ -73,6 +120,29 @@ function formatUtcDateKey(date: Date): string {
   const month = String(date.getUTCMonth() + 1).padStart(2, "0");
   const day = String(date.getUTCDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function isFormulaCellValue(rawValue: unknown): boolean {
+  if (!rawValue || typeof rawValue !== "object") {
+    return false;
+  }
+  const obj = rawValue as Record<string, unknown>;
+  return (
+    (typeof obj.formula === "string" && obj.formula.trim().length > 0) ||
+    (typeof obj.sharedFormula === "string" && obj.sharedFormula.trim().length > 0)
+  );
+}
+
+function extractRawFormulaText(rawValue: unknown): string {
+  if (!rawValue || typeof rawValue !== "object") {
+    return "";
+  }
+  const obj = rawValue as Record<string, unknown>;
+  if (typeof obj.formula === "string" && obj.formula.trim().length > 0) {
+    const trimmed = obj.formula.trim();
+    return trimmed.startsWith("=") ? trimmed : `=${trimmed}`;
+  }
+  return "";
 }
 
 function extractExcelValueString(rawValue: unknown, formattedText: string): string {
@@ -149,10 +219,13 @@ function toExactArrayBuffer(input: ArrayBuffer | Uint8Array): ArrayBuffer {
 }
 
 /**
- * D-30: Membuat workbook templat impor siswa dengan kolom NISN & NIS berformat teks (`@`)
- * agar aplikasi spreadsheet tidak memotong angka nol di depan.
+ * D-30 & ADP-P1: Membuat workbook templat impor siswa dengan kolom NISN, NIS,
+ * tanggal lahir, dan nomor WA orang tua/wali berformat teks (`@`) serta perlindungan
+ * quotePrefix terhadap formula injection.
  */
-export async function buildStudentImportTemplateBuffer(): Promise<ArrayBuffer> {
+export async function buildStudentImportTemplateBuffer(
+  sampleRows: readonly StudentImportSampleRow[] = STUDENT_IMPORT_SAMPLE_ROWS,
+): Promise<ArrayBuffer> {
   const ExcelJS = await loadExcelJs();
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "PRIMA Absensi";
@@ -193,19 +266,29 @@ export async function buildStudentImportTemplateBuffer(): Promise<ArrayBuffer> {
   };
   headerRow.commit();
 
-  STUDENT_IMPORT_SAMPLE_ROWS.forEach((sample, index) => {
-    const added = worksheet.addRow({
+  sampleRows.forEach((sample, index) => {
+    const rowPayload: Record<string, unknown> = {
       rowNo: { formula: "ROW()-1", result: index + 1 },
-      ...sample,
-    });
+    };
+    for (const col of STUDENT_IMPORT_COLUMNS) {
+      const rawValue = sample[col.key];
+      rowPayload[col.key] =
+        typeof rawValue === "string" ? applyQuotePrefixSafety(rawValue) : (rawValue ?? "");
+    }
+
+    const added = worksheet.addRow(rowPayload);
     added.getCell("rowNo").numFmt = "0";
     added.getCell("rowNo").alignment = { horizontal: "right" };
-    added.getCell("nisn").value = String(sample.nisn);
-    added.getCell("nisn").numFmt = "@";
-    added.getCell("nis").value = String(sample.nis);
-    added.getCell("nis").numFmt = "@";
-    added.getCell("birthDate").value = String(sample.birthDate);
-    added.getCell("birthDate").numFmt = "@";
+    for (const col of STUDENT_IMPORT_COLUMNS) {
+      const cell = added.getCell(col.key);
+      const rawValue = sample[col.key];
+      const safeValue =
+        typeof rawValue === "string" ? applyQuotePrefixSafety(rawValue) : String(rawValue ?? "");
+      cell.value = safeValue;
+      if (col.textFormat || col.key === "birthDate") {
+        cell.numFmt = "@";
+      }
+    }
     added.commit();
   });
 
@@ -232,12 +315,23 @@ export async function downloadStudentImportTemplate(academicYear?: string): Prom
   }
 }
 
+export interface ParsedStudentImportFile {
+  fileName: string;
+  fileSizeBytes: number;
+  rows: RawStudentImportRow[];
+}
+
 /**
- * Mem-parse berkas `.xlsx` menjadi baris mentah siap pratinjau tanpa menghilangkan nol di depan NISN.
+ * Mem-parse berkas `.xlsx` menjadi baris mentah siap pratinjau tanpa menghilangkan nol di depan NISN,
+ * memeriksa batas ukuran & jumlah baris, serta menandai sel rumus pada kolom non-No.
  */
 export async function parseStudentImportWorkbook(
   input: ArrayBuffer | Uint8Array,
 ): Promise<RawStudentImportRow[]> {
+  if (input.byteLength > STUDENT_IMPORT_MAX_BYTES) {
+    throw new Error("Ukuran berkas impor paling besar 5 MB. Perkecil berkas, lalu unggah lagi.");
+  }
+
   const ExcelJS = await loadExcelJs();
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(toExactArrayBuffer(input));
@@ -248,14 +342,20 @@ export async function parseStudentImportWorkbook(
   }
 
   let headerRowNumber = 0;
+  let rowNoColumnNumber: number | null = null;
   const columnIndexByKey = new Map<StudentImportColumnKey, number>();
 
   for (let rowIndex = 1; rowIndex <= Math.min(worksheet.rowCount, 10); rowIndex += 1) {
     const candidateRow = worksheet.getRow(rowIndex);
     const candidateMap = new Map<StudentImportColumnKey, number>();
+    let candidateRowNoCol: number | null = null;
 
     candidateRow.eachCell({ includeEmpty: false }, (cell, colNumber) => {
       const label = normalizeHeaderLabel(extractExcelValueString(cell.value, cell.text ?? ""));
+      if (ROW_NUMBER_HEADERS.has(label) && candidateRowNoCol === null) {
+        candidateRowNoCol = colNumber;
+        return;
+      }
       const matchedKey = HEADER_ALIASES[label];
       if (matchedKey && !candidateMap.has(matchedKey)) {
         candidateMap.set(matchedKey, colNumber);
@@ -264,6 +364,7 @@ export async function parseStudentImportWorkbook(
 
     if (candidateMap.size > 0) {
       headerRowNumber = rowIndex;
+      rowNoColumnNumber = candidateRowNoCol;
       for (const [key, colIdx] of candidateMap.entries()) {
         columnIndexByKey.set(key, colIdx);
       }
@@ -287,12 +388,25 @@ export async function parseStudentImportWorkbook(
     );
   }
 
-  const readCol = (rowNumber: number, key: StudentImportColumnKey): string => {
+  const keyByColumnIndex = new Map<number, StudentImportColumnKey>();
+  for (const [key, colIdx] of columnIndexByKey.entries()) {
+    keyByColumnIndex.set(colIdx, key);
+  }
+
+  const readCol = (
+    rowNumber: number,
+    key: StudentImportColumnKey,
+    formulaColumns: string[],
+  ): string => {
     const colNumber = columnIndexByKey.get(key);
     if (!colNumber) {
       return "";
     }
     const cell = worksheet.getRow(rowNumber).getCell(colNumber);
+    if (isFormulaCellValue(cell.value)) {
+      formulaColumns.push(key);
+      return extractRawFormulaText(cell.value);
+    }
     let safeText = "";
     try {
       safeText = cell.text ?? "";
@@ -304,18 +418,50 @@ export async function parseStudentImportWorkbook(
 
   const rows: RawStudentImportRow[] = [];
   for (let rowNumber = headerRowNumber + 1; rowNumber <= worksheet.rowCount; rowNumber += 1) {
-    const nisn = readCol(rowNumber, "nisn");
-    const nis = readCol(rowNumber, "nis");
-    const name = readCol(rowNumber, "name");
-    const className = readCol(rowNumber, "className");
-    const gender = readCol(rowNumber, "gender");
-    const birthDate = readCol(rowNumber, "birthDate");
-    const status = readCol(rowNumber, "status");
+    const formulaColumns: string[] = [];
+
+    const nisn = readCol(rowNumber, "nisn", formulaColumns);
+    const nis = readCol(rowNumber, "nis", formulaColumns);
+    const name = readCol(rowNumber, "name", formulaColumns);
+    const className = readCol(rowNumber, "className", formulaColumns);
+    const gender = readCol(rowNumber, "gender", formulaColumns);
+    const birthDate = readCol(rowNumber, "birthDate", formulaColumns);
+    const status = readCol(rowNumber, "status", formulaColumns);
+    const address = readCol(rowNumber, "address", formulaColumns);
+    const parentName = readCol(rowNumber, "parentName", formulaColumns);
+    const parentWhatsapp = readCol(rowNumber, "parentWhatsapp", formulaColumns);
+
+    // Deteksi juga rumus pada kolom lain selain kolom No.
+    const rowRef = worksheet.getRow(rowNumber);
+    rowRef.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+      if (colNumber === rowNoColumnNumber || keyByColumnIndex.has(colNumber)) {
+        return;
+      }
+      if (isFormulaCellValue(cell.value)) {
+        formulaColumns.push(`kolom-${colNumber}`);
+      }
+    });
 
     const isCompletelyBlank =
-      !nisn && !nis && !name && !className && !gender && !birthDate && !status;
+      formulaColumns.length === 0 &&
+      !nisn &&
+      !nis &&
+      !name &&
+      !className &&
+      !gender &&
+      !birthDate &&
+      !status &&
+      !address &&
+      !parentName &&
+      !parentWhatsapp;
     if (isCompletelyBlank) {
       continue;
+    }
+
+    if (rows.length >= STUDENT_IMPORT_MAX_ROWS) {
+      throw new Error(
+        "Jumlah data melebihi batas 2.000 siswa per unggahan. Bagi berkas menjadi beberapa bagian.",
+      );
     }
 
     rows.push({
@@ -327,6 +473,10 @@ export async function parseStudentImportWorkbook(
       gender,
       birthDate: birthDate || undefined,
       status: status || undefined,
+      address: address || undefined,
+      parentName: parentName || undefined,
+      parentWhatsapp: parentWhatsapp || undefined,
+      ...(formulaColumns.length > 0 ? { formulaColumns } : {}),
     });
   }
 
@@ -335,4 +485,17 @@ export async function parseStudentImportWorkbook(
   }
 
   return rows;
+}
+
+export async function parseStudentImportFile(file: File): Promise<ParsedStudentImportFile> {
+  if (file.size > STUDENT_IMPORT_MAX_BYTES) {
+    throw new Error("Ukuran berkas impor paling besar 5 MB. Perkecil berkas, lalu unggah lagi.");
+  }
+  const buffer = await file.arrayBuffer();
+  const rows = await parseStudentImportWorkbook(buffer);
+  return {
+    fileName: file.name,
+    fileSizeBytes: file.size,
+    rows,
+  };
 }

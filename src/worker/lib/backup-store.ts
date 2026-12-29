@@ -70,6 +70,7 @@ export type SchoolBackupSnapshot = {
     bootstrap: Record<string, unknown> | null;
   };
   schoolDays: SnapshotDoc[];
+  schoolYears: SnapshotDoc[];
   staff: SnapshotDoc[];
   staffUsernames: SnapshotDoc[];
   classes: SnapshotDoc[];
@@ -251,6 +252,7 @@ export async function collectSchoolBackupSnapshot(
 
   const [
     schoolDayRows,
+    schoolYearRows,
     staffRows,
     usernameRows,
     classRows,
@@ -261,6 +263,7 @@ export async function collectSchoolBackupSnapshot(
     googleEmailRows,
   ] = await Promise.all([
     queryCollection<Record<string, unknown>>(firestore, "schoolDays"),
+    queryCollection<Record<string, unknown>>(firestore, "schoolYears"),
     queryCollection<StoredStaffDoc>(firestore, "staff"),
     queryCollection<Record<string, unknown>>(firestore, "staffUsernames"),
     queryCollection<Partial<ClassRecord>>(firestore, "classes"),
@@ -362,11 +365,16 @@ export async function collectSchoolBackupSnapshot(
   }
 
   const schoolDays = schoolDayRows.map((row) => toSnapshotDoc(row.id, row.data));
+  const schoolYears = schoolYearRows.map((row) => toSnapshotDoc(row.id, row.data));
   const staff = staffRows.map((row) =>
     toSnapshotDoc(row.id, {
       uid: row.data.uid ?? row.id,
       name: row.data.name,
       username: row.data.username,
+      nip:
+        typeof row.data.nip === "string" && row.data.nip.trim().length > 0
+          ? row.data.nip.trim()
+          : null,
       allowedGoogleEmail: row.data.allowedGoogleEmail ?? null,
       hasPassword: Boolean(row.data.hasPassword),
       roles: row.data.roles ?? [],
@@ -375,9 +383,40 @@ export async function collectSchoolBackupSnapshot(
       updatedAt: row.data.updatedAt,
     }),
   );
-  const students = studentRows.map((row) =>
-    toSnapshotDoc(row.id, hydrateStudentRecord(row.id, row.data)),
-  );
+  const students = studentRows.map((row) => {
+    const hydrated = hydrateStudentRecord(row.id, row.data);
+    const parentWhatsapp =
+      hydrated.parentWhatsapp !== undefined
+        ? hydrated.parentWhatsapp
+        : typeof row.data.parentWhatsapp === "string" && row.data.parentWhatsapp.trim().length > 0
+          ? row.data.parentWhatsapp.trim()
+          : null;
+    const parentName =
+      hydrated.parentName !== undefined
+        ? hydrated.parentName
+        : typeof row.data.parentName === "string" && row.data.parentName.trim().length > 0
+          ? row.data.parentName.trim()
+          : null;
+    const address =
+      hydrated.address !== undefined
+        ? hydrated.address
+        : typeof row.data.address === "string" && row.data.address.trim().length > 0
+          ? row.data.address.trim()
+          : null;
+    const activePeriods =
+      hydrated.activePeriods !== undefined
+        ? hydrated.activePeriods
+        : Array.isArray(row.data.activePeriods)
+          ? row.data.activePeriods
+          : undefined;
+    return toSnapshotDoc(row.id, {
+      ...hydrated,
+      parentWhatsapp,
+      parentName,
+      address,
+      ...(activePeriods !== undefined ? { activePeriods } : {}),
+    });
+  });
   const classes = classRows.map((row) =>
     toSnapshotDoc(row.id, hydrateClassRecord(row.id, row.data)),
   );
@@ -392,6 +431,7 @@ export async function collectSchoolBackupSnapshot(
         : null,
     },
     schoolDays,
+    schoolYears,
     staff,
     staffUsernames: usernameRows.map((row) => toSnapshotDoc(row.id, row.data)),
     classes,
@@ -420,6 +460,7 @@ export async function collectSchoolBackupSnapshot(
     classes: classes.length,
     classAssignments: snapshot.classAssignments.length,
     holidays,
+    schoolYears: schoolYears.length,
     attendanceEntries,
     attendanceChanges,
   };
@@ -437,6 +478,9 @@ export function buildStudentsCsv(students: readonly SnapshotDoc[]): string {
     "Tanggal Lahir",
     "Status Aktif",
     "Tahun Ajaran",
+    "Alamat",
+    "Nama Orang Tua/Wali",
+    "Nomor WA Orang Tua/Wali",
   ];
   const rows = students.map((student) => [
     nisnText(student.nisn),
@@ -447,12 +491,23 @@ export function buildStudentsCsv(students: readonly SnapshotDoc[]): string {
     textValue(student.birthDate),
     activeLabel(student.active),
     textValue(student.academicYear),
+    textValue(student.address),
+    textValue(student.parentName),
+    textValue(student.parentWhatsapp),
   ]);
   return csvDocument(headers, rows);
 }
 
 export function buildStaffCsv(staff: readonly SnapshotDoc[]): string {
-  const headers = ["Nama", "Username", "Email Google", "Peran", "Status Aktif", "Punya Kata Sandi"];
+  const headers = [
+    "Nama",
+    "Username",
+    "Email Google",
+    "Peran",
+    "Status Aktif",
+    "Punya Kata Sandi",
+    "NIP",
+  ];
   const rows = staff.map((person) => [
     textValue(person.name),
     textValue(person.username),
@@ -460,6 +515,7 @@ export function buildStaffCsv(staff: readonly SnapshotDoc[]): string {
     roleLabels(person.roles),
     activeLabel(person.active),
     person.hasPassword ? "Ya" : "Tidak",
+    textValue(person.nip),
   ]);
   return csvDocument(headers, rows);
 }
@@ -728,14 +784,22 @@ async function putBackupObject(
 
 export async function deleteBackupObjects(storage: BackupStorage, backupId: string): Promise<void> {
   const listedKeys = await listObjectKeys(storage, backupPrefix(backupId));
-  const keys =
+  const keys = (
     listedKeys.length > 0
       ? listedKeys
-      : BACKUP_FILE_NAMES.map((filename) => backupObjectKey(backupId, filename));
+      : BACKUP_FILE_NAMES.map((filename) => backupObjectKey(backupId, filename))
+  ).filter((key) => key.startsWith(BACKUP_PREFIX));
 
   await deleteR2Keys(storage, keys);
 }
 
+/**
+ * D-118 (retentionPolicyStatus = "hold_until_policy"):
+ * Pemangkasan berkala hanya menghapus objek arsip cadangan R2 di bawah `backups/`
+ * yang melampaui masa simpan `BACKUP_RETENTION_DAYS` (3 tahun, D-25).
+ * Fungsi ini tidak menerima klien Firestore dan tidak pernah menghapus data
+ * sekolah maupun catatan kehadiran aktif di Firestore.
+ */
 export async function pruneExpiredBackups(options: {
   storage: BackupStorage;
   todaySchoolDate: string;
@@ -763,7 +827,9 @@ export async function pruneExpiredBackups(options: {
       }
     }
     const storeKeys = await listObjectKeys(options.storage, BACKUP_PHOTO_STORE_PREFIX);
-    const orphanKeys = storeKeys.filter((key) => !referencedKeys.has(key));
+    const orphanKeys = storeKeys.filter(
+      (key) => key.startsWith(BACKUP_PHOTO_STORE_PREFIX) && !referencedKeys.has(key),
+    );
     await deleteR2Keys(options.storage, orphanKeys);
   }
 

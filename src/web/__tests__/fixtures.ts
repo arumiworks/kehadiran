@@ -12,7 +12,13 @@ import {
 } from "@shared/domain";
 import type { AttendanceReportResponse } from "@shared/reports";
 import type { AttendanceRosterResponse } from "@shared/scan-offline";
-import { DEFAULT_SCHOOL_SETTINGS, type HolidayEntry, type StaffProfile } from "@shared/schemas";
+import {
+  DEFAULT_PRIVACY_NOTICE_TEXT,
+  DEFAULT_SCHOOL_SETTINGS,
+  type HolidayEntry,
+  type SchoolYearRecord,
+  type StaffProfile,
+} from "@shared/schemas";
 import type { ClassSummary, StudentListResponse, StudentRecord } from "@shared/students";
 import type { MePayload } from "@/lib/auth";
 
@@ -21,11 +27,16 @@ const STAMP = "2026-07-15T06:45:00+07:00";
 const ACADEMIC_YEAR = "2026/2027";
 const TODAY = "2026-07-15";
 
-export function staff(roles: StaffRole[], name = "Rina Kusuma, S.Pd."): StaffProfile {
+export function staff(
+  roles: StaffRole[],
+  name = "Rina Kusuma, S.Pd.",
+  nip: string | null = null,
+): StaffProfile {
   return {
     uid: `staff-${roles.join("-")}`,
     name,
     username: "rina.kusuma",
+    nip,
     allowedGoogleEmail: null,
     hasPassword: true,
     roles,
@@ -49,6 +60,10 @@ function student(index: number, name: string): StudentRecord {
     className: "7A",
     academicYear: ACADEMIC_YEAR,
     active: true,
+    address: `Desa Cendono RT 0${index} RW 01, Dawe, Kudus`,
+    parentName: index === 1 ? "Siti Aminah" : "Slamet Widodo",
+    parentWhatsapp: `628123456789${index}`,
+    activePeriods: [{ startDate: "2026-07-13", endDate: null }],
     lastAttendanceDate: TODAY,
     photoUpdatedAt: null,
     createdAt: STAMP,
@@ -295,11 +310,28 @@ const holidays: HolidayEntry[] = [
   },
 ];
 
+const schoolYears: SchoolYearRecord[] = [
+  {
+    id: "2026-2027",
+    name: ACADEMIC_YEAR,
+    startDate: "2026-07-13",
+    endDate: "2027-06-19",
+    oddSemesterStart: "2026-07-13",
+    oddSemesterEnd: "2026-12-19",
+    evenSemesterStart: "2027-01-04",
+    evenSemesterEnd: "2027-06-19",
+    isActive: true,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+  },
+];
+
 export const API_RESPONSES: Record<string, unknown> = {
   "/api/auth/setup-status": {
     configured: true,
     needsBootstrap: false,
     passwordAuthReady: true,
+    privacyNoticeText: DEFAULT_PRIVACY_NOTICE_TEXT,
     backendError: null,
   },
   "/api/dashboard": dashboard,
@@ -316,8 +348,16 @@ export const API_RESPONSES: Record<string, unknown> = {
     academicYear: ACADEMIC_YEAR,
   } satisfies StudentListResponse,
   "/api/admin/settings": { settings: DEFAULT_SCHOOL_SETTINGS },
+  "/api/admin/school-years": { schoolYears },
   "/api/admin/holidays": { holidays },
-  "/api/admin/staff": { staff: [staff(["admin"]), staff(["duty_teacher"], "Budi Santoso")] },
+  "/api/admin/staff": {
+    staff: [
+      staff(["admin"], "Rina Kusuma, S.Pd.", "198705142010012003"),
+      staff(["duty_teacher"], "Budi Santoso"),
+      staff(["counselor"], "Diah Wulandari, S.Pd."),
+      staff(["vice_headmaster"], "Hendra Pratama, M.Pd."),
+    ],
+  },
   "/api/admin/backups": {
     backups: [backup],
     latest: backup,

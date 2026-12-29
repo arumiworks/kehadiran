@@ -3,15 +3,22 @@ import {
   type ClassSummary,
   type CreateStudentInput,
   CreateStudentInputSchema,
+  parseOptionalParentWhatsapp,
   STUDENT_GENDER_LABELS,
   STUDENT_GENDERS,
   type StudentRecord,
 } from "@shared/students";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, type Resolver, useForm } from "react-hook-form";
 import { AppModal } from "@/components/app-modal";
-import { CheckboxField, FilePickerButton, SelectField, TextField } from "@/components/form-fields";
+import {
+  CheckboxField,
+  FilePickerButton,
+  SelectField,
+  TextareaField,
+  TextField,
+} from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import {
   deleteStudentPhoto,
@@ -60,7 +67,7 @@ export function StudentFormDialog({
       : (classes[0]?.id ?? "");
 
   const form = useForm<CreateStudentInput>({
-    resolver: zodResolver(CreateStudentInputSchema),
+    resolver: zodResolver(CreateStudentInputSchema) as Resolver<CreateStudentInput>,
     mode: "onBlur",
     defaultValues: {
       nisn: "",
@@ -70,6 +77,9 @@ export function StudentFormDialog({
       birthDate: "",
       classId: fallbackClassId,
       active: true,
+      address: "",
+      parentName: "",
+      parentWhatsapp: "",
     },
   });
 
@@ -103,6 +113,9 @@ export function StudentFormDialog({
         birthDate: editingStudent.birthDate ?? "",
         classId: editingStudent.classId,
         active: editingStudent.active,
+        address: editingStudent.address ?? "",
+        parentName: editingStudent.parentName ?? "",
+        parentWhatsapp: editingStudent.parentWhatsapp ?? "",
       });
     } else {
       form.reset({
@@ -113,19 +126,38 @@ export function StudentFormDialog({
         birthDate: "",
         classId: fallbackClassId,
         active: true,
+        address: "",
+        parentName: "",
+        parentWhatsapp: "",
       });
     }
   }, [open, editingStudent, fallbackClassId, form]);
 
+  const buildStudentPayload = (values: CreateStudentInput) => {
+    const parsedWa = parseOptionalParentWhatsapp(values.parentWhatsapp);
+    if (!parsedWa.ok) {
+      throw new Error(parsedWa.error);
+    }
+    return {
+      nisn: values.nisn,
+      nis: values.nis && values.nis.trim().length > 0 ? values.nis.trim() : null,
+      name: values.name,
+      gender: values.gender,
+      birthDate:
+        values.birthDate && values.birthDate.trim().length > 0 ? values.birthDate.trim() : null,
+      classId: values.classId,
+      active: values.active,
+      address: values.address && values.address.trim().length > 0 ? values.address.trim() : null,
+      parentName:
+        values.parentName && values.parentName.trim().length > 0 ? values.parentName.trim() : null,
+      parentWhatsapp: parsedWa.value,
+    };
+  };
+
   const createMutation = useMutation({
     mutationFn: async (values: CreateStudentInput) => {
       const response = await apiClient.api.students.$post({
-        json: {
-          ...values,
-          nis: values.nis && values.nis.trim().length > 0 ? values.nis.trim() : null,
-          birthDate:
-            values.birthDate && values.birthDate.trim().length > 0 ? values.birthDate.trim() : null,
-        },
+        json: buildStudentPayload(values),
       });
       if (!response.ok) {
         throw new Error(await readApiErrorMessage(response, "Siswa belum ditambahkan. Coba lagi."));
@@ -170,16 +202,7 @@ export function StudentFormDialog({
     mutationFn: async ({ id, values }: { id: string; values: CreateStudentInput }) => {
       const response = await apiClient.api.students[":id"].$patch({
         param: { id },
-        json: {
-          nisn: values.nisn,
-          nis: values.nis && values.nis.trim().length > 0 ? values.nis.trim() : null,
-          name: values.name,
-          gender: values.gender,
-          birthDate:
-            values.birthDate && values.birthDate.trim().length > 0 ? values.birthDate.trim() : null,
-          classId: values.classId,
-          active: values.active,
-        },
+        json: buildStudentPayload(values),
       });
       if (!response.ok) {
         throw new Error(
@@ -389,6 +412,33 @@ export function StudentFormDialog({
           label="Tanggal lahir (opsional)"
           error={errors.birthDate?.message}
           {...form.register("birthDate")}
+        />
+        <TextareaField
+          id={`${baseId}-address`}
+          label="Alamat (opsional)"
+          rows={2}
+          maxLength={255}
+          error={errors.address?.message}
+          {...form.register("address")}
+        />
+        <TextField
+          id={`${baseId}-parent-name`}
+          label="Nama orang tua/wali (opsional)"
+          maxLength={100}
+          error={errors.parentName?.message}
+          {...form.register("parentName")}
+        />
+        <TextField
+          id={`${baseId}-parent-wa`}
+          label="Nomor WA orang tua/wali (opsional)"
+          helperText="Contoh: 081234567890 atau 6281234567890"
+          inputMode="tel"
+          maxLength={24}
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          error={errors.parentWhatsapp?.message}
+          {...form.register("parentWhatsapp")}
         />
 
         <fieldset className="space-y-2">

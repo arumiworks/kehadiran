@@ -1,10 +1,13 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import {
+  DEFAULT_PRIVACY_NOTICE_TEXT,
   DEFAULT_SCHOOL_SETTINGS,
   type HomeroomAssignment,
   type SchoolSettings,
   SchoolSettingsSchema,
+  type SchoolYearRecord,
+  SchoolYearRecordSchema,
 } from "../../shared/schemas.ts";
 import type { StoredClassAssignmentDoc } from "./auth.ts";
 import type { FirestoreClient } from "./firestore.ts";
@@ -12,6 +15,14 @@ import type { FirestoreClient } from "./firestore.ts";
 export function formatSchoolDateKey(date: Date, timeZone: string): string {
   const tzDate = new TZDate(date, timeZone);
   return format(tzDate, "yyyy-MM-dd");
+}
+
+function normalizeOptionalText(value: unknown): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 export function hydrateSchoolSettings(snap: {
@@ -33,6 +44,12 @@ export function hydrateSchoolSettings(snap: {
     academicYear: snap.data.academicYear ?? DEFAULT_SCHOOL_SETTINGS.academicYear,
     logoLandscapeKey: snap.data.logoLandscapeKey ?? null,
     logoSquareKey: snap.data.logoSquareKey ?? null,
+    schoolAddress: normalizeOptionalText(snap.data.schoolAddress),
+    schoolCity: normalizeOptionalText(snap.data.schoolCity),
+    activeSchoolYearId: normalizeOptionalText(snap.data.activeSchoolYearId),
+    privacyNoticeText:
+      normalizeOptionalText(snap.data.privacyNoticeText) ?? DEFAULT_PRIVACY_NOTICE_TEXT,
+    retentionPolicyStatus: "hold_until_policy",
   };
 
   const parsed = SchoolSettingsSchema.safeParse(merged);
@@ -42,6 +59,47 @@ export function hydrateSchoolSettings(snap: {
 export async function loadSchoolSettings(firestore: FirestoreClient): Promise<SchoolSettings> {
   const snap = await firestore.getDocument<Partial<SchoolSettings>>("settings/school");
   return hydrateSchoolSettings(snap);
+}
+
+export function hydrateSchoolYearRecord(
+  docId: string,
+  raw: Partial<SchoolYearRecord>,
+): SchoolYearRecord | null {
+  const candidate = {
+    id: typeof raw.id === "string" && raw.id.trim().length > 0 ? raw.id.trim() : docId,
+    name: raw.name,
+    startDate: raw.startDate,
+    endDate: raw.endDate,
+    oddSemesterStart: raw.oddSemesterStart,
+    oddSemesterEnd: raw.oddSemesterEnd,
+    evenSemesterStart: raw.evenSemesterStart,
+    evenSemesterEnd: raw.evenSemesterEnd,
+    isActive: Boolean(raw.isActive),
+    createdAt: typeof raw.createdAt === "string" ? raw.createdAt : "",
+    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : "",
+  };
+  const parsed = SchoolYearRecordSchema.safeParse(candidate);
+  return parsed.success ? parsed.data : null;
+}
+
+export async function loadSchoolYears(firestore: FirestoreClient): Promise<SchoolYearRecord[]> {
+  const rows = await firestore.runQuery<Partial<SchoolYearRecord>>({
+    from: [{ collectionId: "schoolYears" }],
+  });
+  const records: SchoolYearRecord[] = [];
+  for (const row of rows) {
+    const hydrated = hydrateSchoolYearRecord(row.id, row.data);
+    if (hydrated) {
+      records.push(hydrated);
+    }
+  }
+  return records.sort((left, right) => {
+    const byStart = right.startDate.localeCompare(left.startDate);
+    if (byStart !== 0) {
+      return byStart;
+    }
+    return right.name.localeCompare(left.name);
+  });
 }
 
 export async function loadActiveHomeroomAssignments(

@@ -2,7 +2,7 @@
 
 This is batch 5 of the [Spensada adaptation](README.md). It breaks the complete approved specification (`D-96` through `D-122`) into **7 sequential, production-safe implementation phases** (`ADP-P1` through `ADP-P7`).
 
-**Implementation status (D-73, D-96, D-122):** **POSTPONED / CLOSED.** All adaptation documentation batches (`ADP-01` through `ADP-05`) are now complete. Do **not** start coding any phase until the owner explicitly opens that phase. Every merge to `main` deploys directly to production (`docs/deployment.md`), so each phase ships as its own PR from `main` with full backward compatibility and verification.
+**Implementation status (D-73, D-96, D-122):** **Phase 1 (`ADP-P1`) DONE; Phases `ADP-P2` through `ADP-P7` WAITING.** Do **not** start coding `ADP-P2` through `ADP-P7` until the owner explicitly opens each phase. Every merge to `main` deploys directly to production (`docs/deployment.md`), so each phase ships as its own PR from `main` with full backward compatibility and verification.
 
 ## 1. Phase overview and dependency order
 
@@ -16,15 +16,15 @@ flowchart LR
     P4 --> P7["ADP-P7: Fonnte WhatsApp & safety guards"]
 ```
 
-| Phase    | Scope                                                                                                                        | Decisions                         | Depends on | Status                 |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------- | ---------------------- |
-| `ADP-P1` | Seven staff roles, student contact/active periods, XLSX import guard, academic years, no-auto-delete retention               | D-103, D-113, D-115, D-118        | None       | Ready when owner opens |
-| `ADP-P2` | Versioned weekly arrival hours, special schedules, today overrides (Admin + Duty Teacher), grade/class holidays              | D-110, D-111, D-112               | `ADP-P1`   | Waiting                |
-| `ADP-P3` | Staff leave/sick/Dispensasi workflow, bulk Dispensasi, private R2 attachments + access audit, backup/restore parity          | D-102, D-109, D-113, D-119        | `ADP-P2`   | Waiting                |
-| `ADP-P4` | Strict status priority (leave wins + conflict marker), automatic Alfa after close, standardized reasons, sync telemetry      | D-105, D-107, D-108, D-114, D-120 | `ADP-P3`   | Waiting                |
-| `ADP-P5` | Updated Beranda/recap/XLSX/PDF/Option C flyer with Dispensasi, semester report card, student history, activity logs          | D-109, D-121                      | `ADP-P4`   | Waiting                |
-| `ADP-P6` | Public zero-PII pages (school info, announcements, today's class counts, class schedules) & Admin schedule/announcement CRUD | D-116, D-117                      | `ADP-P4`   | Waiting                |
-| `ADP-P7` | Fonnte HTTPS outbox, templates, absent-notice delay/sync/50%-floor safeguards, and Admin/Duty Teacher hold banner            | D-106                             | `ADP-P4`   | Waiting                |
+| Phase    | Scope                                                                                                                        | Decisions                         | Depends on | Status  |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------- | ------- |
+| `ADP-P1` | Seven staff roles, student contact/active periods, XLSX import guard, academic years, no-auto-delete retention               | D-103, D-113, D-115, D-118        | None       | Done    |
+| `ADP-P2` | Versioned weekly arrival hours, special schedules, today overrides (Admin + Duty Teacher), grade/class holidays              | D-110, D-111, D-112               | `ADP-P1`   | Waiting |
+| `ADP-P3` | Staff leave/sick/Dispensasi workflow, bulk Dispensasi, private R2 attachments + access audit, backup/restore parity          | D-102, D-109, D-113, D-119        | `ADP-P2`   | Waiting |
+| `ADP-P4` | Strict status priority (leave wins + conflict marker), automatic Alfa after close, standardized reasons, sync telemetry      | D-105, D-107, D-108, D-114, D-120 | `ADP-P3`   | Waiting |
+| `ADP-P5` | Updated Beranda/recap/XLSX/PDF/Option C flyer with Dispensasi, semester report card, student history, activity logs          | D-109, D-121                      | `ADP-P4`   | Waiting |
+| `ADP-P6` | Public zero-PII pages (school info, announcements, today's class counts, class schedules) & Admin schedule/announcement CRUD | D-116, D-117                      | `ADP-P4`   | Waiting |
+| `ADP-P7` | Fonnte HTTPS outbox, templates, absent-notice delay/sync/50%-floor safeguards, and Admin/Duty Teacher hold banner            | D-106                             | `ADP-P4`   | Waiting |
 
 _(After `ADP-P4` ships, phases `ADP-P5`, `ADP-P6`, and `ADP-P7` are independent and may ship in any order the owner chooses.)_
 

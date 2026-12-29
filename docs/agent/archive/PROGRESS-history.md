@@ -12,6 +12,7 @@ Back to [Progress](../PROGRESS.md). Older session verification notes and full hi
 - **AUD-04 (Slim agent read path, PR #41, D-91):** Indexed `DECISIONS.md`, archived Done tasks (`archive/TASKS-done.md`) and older progress (`archive/PROGRESS-history.md`), cut 4-file total from 160.4 KB to 28.6 KB; CI passed in 37s.
 - **AUD-05 (Prune unused skills, PR #42, D-92):** Removed 13 approved unused skills from `.agents/skills/`, kept 9 skills including `deslopify-ui` (D-68), cut client CSS from 60.22 kB to 49.33 kB; CI passed in 38s.
 - **AUD-06 (Claude Code parity & setup script, PR #43, D-93):** Added `CLAUDE.md`, `.claude/skills` symlink, `.claude/settings.json` (`wiring .claude: wired`), `"!.claude"` in `biome.json`, and `scripts/agent-setup.sh`; CI passed in 41s.
+- **AUD-07 (Route code splitting & bundle report, PR #44, D-94):** Lazy-loaded non-hot routes with shadcn `Skeleton` fallback (cut `/scan` entry JS from `1,026.52 kB` / `312.40 kB` gzip to `757.07 kB` / `232.74 kB` gzip) and added report-only bundle summary in `test.yml`; CI passed in 37s.
 
 ## Detailed milestone records (ABS-15 through ABS-33)
 

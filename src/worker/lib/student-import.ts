@@ -1,4 +1,4 @@
-import { DateKeySchema } from "../../shared/schemas.ts";
+import { DateKeySchema, DEFAULT_SCHOOL_SETTINGS } from "../../shared/schemas.ts";
 import {
   ClassNameSchema,
   type ClassRecord,
@@ -13,7 +13,12 @@ import {
   type NormalizedImportStudent,
   normalizeStudentName,
   normalizeStudentNameLower,
+  OptionalParentNameInputSchema,
+  OptionalStudentAddressInputSchema,
+  parseOptionalParentWhatsapp,
   type RawStudentImportRow,
+  resolveStudentActivePeriods,
+  STUDENT_IMPORT_FORMULA_ERROR,
   type StudentGender,
   StudentNameSchema,
   type StudentNisnIndexDoc,
@@ -21,13 +26,18 @@ import {
 } from "../../shared/students.ts";
 import { type FirestoreClient, FirestoreConflictError } from "./firestore.ts";
 import { buildR2Key, getCacheControlForPrefix } from "./r2.ts";
+import { formatSchoolDateKey } from "./school-data.ts";
 import {
   chunkArray,
   idCollator,
   loadClassesForAcademicYear,
   normalizeClassName,
 } from "./student-store.ts";
-import { hydrateStudentRecord } from "./students.ts";
+import {
+  buildInitialStudentActivePeriods,
+  hydrateStudentRecord,
+  transitionStudentActivePeriods,
+} from "./students.ts";
 
 export interface StagedStudentImport {
   version: 1;
@@ -61,6 +71,28 @@ function parseImportActiveStatus(rawStatus: string | undefined): boolean | null 
     return false;
   }
   return null;
+}
+
+export function hasFormulaCellInRow(raw: RawStudentImportRow): boolean {
+  if (Array.isArray(raw.formulaColumns) && raw.formulaColumns.length > 0) {
+    return true;
+  }
+
+  const rawValues: Array<string | undefined> = [
+    raw.nisn,
+    raw.nis,
+    raw.name,
+    raw.className,
+    raw.gender,
+    raw.birthDate,
+    raw.status,
+    raw.address,
+    raw.parentName,
+    raw.parentWhatsapp,
+  ];
+
+  // Hanya awalan "=" yang dianggap rumus; awalan "+62..." pada nomor WA adalah data valid.
+  return rawValues.some((value) => typeof value === "string" && value.trimStart().startsWith("="));
 }
 
 export function computeStudentImportDiffs(
@@ -120,6 +152,39 @@ export function computeStudentImportDiffs(
       label: "Status Aktif",
       before: existing.active ? "Aktif" : "Nonaktif",
       after: normalized.active ? "Aktif" : "Nonaktif",
+    });
+  }
+
+  if (normalized.address !== undefined && (existing.address ?? null) !== normalized.address) {
+    diffs.push({
+      field: "address",
+      label: "Alamat",
+      before: existing.address ?? "-",
+      after: normalized.address ?? "-",
+    });
+  }
+
+  if (
+    normalized.parentName !== undefined &&
+    (existing.parentName ?? null) !== normalized.parentName
+  ) {
+    diffs.push({
+      field: "parentName",
+      label: "Nama Orang Tua/Wali",
+      before: existing.parentName ?? "-",
+      after: normalized.parentName ?? "-",
+    });
+  }
+
+  if (
+    normalized.parentWhatsapp !== undefined &&
+    (existing.parentWhatsapp ?? null) !== normalized.parentWhatsapp
+  ) {
+    diffs.push({
+      field: "parentWhatsapp",
+      label: "Nomor WA Orang Tua/Wali",
+      before: existing.parentWhatsapp ?? "-",
+      after: normalized.parentWhatsapp ?? "-",
     });
   }
 
@@ -189,9 +254,17 @@ export function buildImportPreviewRows(options: {
   const previewRows: ImportPreviewRow[] = rawRows.map((raw) => {
     const errors: string[] = [];
 
+    if (hasFormulaCellInRow(raw)) {
+      errors.push(STUDENT_IMPORT_FORMULA_ERROR);
+    }
+
     const cleanNisn = raw.nisn.trim();
     if (!cleanNisn) {
       errors.push("NISN wajib diisi (tepat 10 digit angka).");
+    } else if (/^\d{8,9}$/.test(cleanNisn)) {
+      errors.push(
+        `NISN hanya memiliki ${cleanNisn.length} digit angka. Pastikan tepat 10 digit dan angka nol di depan tidak terpotong oleh Excel.`,
+      );
     } else if (!/^\d{10}$/.test(cleanNisn)) {
       errors.push("NISN harus terdiri dari tepat 10 digit angka (pertahankan angka nol di depan).");
     } else {
@@ -261,6 +334,38 @@ export function buildImportPreviewRows(options: {
       errors.push("Status aktif harus dikosongkan, Aktif, atau Nonaktif.");
     }
 
+    let normalizedAddress: string | null | undefined;
+    if (raw.address !== undefined) {
+      const parsedAddress = OptionalStudentAddressInputSchema.safeParse(raw.address);
+      if (!parsedAddress.success) {
+        errors.push(parsedAddress.error.issues[0]?.message ?? "Alamat maksimal 255 karakter.");
+      } else {
+        normalizedAddress = parsedAddress.data;
+      }
+    }
+
+    let normalizedParentName: string | null | undefined;
+    if (raw.parentName !== undefined) {
+      const parsedParentName = OptionalParentNameInputSchema.safeParse(raw.parentName);
+      if (!parsedParentName.success) {
+        errors.push(
+          parsedParentName.error.issues[0]?.message ?? "Nama orang tua/wali tidak valid.",
+        );
+      } else {
+        normalizedParentName = parsedParentName.data;
+      }
+    }
+
+    let normalizedParentWhatsapp: string | null | undefined;
+    if (raw.parentWhatsapp !== undefined) {
+      const parsedWhatsapp = parseOptionalParentWhatsapp(raw.parentWhatsapp);
+      if (!parsedWhatsapp.ok) {
+        errors.push(parsedWhatsapp.error);
+      } else {
+        normalizedParentWhatsapp = parsedWhatsapp.value;
+      }
+    }
+
     if (
       errors.length > 0 ||
       !parsedName.success ||
@@ -293,6 +398,11 @@ export function buildImportPreviewRows(options: {
       gender: parsedGender,
       birthDate: normalizedBirthDate,
       active: parsedActive,
+      ...(normalizedAddress !== undefined ? { address: normalizedAddress } : {}),
+      ...(normalizedParentName !== undefined ? { parentName: normalizedParentName } : {}),
+      ...(normalizedParentWhatsapp !== undefined
+        ? { parentWhatsapp: normalizedParentWhatsapp }
+        : {}),
     };
 
     const existing = existingStudentsByNisn.get(cleanNisn);
@@ -423,13 +533,14 @@ export async function commitStudentImport(options: {
   importId: string;
   actorUid: string;
   input: ImportCommitInput;
+  schoolDateKey?: string;
 }): Promise<
   | { status: "invalid_id" }
   | { status: "not_found" }
   | { status: "already_committed" }
   | { status: "ok"; result: ImportCommitResult }
 > {
-  const { firestore, storage, importId, actorUid, input } = options;
+  const { firestore, storage, importId, actorUid, input, schoolDateKey } = options;
 
   let r2Key: string;
   try {
@@ -450,7 +561,9 @@ export async function commitStudentImport(options: {
   }
 
   const updateNisnSet = new Set(input.updateNisns);
-  const committedAt = new Date().toISOString();
+  const now = new Date();
+  const committedAt = now.toISOString();
+  const todayDateKey = schoolDateKey ?? formatSchoolDateKey(now, DEFAULT_SCHOOL_SETTINGS.timezone);
 
   let errorCount = 0;
   let unchangedCount = 0;
@@ -574,6 +687,10 @@ export async function commitStudentImport(options: {
             className: resolvedClassName,
             academicYear: staged.academicYear,
             active: norm.active,
+            parentWhatsapp: norm.parentWhatsapp ?? null,
+            parentName: norm.parentName ?? null,
+            address: norm.address ?? null,
+            activePeriods: buildInitialStudentActivePeriods(norm.active, todayDateKey),
             lastAttendanceDate: null,
             photoUpdatedAt: null,
             createdAt: committedAt,
@@ -606,7 +723,7 @@ export async function commitStudentImport(options: {
           }
 
           const studentSnap = await tx.get<Partial<StudentRecord>>(`students/${targetId}`);
-          if (!studentSnap.exists) {
+          if (!studentSnap.exists || !studentSnap.data) {
             batchConflicts.push({
               rowNumber: row.rowNumber,
               nisn: norm.nisn,
@@ -614,6 +731,28 @@ export async function commitStudentImport(options: {
             });
             continue;
           }
+
+          const current = hydrateStudentRecord(targetId, studentSnap.data);
+          const nextParentWhatsapp =
+            norm.parentWhatsapp !== undefined
+              ? norm.parentWhatsapp
+              : (current.parentWhatsapp ?? null);
+          const nextParentName =
+            norm.parentName !== undefined ? norm.parentName : (current.parentName ?? null);
+          const nextAddress = norm.address !== undefined ? norm.address : (current.address ?? null);
+          const currentPeriods =
+            current.activePeriods ??
+            resolveStudentActivePeriods({
+              active: current.active,
+              createdAt: current.createdAt,
+              updatedAt: current.updatedAt,
+            });
+          const nextActivePeriods = transitionStudentActivePeriods({
+            currentActive: current.active,
+            nextActive: norm.active,
+            currentPeriods,
+            todayDateKey,
+          });
 
           tx.update(`students/${targetId}`, {
             nis: norm.nis,
@@ -625,6 +764,10 @@ export async function commitStudentImport(options: {
             className: resolvedClassName,
             academicYear: staged.academicYear,
             active: norm.active,
+            parentWhatsapp: nextParentWhatsapp,
+            parentName: nextParentName,
+            address: nextAddress,
+            activePeriods: nextActivePeriods,
             updatedAt: committedAt,
             updatedBy: actorUid,
           });

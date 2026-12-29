@@ -10,6 +10,13 @@ import {
 import type { WorkerEnvInput } from "./env.ts";
 import { formatSchoolDateKey, loadSchoolSettings } from "./school-data.ts";
 
+/**
+ * D-118 (retentionPolicyStatus = "hold_until_policy"):
+ * Tugas terjadwal hanya menulis ringkasan harian (`attendanceSummaries`) dan
+ * cadangan bulanan ke R2 (`backups/`). Tugas terjadwal DILARANG menghapus
+ * dokumen Firestore aktif (siswa, staf, kehadiran, tahun ajaran, atau pengaturan)
+ * sebelum kebijakan retensi resmi sekolah ditetapkan.
+ */
 export async function handleScheduledBackup(
   controller: ScheduledController,
   env: WorkerEnvInput,
@@ -45,6 +52,7 @@ export async function handleScheduledBackup(
     if (!isLastSchoolDayOfMonth(schoolDate)) {
       return;
     }
+    // D-118: hanya menulis arsip R2 & memangkas arsip R2 kedaluwarsa, tidak menghapus data Firestore aktif.
     await createScheduledBackup({ firestore, storage, now });
   } catch (error) {
     const message = error instanceof Error ? error.message : "unknown";

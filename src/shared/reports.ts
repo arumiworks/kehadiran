@@ -5,7 +5,14 @@ import { ListLimitQuerySchema } from "./exports.ts";
 import { AcademicYearSchema, DateKeySchema } from "./schemas.ts";
 import { SortDirectionSchema } from "./students.ts";
 
-export const REPORTS_ACCESS_ROLES = ["headmaster", "tu", "homeroom_teacher", "admin"] as const;
+export const REPORTS_ACCESS_ROLES = [
+  "headmaster",
+  "vice_headmaster",
+  "counselor",
+  "tu",
+  "homeroom_teacher",
+  "admin",
+] as const;
 
 export const REPORT_MAX_RANGE_DAYS = 31;
 

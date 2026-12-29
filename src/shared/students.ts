@@ -80,6 +80,166 @@ export const OptionalNisSchema = z.union([
 
 export const OptionalBirthDateInputSchema = z.union([z.literal(""), DateKeySchema, z.null()]);
 
+export const PARENT_WHATSAPP_PATTERN = /^628\d{7,12}$/;
+export const PARENT_WHATSAPP_ERROR_MESSAGE =
+  "Nomor WA orang tua/wali harus diawali 08 atau 628 dan terdiri dari 10–15 angka.";
+
+/**
+ * Normalisasi nomor WhatsApp orang tua/wali (D-115):
+ * - Hapus spasi, tanda hubung, titik, dan tanda kurung
+ * - Ubah awalan `+62` -> `62` dan `08` -> `628`
+ * - Mengembalikan `null` bila kosong, atau string hasil normalisasi bila terisi
+ */
+export function normalizeParentWhatsappRaw(raw: string): string | null {
+  const stripped = raw.trim().replace(/[\s().-]+/g, "");
+  if (!stripped) {
+    return null;
+  }
+  if (stripped.startsWith("+62")) {
+    return `62${stripped.slice(3)}`;
+  }
+  if (stripped.startsWith("08")) {
+    return `628${stripped.slice(2)}`;
+  }
+  return stripped;
+}
+
+export function isValidParentWhatsapp(normalized: string): boolean {
+  return PARENT_WHATSAPP_PATTERN.test(normalized);
+}
+
+/**
+ * Memvalidasi & menormalisasi nomor WhatsApp opsional.
+ * Mengembalikan `{ ok: true, value: string | null }` atau `{ ok: false, error: string }`.
+ */
+export function parseOptionalParentWhatsapp(
+  raw: string | null | undefined,
+): { ok: true; value: string | null } | { ok: false; error: string } {
+  if (raw === null || raw === undefined) {
+    return { ok: true, value: null };
+  }
+  const normalized = normalizeParentWhatsappRaw(raw);
+  if (normalized === null) {
+    return { ok: true, value: null };
+  }
+  if (!isValidParentWhatsapp(normalized)) {
+    return { ok: false, error: PARENT_WHATSAPP_ERROR_MESSAGE };
+  }
+  return { ok: true, value: normalized };
+}
+
+export const OptionalParentWhatsappInputSchema = z
+  .union([z.string(), z.null()])
+  .transform((value, ctx) => {
+    const parsed = parseOptionalParentWhatsapp(value);
+    if (!parsed.ok) {
+      ctx.addIssue({
+        code: "custom",
+        message: parsed.error,
+      });
+      return z.NEVER;
+    }
+    return parsed.value;
+  });
+
+export const OptionalParentNameInputSchema = z
+  .union([z.string(), z.null()])
+  .transform((value, ctx) => {
+    if (value === null) {
+      return null;
+    }
+    const cleaned = value.trim().replace(/\s+/g, " ");
+    if (!cleaned) {
+      return null;
+    }
+    if (cleaned.length < 2) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Nama orang tua/wali minimal 2 karakter.",
+      });
+      return z.NEVER;
+    }
+    if (cleaned.length > 100) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Nama orang tua/wali maksimal 100 karakter.",
+      });
+      return z.NEVER;
+    }
+    return cleaned;
+  });
+
+export const OptionalStudentAddressInputSchema = z
+  .union([z.string(), z.null()])
+  .transform((value, ctx) => {
+    if (value === null) {
+      return null;
+    }
+    const cleaned = value.trim().replace(/\s+/g, " ");
+    if (!cleaned) {
+      return null;
+    }
+    if (cleaned.length > 255) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Alamat maksimal 255 karakter.",
+      });
+      return z.NEVER;
+    }
+    return cleaned;
+  });
+
+export const StudentActivePeriodSchema = z
+  .object({
+    startDate: DateKeySchema,
+    endDate: DateKeySchema.nullable(),
+    cancelled: z.boolean().optional(),
+    reason: z.string().trim().max(255).optional(),
+  })
+  .refine(
+    (period) => period.endDate === null || period.startDate <= period.endDate,
+    "Tanggal selesai masa aktif harus sama atau setelah tanggal mulai.",
+  );
+export type StudentActivePeriod = z.infer<typeof StudentActivePeriodSchema>;
+
+const ISO_DATE_PREFIX_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function extractDateKeyOrFallback(isoOrDate: string | undefined, fallback: string): string {
+  if (isoOrDate && isoOrDate.length >= 10) {
+    const candidate = isoOrDate.slice(0, 10);
+    if (ISO_DATE_PREFIX_PATTERN.test(candidate) && DateKeySchema.safeParse(candidate).success) {
+      return candidate;
+    }
+  }
+  return fallback;
+}
+
+/**
+ * Fallback aman untuk dokumen siswa lama yang belum memiliki `activePeriods` (ADP-P1).
+ */
+export function resolveStudentActivePeriods(input: {
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  activePeriods?: readonly StudentActivePeriod[] | null;
+  fallbackDate?: string;
+}): StudentActivePeriod[] {
+  if (Array.isArray(input.activePeriods) && input.activePeriods.length > 0) {
+    return input.activePeriods.map((period) => ({ ...period }));
+  }
+
+  const defaultFallback = input.fallbackDate ?? "2020-01-01";
+  const startDate = extractDateKeyOrFallback(input.createdAt, defaultFallback);
+
+  if (input.active) {
+    return [{ startDate, endDate: null }];
+  }
+
+  const candidateEnd = extractDateKeyOrFallback(input.updatedAt, startDate);
+  const endDate = candidateEnd.localeCompare(startDate) >= 0 ? candidateEnd : startDate;
+  return [{ startDate, endDate }];
+}
+
 export const StudentRecordSchema = z.object({
   id: z.string().min(1),
   nisn: NisnSchema,
@@ -92,6 +252,10 @@ export const StudentRecordSchema = z.object({
   className: z.string().min(1),
   academicYear: AcademicYearSchema,
   active: z.boolean(),
+  parentWhatsapp: z.string().regex(PARENT_WHATSAPP_PATTERN).nullable().optional(),
+  parentName: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+  activePeriods: z.array(StudentActivePeriodSchema).optional(),
   lastAttendanceDate: DateKeySchema.nullable(),
   photoUpdatedAt: z.string().nullable().optional(),
   createdAt: z.string(),
@@ -117,6 +281,10 @@ export const CreateStudentInputSchema = z.object({
   birthDate: OptionalBirthDateInputSchema.optional(),
   classId: z.string().trim().min(1, "Kelas wajib dipilih."),
   active: z.boolean(),
+  parentWhatsapp: OptionalParentWhatsappInputSchema.optional(),
+  parentName: OptionalParentNameInputSchema.optional(),
+  address: OptionalStudentAddressInputSchema.optional(),
+  activePeriods: z.array(StudentActivePeriodSchema).optional(),
 });
 export type CreateStudentInput = z.infer<typeof CreateStudentInputSchema>;
 
@@ -128,6 +296,10 @@ export const UpdateStudentInputSchema = z.object({
   birthDate: OptionalBirthDateInputSchema.optional(),
   classId: z.string().trim().min(1, "Kelas wajib dipilih.").optional(),
   active: z.boolean().optional(),
+  parentWhatsapp: OptionalParentWhatsappInputSchema.optional(),
+  parentName: OptionalParentNameInputSchema.optional(),
+  address: OptionalStudentAddressInputSchema.optional(),
+  activePeriods: z.array(StudentActivePeriodSchema).optional(),
 });
 export type UpdateStudentInput = z.infer<typeof UpdateStudentInputSchema>;
 
@@ -176,6 +348,11 @@ export const StudentListResponseSchema = z.object({
 });
 export type StudentListResponse = z.infer<typeof StudentListResponseSchema>;
 
+export const STUDENT_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
+export const STUDENT_IMPORT_MAX_ROWS = 2000;
+export const STUDENT_IMPORT_FORMULA_ERROR =
+  "Sel berisi rumus. Salin sebagai nilai, lalu unggah lagi.";
+
 export const STUDENT_IMPORT_COLUMNS = [
   { key: "nisn", header: "NISN", required: true, textFormat: true },
   { key: "nis", header: "NIS", required: false, textFormat: true },
@@ -184,6 +361,9 @@ export const STUDENT_IMPORT_COLUMNS = [
   { key: "gender", header: "Jenis Kelamin", required: true, textFormat: false },
   { key: "birthDate", header: "Tanggal Lahir", required: false, textFormat: false },
   { key: "status", header: "Status Aktif", required: false, textFormat: false },
+  { key: "address", header: "Alamat", required: false, textFormat: false },
+  { key: "parentName", header: "Nama Orang Tua/Wali", required: false, textFormat: false },
+  { key: "parentWhatsapp", header: "Nomor WA Orang Tua/Wali", required: false, textFormat: true },
 ] as const;
 
 export type StudentImportColumnKey = (typeof STUDENT_IMPORT_COLUMNS)[number]["key"];
@@ -197,15 +377,25 @@ export const RawStudentImportRowSchema = z.object({
   gender: z.string(),
   birthDate: z.string().optional(),
   status: z.string().optional(),
+  address: z.string().optional(),
+  parentName: z.string().optional(),
+  parentWhatsapp: z.string().optional(),
+  formulaColumns: z.array(z.string()).optional(),
 });
 export type RawStudentImportRow = z.infer<typeof RawStudentImportRowSchema>;
 
 export const ImportPreviewInputSchema = z.object({
   fileName: z.string().trim().min(1).max(200).optional(),
+  fileSizeBytes: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(STUDENT_IMPORT_MAX_BYTES, "Ukuran berkas impor maksimal 5 MB.")
+    .optional(),
   rows: z
     .array(RawStudentImportRowSchema)
     .min(1, "Berkas impor tidak memuat baris data siswa.")
-    .max(5000, "Maksimal 5.000 baris siswa dalam satu kali impor."),
+    .max(STUDENT_IMPORT_MAX_ROWS, "Maksimal 2.000 baris siswa dalam satu kali impor."),
 });
 export type ImportPreviewInput = z.infer<typeof ImportPreviewInputSchema>;
 
@@ -218,6 +408,9 @@ export const NormalizedImportStudentSchema = z.object({
   gender: StudentGenderSchema,
   birthDate: DateKeySchema.nullable(),
   active: z.boolean(),
+  address: z.string().nullable().optional(),
+  parentName: z.string().nullable().optional(),
+  parentWhatsapp: z.string().regex(PARENT_WHATSAPP_PATTERN).nullable().optional(),
 });
 export type NormalizedImportStudent = z.infer<typeof NormalizedImportStudentSchema>;
 
@@ -228,6 +421,9 @@ export const IMPORT_DIFF_FIELDS = [
   "gender",
   "birthDate",
   "active",
+  "address",
+  "parentName",
+  "parentWhatsapp",
 ] as const;
 export const ImportDiffFieldSchema = z.enum(IMPORT_DIFF_FIELDS);
 export type ImportDiffField = z.infer<typeof ImportDiffFieldSchema>;

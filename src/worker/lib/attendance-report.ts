@@ -6,7 +6,7 @@ import {
   listDateKeysInclusive,
   resolveSchoolDayState,
 } from "../../shared/calendar.ts";
-import { type StaffRole, WEEKDAY_LABELS } from "../../shared/domain.ts";
+import { hasSchoolWideReportsByRole, type StaffRole, WEEKDAY_LABELS } from "../../shared/domain.ts";
 import {
   assignmentCoversAttendanceDate,
   assignmentMatchesClass,
@@ -35,7 +35,6 @@ import {
 
 const DEFAULT_REPORT_LIMIT = 25;
 const MAX_REPORT_LIMIT = 200;
-const SCHOOL_WIDE_REPORT_ROLES: readonly StaffRole[] = ["headmaster", "tu", "admin"];
 
 export interface AttendanceReportCursor {
   v: string;
@@ -61,7 +60,7 @@ function emptyTotals(): AttendanceReportTotals {
 }
 
 function hasSchoolWideReportAccess(roles: readonly StaffRole[]): boolean {
-  return roles.some((role) => SCHOOL_WIDE_REPORT_ROLES.includes(role));
+  return hasSchoolWideReportsByRole(roles);
 }
 
 function encodeReportCursor(cursor: AttendanceReportCursor): string {

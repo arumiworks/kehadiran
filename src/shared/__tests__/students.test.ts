@@ -18,7 +18,14 @@ import {
   CreateStudentInputSchema,
   MoveStudentsInputSchema,
   makeClassDocId,
+  normalizeParentWhatsappRaw,
   normalizeStudentNameLower,
+  OptionalParentNameInputSchema,
+  OptionalParentWhatsappInputSchema,
+  OptionalStudentAddressInputSchema,
+  PARENT_WHATSAPP_ERROR_MESSAGE,
+  parseOptionalParentWhatsapp,
+  resolveStudentActivePeriods,
   STUDENT_IMPORT_COLUMNS,
 } from "../students.ts";
 
@@ -147,5 +154,124 @@ describe("Kontrak shared siswa, templat XLSX, dan tata letak kartu QR", () => {
       expect(slot.xMm + slot.widthMm).toBeLessThanOrEqual(A4_PORTRAIT_WIDTH_MM);
       expect(slot.yMm + slot.heightMm).toBeLessThanOrEqual(A4_PORTRAIT_HEIGHT_MM);
     }
+  });
+
+  it("menormalisasi dan memvalidasi nomor WA orang tua/wali (D-115)", () => {
+    expect(normalizeParentWhatsappRaw("0812-3456-7890")).toBe("6281234567890");
+    expect(normalizeParentWhatsappRaw("+62 812 3456 7890")).toBe("6281234567890");
+    expect(normalizeParentWhatsappRaw("(0812) 345.6789")).toBe("628123456789");
+    expect(normalizeParentWhatsappRaw("   ")).toBeNull();
+
+    expect(parseOptionalParentWhatsapp("0812-3456-7890")).toEqual({
+      ok: true,
+      value: "6281234567890",
+    });
+    expect(parseOptionalParentWhatsapp("+62 812 3456 7890")).toEqual({
+      ok: true,
+      value: "6281234567890",
+    });
+    expect(parseOptionalParentWhatsapp("(0812) 345.6789")).toEqual({
+      ok: true,
+      value: "628123456789",
+    });
+    expect(parseOptionalParentWhatsapp("")).toEqual({ ok: true, value: null });
+    expect(parseOptionalParentWhatsapp("   ")).toEqual({ ok: true, value: null });
+    expect(parseOptionalParentWhatsapp(null)).toEqual({ ok: true, value: null });
+    expect(parseOptionalParentWhatsapp(undefined)).toEqual({ ok: true, value: null });
+
+    // Nomor tidak valid: bukan awalan 08/628, terlalu pendek (<10 digit), atau terlalu panjang (>15 digit)
+    const invalidNumbers = [
+      "12345",
+      "0211234567",
+      "62211234567",
+      "08123456", // -> 628123456 (9 digit, terlalu pendek)
+      "628123456", // 9 digit
+      "081234567890123", // -> 6281234567890123 (16 digit, terlalu panjang)
+      "6281234567890123", // 16 digit
+      "0812-abcd-7890",
+    ];
+    for (const raw of invalidNumbers) {
+      expect(parseOptionalParentWhatsapp(raw)).toEqual({
+        ok: false,
+        error: PARENT_WHATSAPP_ERROR_MESSAGE,
+      });
+      expect(OptionalParentWhatsappInputSchema.safeParse(raw).success).toBe(false);
+    }
+
+    // Batas panjang valid: tepat 10 digit (628 + 7 angka) dan tepat 15 digit (628 + 12 angka)
+    expect(OptionalParentWhatsappInputSchema.parse("081234567")).toBe("6281234567");
+    expect(OptionalParentWhatsappInputSchema.parse("08123456789012")).toBe("628123456789012");
+    expect(OptionalParentWhatsappInputSchema.parse(null)).toBeNull();
+  });
+
+  it("memvalidasi nama orang tua/wali dan alamat siswa opsional", () => {
+    expect(OptionalParentNameInputSchema.parse("")).toBeNull();
+    expect(OptionalParentNameInputSchema.parse("   ")).toBeNull();
+    expect(OptionalParentNameInputSchema.parse(null)).toBeNull();
+    expect(OptionalParentNameInputSchema.parse("  Bapak   Hendra   Wijaya ")).toBe(
+      "Bapak Hendra Wijaya",
+    );
+    expect(OptionalParentNameInputSchema.safeParse("A").success).toBe(false);
+    expect(OptionalParentNameInputSchema.safeParse("A".repeat(101)).success).toBe(false);
+    expect(OptionalParentNameInputSchema.safeParse("A".repeat(100)).success).toBe(true);
+
+    expect(OptionalStudentAddressInputSchema.parse("")).toBeNull();
+    expect(OptionalStudentAddressInputSchema.parse(null)).toBeNull();
+    expect(OptionalStudentAddressInputSchema.parse("  Jl.  Muria   No. 14, Kudus ")).toBe(
+      "Jl. Muria No. 14, Kudus",
+    );
+    expect(OptionalStudentAddressInputSchema.safeParse("J".repeat(255)).success).toBe(true);
+    expect(OptionalStudentAddressInputSchema.safeParse("J".repeat(256)).success).toBe(false);
+  });
+
+  it("menurunkan activePeriods untuk dokumen siswa lama dengan fallback aman", () => {
+    // Dokumen lama aktif tanpa activePeriods
+    expect(
+      resolveStudentActivePeriods({
+        active: true,
+        createdAt: "2026-07-15T01:00:00.000Z",
+        updatedAt: "2026-07-15T01:00:00.000Z",
+      }),
+    ).toEqual([{ startDate: "2026-07-15", endDate: null }]);
+
+    // Dokumen lama nonaktif tanpa activePeriods
+    expect(
+      resolveStudentActivePeriods({
+        active: false,
+        createdAt: "2026-07-15T01:00:00.000Z",
+        updatedAt: "2026-09-20T04:00:00.000Z",
+      }),
+    ).toEqual([{ startDate: "2026-07-15", endDate: "2026-09-20" }]);
+
+    // Jika updatedAt lebih awal dari createdAt, endDate dijepit minimal sama dengan startDate
+    expect(
+      resolveStudentActivePeriods({
+        active: false,
+        createdAt: "2026-09-20T04:00:00.000Z",
+        updatedAt: "2026-07-15T01:00:00.000Z",
+      }),
+    ).toEqual([{ startDate: "2026-09-20", endDate: "2026-09-20" }]);
+
+    // Jika createdAt kosong/tidak valid, memakai fallbackDate
+    expect(
+      resolveStudentActivePeriods({
+        active: true,
+        createdAt: "",
+        fallbackDate: "2025-07-14",
+      }),
+    ).toEqual([{ startDate: "2025-07-14", endDate: null }]);
+
+    // Jika activePeriods sudah ada, dipertahankan utuh (salinan baru)
+    const existing = [
+      { startDate: "2026-07-15", endDate: "2026-08-31", reason: "Pindah sementara" },
+      { startDate: "2026-10-01", endDate: null },
+    ];
+    const resolved = resolveStudentActivePeriods({
+      active: true,
+      createdAt: "2026-07-15T01:00:00.000Z",
+      activePeriods: existing,
+    });
+    expect(resolved).toEqual(existing);
+    expect(resolved).not.toBe(existing);
   });
 });

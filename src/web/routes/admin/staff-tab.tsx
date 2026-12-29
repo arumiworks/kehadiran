@@ -54,6 +54,7 @@ const columnHelper = createColumnHelper<typeof staffTableFeatures, StaffProfile>
 const EMPTY_STAFF_FORM: CreateStaffInput = {
   name: "",
   username: "",
+  nip: "",
   password: "",
   allowedGoogleEmail: "",
   roles: ["duty_teacher"],
@@ -86,6 +87,7 @@ function StaffFormDialog({
       ? {
           name: editingStaff.name,
           username: editingStaff.username,
+          nip: editingStaff.nip ?? "",
           password: "",
           allowedGoogleEmail: editingStaff.allowedGoogleEmail ?? "",
           roles: editingStaff.roles,
@@ -97,12 +99,17 @@ function StaffFormDialog({
 
   const saveMutation = useMutation({
     mutationFn: async (values: CreateStaffInput) => {
+      const normalizedNip = values.nip && values.nip.trim().length > 0 ? values.nip.trim() : null;
+      const payload = {
+        ...values,
+        nip: normalizedNip,
+      };
       const response = editingStaff
         ? await apiClient.api.admin.staff[":uid"].$patch({
             param: { uid: editingStaff.uid },
-            json: values satisfies UpdateStaffInput,
+            json: payload satisfies UpdateStaffInput,
           })
-        : await apiClient.api.admin.staff.$post({ json: values });
+        : await apiClient.api.admin.staff.$post({ json: payload });
       if (!response.ok) {
         throw new Error(
           await readApiErrorMessage(response, "Akun staf belum tersimpan. Coba lagi."),
@@ -175,6 +182,18 @@ function StaffFormDialog({
           error={errors.username?.message}
           {...form.register("username")}
         />
+        <TextField
+          id={`${baseId}-nip`}
+          label="NIP (opsional)"
+          inputMode="numeric"
+          maxLength={30}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          error={errors.nip?.message}
+          {...form.register("nip")}
+        />
         <PasswordField
           id={`${baseId}-password`}
           label={editingStaff ? "Sandi baru (opsional)" : "Kata sandi"}
@@ -213,7 +232,7 @@ function StaffFormDialog({
               className="space-y-2"
             >
               <legend className="text-sm font-medium leading-none text-foreground">Peran</legend>
-              <div className="space-y-1 pt-1">
+              <div className="grid grid-cols-1 gap-x-4 gap-y-1 pt-1 sm:grid-cols-2">
                 {STAFF_ROLES.map((role) => (
                   <CheckboxField
                     key={role}
@@ -339,6 +358,7 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
         const haystack = [
           staff.name,
           staff.username,
+          staff.nip ?? "",
           staff.allowedGoogleEmail ?? "",
           staff.homeroomClassName ?? "",
         ]
@@ -367,6 +387,11 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
             <div className="min-w-40 py-2">
               <p className="text-foreground">{row.original.name}</p>
               <p className="type-help text-muted-foreground">{row.original.username}</p>
+              {row.original.nip ? (
+                <p className="type-help text-muted-foreground tabular-nums">
+                  NIP {row.original.nip}
+                </p>
+              ) : null}
             </div>
           ),
         }),
@@ -472,7 +497,7 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
             <SearchField
               id={`${baseId}-search`}
               label="Cari staf"
-              placeholder="Cari nama, username, email, atau kelas"
+              placeholder="Cari nama, username, NIP, email, atau kelas"
               clearLabel="Hapus pencarian"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
