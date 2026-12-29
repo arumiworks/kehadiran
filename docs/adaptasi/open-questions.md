@@ -1,46 +1,40 @@
 # Spensada adaptation open questions
 
-Interview W-12 is closed (D-96 through D-100). W-13 through W-16 are closed (D-101 through D-104). The questions below stay open. A later document may propose an answer, but the owner decides.
+All adaptation interview questions (`W-12` through `W-33`) are now **closed** by binding owner decisions (`D-96` through `D-122`). Zero open questions remain before implementation planning.
 
-## Closed in batch 2
+Live attendance rules, roles, QR cards, PDFs, flyers, logos, and Firebase setup stay unchanged until the owner starts each approved implementation stage (D-98, D-122).
 
-| ID   | Answer                                                                                                                                                 |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| W-13 | Document only the topics already selected in D-97. Unselected topics stay open (D-101).                                                                |
-| W-14 | Students keep no accounts and no portal. Staff record and verify leave (D-102).                                                                        |
-| W-15 | Add counselor teacher and vice headmaster. Vice headmaster has the same rights as headmaster. Do not add a basic staff role for every teacher (D-103). |
-| W-16 | Scanning stays with the duty teacher or admin (D-104).                                                                                                 |
+## Closed in batch 2 (W-13 through W-16)
 
-## Needed before business-rule docs
+| ID   | Decision | Owner answer                                                                                                                                   |
+| ---- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| W-13 | D-101    | Document only the topics already selected in D-97. Unselected topics stay open.                                                                |
+| W-14 | D-102    | Students keep no accounts and no portal. Staff record and verify leave.                                                                        |
+| W-15 | D-103    | Add counselor teacher and vice headmaster. Vice headmaster has the same rights as headmaster. Do not add a basic staff role for every teacher. |
+| W-16 | D-104    | Scanning stays with the duty teacher or admin. No station account.                                                                             |
 
-| ID   | Question                                                                                           | Why it matters                                                                                       | Suggested default                                                                           |
-| ---- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| W-17 | If checkout scan is documented, does one school day store arrival and checkout as two events?      | D-01 currently stores one arrival record per day.                                                    | Propose two events on one daily record, and wait for approval before changing D-01.         |
-| W-18 | Which WhatsApp gateway may the school use, and who accepts the unofficial-gateway risk?            | Notices cannot be specified without a provider.                                                      | Document the outbox and safety rules now. Leave the provider unnamed.                       |
-| W-19 | After the arrival session closes, should a missing record become Alfa automatically?               | D-82 currently forbids automatic Alfa. D-97 selected this topic.                                     | Propose automatic Alfa only after session close, and never on a closed day.                 |
-| W-20 | If a student with approved Izin, Sakit, or Dispensasi later scans, which status wins?              | Current rule: a later scan overrides an absence with no arrival time. Spensada: approved leave wins. | Propose the Spensada rule, with a staff marker when both exist.                             |
-| W-21 | Should Dispensasi count as attendance, as in Spensada, or as a separate non-absence status only?   | Recap percent and flyer counts depend on this.                                                       | Count Dispensasi as attendance, and keep it out of absence totals.                          |
-| W-22 | Should weekly hours replace the single late threshold, including a close time for arrival scan?    | D-03 stores one threshold. Checkout needs windows.                                                   | Propose weekly hours plus special-day overrides. Keep the current threshold until approval. |
-| W-23 | May a holiday apply to one grade or one class?                                                     | Current calendar is school-wide.                                                                     | Propose grade and class holidays, and keep school-wide holidays.                            |
-| W-24 | Who may change today's hours: admin only, or duty teacher too?                                     | Spensada lets the duty teacher change today only.                                                    | Admin only, unless the owner adds the duty teacher.                                         |
-| W-33 | What may a counselor teacher do: view all students only, or also correct records and verify leave? | D-103 added the role and did not grant write rights.                                                 | View all students and recaps; no scan, correction, or restore, until the owner grants more. |
+## Closed before batches 3–5 (W-17 through W-33)
 
-## Can wait until later batches
+| ID   | Decision | Owner answer                                                                                                                                                     |
+| ---- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| W-17 | D-105    | Keep arrival-only attendance (D-01 stays). Drop checkout scan, departure windows, early-leave events, and no-checkout notices from the adaptation target.        |
+| W-18 | D-106    | Use Fonnte (unofficial WhatsApp gateway) via HTTPS outbox and Worker adapter; owner accepts unofficial-gateway risk; token in Worker secrets + safety guards.    |
+| W-19 | D-107    | Enable automatic Alfa after the arrival session closes for active students with no arrival and no approved leave on effective school days, never on closed days. |
+| W-20 | D-108    | Approved Izin, Sakit, or Dispensasi wins over a later arrival scan or correction; keep the scan/correction in history and show a staff conflict marker.          |
+| W-21 | D-109    | Count Dispensasi as attendance in `(Present + Late + Dispensasi) / school days` (integer, half-up) and keep it out of absence totals (`Sakit + Izin + Alfa`).    |
+| W-22 | D-110    | Replace single global threshold (D-03) with versioned weekly arrival-hours pattern (open, start, tolerance, close) plus school-wide special schedules.           |
+| W-23 | D-111    | Add grade-level (grades 7/8/9) and class-level holidays in addition to school-wide holidays.                                                                     |
+| W-24 | D-112    | Both Admin and Duty Teacher (`Guru Piket`) may override today's arrival hours (today only, mandatory reason).                                                    |
+| W-25 | D-114    | Keep emergency mode and the 7-day backdate limit out of the adaptation target; keep D-22 no-auto-lock rule.                                                      |
+| W-26 | D-115    | Extend student master data (D-30) with optional `parentWhatsapp`, `parentName`, and `address` fields (and XLSX import columns).                                  |
+| W-27 | D-116    | Public pages show school info, public announcements, and today's aggregate counts per class with zero student names, NISN, or photos.                            |
+| W-28 | D-117    | Class schedules are visible on both staff screens and public pages as read-only school info (no personal student data; does not alter attendance).               |
+| W-29 | D-118    | Adopt Spensada retention policy: do not auto-delete school or attendance records until a written school data policy is set (replaces D-25 auto-deletion).        |
+| W-30 | D-119    | Leave attachments: up to 3 optional files (JPG/PNG/WebP/PDF, <=10 MB) in private R2 (`leave-attachments/`) with append-only staff open/download logging.         |
+| W-31 | D-120    | Adopt standardized Spensada reason lists plus optional notes (mandatory 5–255 chars for "Lainnya") for manual entry and corrections (replaces D-35/D-49).        |
+| W-32 | D-121    | Do not add CSV export; keep Excel (XLSX), PDF, and daily Option C JPG flyer.                                                                                     |
+| W-33 | D-113    | Counselor teacher (`Guru BK`) gets school-wide view, recaps, attendance correction, and leave recording/verification across all classes; no scan or restore.     |
 
-| ID   | Question                                                                                     | Why it can wait                                     | Suggested default                                                               |
-| ---- | -------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------- |
-| W-25 | Should emergency mode and the 7-day backdate limit enter the target?                         | Not selected in W-12 or W-13.                       | Leave out of batch 3 unless the owner adds them.                                |
-| W-26 | Should parent WhatsApp numbers, address, and parent name join the student record?            | WhatsApp needs a number. D-30 does not store one.   | Add an optional parent WhatsApp number. Leave address and parent name optional. |
-| W-27 | Should public pages show today's aggregate counts, or only announcements and school info?    | Public recap is useful and must hide personal data. | Show counts per class, with no names, NISN, or photos.                          |
-| W-28 | Should class schedules be staff-only, or also public?                                        | Students have no accounts (D-102).                  | Staff-only, unless the owner opens a public view.                               |
-| W-29 | Keep the 3-year retention rule (D-25), or wait for a school data policy?                     | Spensada waits for a school policy before deleting. | Keep D-25.                                                                      |
-| W-30 | Should letter attachments be limited to 3 files, stored in private R2, with staff open logs? | Health data needs a clear rule.                     | Yes, in batch 4.                                                                |
-| W-31 | Keep free-text reasons (D-35), or adopt Spensada reason lists?                               | Staff copy and forms depend on this.                | Keep D-35.                                                                      |
-| W-32 | Should CSV export be added beside Excel and PDF?                                             | Current exports already cover school use.           | Do not add CSV unless a school process needs it.                                |
+## Open questions
 
-## How to close a question
-
-1. Record the owner answer as a new decision.
-2. Mark the question closed in this file.
-3. Update the [gap map](gap-map.md) label from `OPEN` or `CONFLICT` to the approved outcome.
-4. Do not change live attendance rules, roles, QR cards, PDFs, flyers, or Firebase setup until a feature plan names that approved decision.
+None. Any future scope change opens a new question (`W-34` onward) before altering approved plans or live rules.

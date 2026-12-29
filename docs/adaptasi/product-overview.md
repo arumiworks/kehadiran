@@ -1,82 +1,82 @@
 # Adaptation product overview
 
-This is batch 2 of the [Spensada adaptation](README.md). It describes the target product for later documents. It does not change the live app.
+This document describes the agreed target product for the [Spensada adaptation](README.md) after all interview questions (`W-12` through `W-33`) closed in decisions `D-96` through `D-122`. It does **not** change the live app.
 
-Live behavior still follows [`docs/absensi/rancangan.md`](../absensi/rancangan.md) and decisions D-01 through D-95. Target additions wait for owner approval of each proposed replacement (D-98).
+Live behavior still follows [`docs/absensi/rancangan.md`](../absensi/rancangan.md) and decisions `D-01` through `D-95` until the owner starts each implementation phase in [implementation-plan.md](implementation-plan.md) (D-98, D-122).
 
 ## Target
 
-PRIMA Absensi stays the student attendance app for SMP Negeri 1 Dawe Kudus. The target grows the shipped arrival product toward the selected Spensada topics, rewritten for Cloudflare Workers, Hono, Firestore, R2, React, and Firebase Auth (D-96, D-97).
+PRIMA Absensi stays the arrival attendance app for SMP Negeri 1 Dawe Kudus, rewritten for Cloudflare Workers, Hono, Firestore, private R2, React 19 (shadcn/studio), and Firebase Auth (D-96, D-97, D-105).
 
-The live app today records arrival only. The documented target adds:
+On top of the shipped arrival product, the approved target adds:
 
-- Checkout scan and arrival or departure time windows
-- Automatic Alfa after the arrival session closes
-- Dispensasi
-- Staff leave and sick flow with verification and attachments
-- Weekly hours, special schedules, and holidays per grade or class
-- Public pages, announcements, and class schedules
-- WhatsApp notices to parents
+- **Versioned weekly arrival hours, special schedules, today overrides, and grade/class holidays** (D-110, D-111, D-112)
+- **Automatic Alfa** after the arrival session closes on effective school days, never on closed days (D-107)
+- **Dispensasi** as the sixth daily status, counted as attendance and excluded from absences (D-109)
+- **Approved leave priority** over later scans/corrections, with a staff conflict marker (D-108)
+- **Staff leave, sick, and Dispensasi workflow** with date ranges, bulk Dispensasi, verification states, and up to 3 private R2 attachments with append-only open/download logging (D-102, D-119)
+- **Standardized reason lists** plus optional notes for manual arrival and corrections (D-120)
+- **Two new staff roles**: counselor teacher (`Guru BK`, school-wide view/recap/correction/leave verification) and vice headmaster (`Wakasek`, matching headmaster) (D-103, D-113)
+- **Parent WhatsApp notices via Fonnte** (HTTPS outbox, token in Worker secrets, delay/sync/50%-floor safeguards for absent notices) backed by optional parent WhatsApp/name/address student fields (D-106, D-115)
+- **Public pages** (no login) with school info, public announcements, today's per-class aggregate counts (zero PII), and read-only class schedules (D-116, D-117)
+- **No-auto-delete retention rule** for school/attendance records until a written school policy exists (D-118)
 
-Students still have no accounts (D-102). Scanning stays with the duty teacher or admin (D-104). The target staff roles are the current five, plus counselor teacher and vice headmaster (D-103). Details are in [roles](roles.md).
+## What stays out of scope
 
-## What stays out of this documentation round
+The owner explicitly excluded these Spensada features (`D-101`, `D-102`, `D-103`, `D-104`, `D-105`, `D-114`, `D-121`):
 
-Interview W-13 kept these topics open (D-101):
-
-- Emergency mode and the 7-day backdate limit
-- A basic staff role for every teacher
-- Station accounts per laptop
-- Student portal
-- OSIS card redesign
-
-Do not write those as target rules until the owner adds them.
+- Checkout scan, departure time windows, early-leave events, and no-checkout alerts (D-105)
+- Emergency roll-call mode and the 7-day backdate limit (D-114; no-auto-lock D-22 stays)
+- Student accounts, student portal, and student password slips (D-102)
+- Basic staff role for every teacher (D-103)
+- Dedicated station/kiosk accounts per laptop (D-104)
+- OSIS card layout redesign and admin-defined extra student attributes (D-101)
+- CSV export (D-121; keep XLSX, PDF, and Option C JPG flyer)
 
 ## Actors
 
-| Actor              | Target use                                                                           | Account |
-| ------------------ | ------------------------------------------------------------------------------------ | ------- |
-| Admin              | School setup, staff, calendar, backups, restore, and full attendance control         | Staff   |
-| TU                 | Student and class data, photos, import, attendance view, reports                     | Staff   |
-| Duty teacher       | Scan arrival, and later checkout if that rule is approved; manual NISN with a reason | Staff   |
-| Homeroom teacher   | Assigned class attendance, correction, and staff leave records                       | Staff   |
-| Counselor teacher  | School-wide attendance follow-up; exact write rights wait for W-33                   | Staff   |
-| Headmaster         | School recap and downloads; no correction                                            | Staff   |
-| Vice headmaster    | Same rights as the headmaster (D-103)                                                | Staff   |
-| Student            | Carries the NISN QR card; does not sign in                                           | None    |
-| Parent or guardian | Receives WhatsApp notices if that topic is later approved                            | None    |
-| Public visitor     | Sees public pages with no personal student data                                      | None    |
+| Actor              | Target use                                                                                               | Account |
+| ------------------ | -------------------------------------------------------------------------------------------------------- | ------- |
+| Admin              | School setup, staff, calendar/hours, public content, WhatsApp settings, backups, restore, full control   | Staff   |
+| TU                 | Student and class data (incl. optional parent WA/name/address), photos, import, attendance view, reports | Staff   |
+| Duty teacher       | Scan arrival, manual NISN with standardized reason, override today's arrival hours, WA hold release      | Staff   |
+| Homeroom teacher   | Assigned class attendance, correction, staff leave/Dispensasi recording & verification, class reports    | Staff   |
+| Counselor teacher  | School-wide attendance view, recaps, attendance correction, and leave recording & verification (D-113)   | Staff   |
+| Headmaster         | School recap, downloads, and read-only leave attachment viewing; no correction                           | Staff   |
+| Vice headmaster    | Same rights as headmaster (D-103)                                                                        | Staff   |
+| Student            | Carries the NISN QR card; does not sign in (D-102)                                                       | None    |
+| Parent or guardian | Receives Fonnte WhatsApp notices when enabled and phone number is stored (D-106, D-115)                  | None    |
+| Public visitor     | Views public info, announcements, today's aggregate class counts, and class schedules (zero PII)         | None    |
 
-One staff member may hold several roles (D-24). The Worker still checks every operation.
+One staff member may hold several roles (D-24). The Worker checks every operation.
 
 ## Product boundaries that stay
 
-- One school (D-03).
-- QR holds only the NISN (D-06).
+- One school (D-03), arrival-only daily record (D-01, D-105).
+- QR holds only the 10-digit NISN (D-06).
 - Students do not use the app (D-02, D-102).
 - Staff sign in with username or an allowed Google email (D-04).
-- Staff screens stay shadcn/studio (D-87).
-- Official logos, QR cards, report PDFs, and the Option C flyer stay until a later approved plan changes a protected item.
+- Staff screens stay shadcn/studio neutral monochrome with plain Indonesian copy addressing staff as "Anda" (D-41, D-87).
+- Official logos, QR cards, report PDFs, and the Option C JPG flyer stay intact unless an approved implementation plan explicitly updates a count or column (D-86, D-87, D-121).
 - Development and tests use fictional data only (D-65, D-72).
 
-## Proposed product changes, not yet approved
+## Approved rule replacements (for implementation stages)
 
-These are documentation proposals. They are not live rules.
+These replacements are approved by the owner (`D-105`–`D-121`) and take effect only when their implementation phase ships (D-98, D-122):
 
-| Topic          | Live rule                                                 | Proposed target                                              | Question                         |
-| -------------- | --------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------- |
-| Daily record   | One arrival record per student per day (D-01)             | Arrival and checkout as two events on one day                | W-17                             |
-| Missing record | Unrecorded never becomes Alfa automatically (D-82)        | Alfa after the arrival session closes, never on a closed day | W-19                             |
-| Leave vs scan  | A later scan can override an absence with no arrival time | Approved leave wins, with a staff marker                     | W-20                             |
-| Hours          | One late threshold (D-03)                                 | Weekly hours and special-day overrides                       | W-22                             |
-| Roles          | Five staff roles (D-02, D-47)                             | Add counselor teacher and vice headmaster                    | D-103; W-33 for counselor writes |
+| Topic          | Live rule (`D-01`–`D-95`)                              | Approved target rule                                                              | Decision     |
+| -------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------- | ------------ |
+| Daily record   | One arrival record per student per day (D-01)          | Unchanged — arrival-only stays (checkout dropped)                                 | D-105        |
+| Automatic Alfa | Unrecorded never becomes Alfa automatically (D-82)     | Automatic Alfa after arrival session closes on effective school days              | D-107        |
+| Leave vs scan  | Later scan overrides an absence with no arrival time   | Approved Izin/Sakit/Dispensasi wins over scan/correction, with staff marker       | D-108        |
+| Dispensasi     | Five statuses + unrecorded (D-50)                      | Add sixth status `Dispensasi`; counts as attendance, excluded from absence totals | D-109        |
+| Arrival hours  | Single global late threshold (D-03)                    | Versioned weekly arrival hours + special schedules + today override (Admin/Duty)  | D-110, D-112 |
+| Holiday scope  | School-wide closed days (D-74)                         | School-wide, grade-level (7/8/9), and class-level holidays                        | D-111        |
+| Roles          | Five staff roles (D-02, D-47, D-48)                    | Add counselor teacher (school-wide view/correct/verify) and vice headmaster       | D-103, D-113 |
+| Student fields | NISN, NIS, name, class, sex, birth date, active (D-30) | Add optional `parentWhatsapp`, `parentName`, and `address`                        | D-115        |
+| Data retention | Retain records >=3 years (D-25)                        | Do not auto-delete school/attendance records until a written school policy exists | D-118        |
+| Reasons        | Required free text 3–300 chars, no chips (D-35, D-49)  | Standardized Spensada reason list + optional note (mandatory 5–255 for "Lainnya") | D-120        |
 
-Business-rule documents come in batch 3, after the remaining rule questions are answered or deferred.
+## Next documents
 
-## Success for the documented target
-
-The duty teacher can still record the next student quickly, including when the connection drops. Staff can see who has not arrived, and later who has not checked out, without a paper recap. Leave, sick, and Dispensasi records stay traceable. Public pages never show a student name, NISN, or photo. Parents can receive a notice only after the school chooses a WhatsApp path.
-
-## Next document
-
-Read [roles](roles.md). Then answer W-17 and W-33 if you want batch 3 to freeze checkout storage and counselor write rights.
+Read [roles](roles.md), [business-rules](business-rules.md), [data-model-and-api](data-model-and-api.md), [security-and-privacy](security-and-privacy.md), [reports-and-exports](reports-and-exports.md), and [implementation-plan](implementation-plan.md).

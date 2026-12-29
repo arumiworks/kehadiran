@@ -1,84 +1,43 @@
 # Spensada adaptation
 
-This folder records how [PRIMA Absensi](../absensi/rancangan.md) can grow toward the product described in [`arumiforge/spensada` `docs/`](https://github.com/arumiforge/spensada/tree/main/docs), rewritten for the current Workers stack.
+This folder records the complete target specification for growing [PRIMA Absensi](../absensi/rancangan.md) toward the selected product scope of [`arumiforge/spensada` `docs/`](https://github.com/arumiforge/spensada/tree/main/docs), rewritten for the current Cloudflare Workers stack (`D-96` through `D-122`).
 
-Read this file first. Then read the [gap map](gap-map.md), [open questions](open-questions.md), [product overview](product-overview.md), and [roles](roles.md). Binding answers live in [Decisions](../agent/DECISIONS.md) (D-96 through D-104). Remaining documentation work lives in [Tasks](../agent/TASKS.md).
+**Status:** All 5 documentation batches (`ADP-01` through `ADP-05`) and all owner interviews (`W-12` through `W-33`) are **complete**. **Implementation stays closed/postponed** until the owner explicitly starts each phase in [implementation-plan.md](implementation-plan.md) (`D-73`, `D-96`, `D-98`, `D-122`).
+
+Live production behavior remains governed by [`docs/absensi/rancangan.md`](../absensi/rancangan.md) and decisions `D-01` through `D-95`.
 
 ## Status labels
 
-| Label      | Meaning                                                                                                             |
-| ---------- | ------------------------------------------------------------------------------------------------------------------- |
-| `SHIPPED`  | Already in this repository. Keep it unless a later approved decision replaces it.                                   |
-| `TARGET`   | Selected on 29 December 2026 for later documentation. Not approved for code yet.                                    |
-| `OPEN`     | Needed by the target product, but not selected in the first feature question. Ask before writing it as a rule.      |
-| `SKIP`     | Do not copy. The current stack, hosting, or protected brand already covers the need.                                |
-| `CONFLICT` | A Spensada rule disagrees with an active decision. Propose a replacement; do not apply it until the owner approves. |
+| Label      | Meaning                                                                                                         |
+| ---------- | --------------------------------------------------------------------------------------------------------------- |
+| `SHIPPED`  | Already in this repository. Keep it unless a later approved decision replaces it.                               |
+| `APPROVED` | Approved by owner decisions `D-96`–`D-122` for future implementation phases. Not active in live production yet. |
+| `SKIP`     | Explicitly excluded from the adaptation target (stack mismatch, protected brand, or owner exclusion).           |
 
-## What this round decided
+## Finalized scope summary (`D-96` through `D-122`)
 
-On 29 December 2026 the owner answered interview W-12:
+- **Stays arrival-only:** Keep one arrival record per student per school day (`D-01`, `D-105`). Checkout scan, departure windows, early-leave events, and no-checkout alerts are dropped.
+- **Richer calendar & arrival hours:** Versioned weekly arrival-hours pattern (open, start, late tolerance, close), school-wide special schedules (e.g., Ramadan), grade/class holidays (`D-110`, `D-111`), and today-only arrival-hours override by Admin or Duty Teacher (`D-112`).
+- **Daily status & leave workflow:** Automatic Alfa after arrival close on effective school days (`D-107`), sixth status `Dispensasi` counted as attendance and excluded from absences (`D-109`), approved leave winning over later scans with a staff conflict marker (`D-108`), staff-entered leave/Dispensasi verification with up to 3 private R2 attachments and append-only open logging (`D-102`, `D-119`), and standardized Spensada reason lists (`D-120`).
+- **Seven staff roles:** Current five roles plus `counselor` (school-wide view, recaps, attendance correction, and leave recording/verification; no scan or restore, `D-113`) and `vice_headmaster` (same rights as headmaster, `D-103`). Students keep no accounts (`D-102`); scanning stays with duty teacher or admin (`D-104`).
+- **WhatsApp via Fonnte:** Asynchronous HTTPS outbox using Fonnte (`FONNTE_API_TOKEN` in Worker secrets; owner accepts unofficial-gateway risk) with optional `parentWhatsapp`/`parentName`/`address` student fields and delay/sync/50%-floor safeguards for absent notices (`D-106`, `D-115`).
+- **Public pages & schedules:** Unauthenticated pages for school info, announcements, today's per-class aggregate counts, and read-only class schedules with strictly zero student PII (`D-116`, `D-117`).
+- **Retention & exports:** No automatic deletion of school/attendance records until a written school policy exists (`D-118`); keep Excel (XLSX), PDF, and Option C JPG flyer with no CSV export (`D-121`). Emergency mode and 7-day backdate lock stay out of scope (`D-114`).
 
-- Treat the Spensada product scope as the target, rewritten for Workers (D-96).
-- Document these topics first: checkout scan and time windows, automatic Alfa, Dispensasi, leave and sick flow with verification and attachments, weekly hours and richer calendar, public pages with announcements and class schedules, and WhatsApp notices (D-97).
-- Current decisions stay in force for the live app. Adaptation documents may propose replacements, and the owner approves each replacement one by one (D-98).
-- Adaptation documents are English (D-99).
-- This batch is only the index, gap map, and open questions (D-100).
+## Document set
 
-On 29 December 2026 the owner answered W-13 through W-16:
+| Batch | Task   | Documents                                                                                                                                          | Status                                      |
+| ----- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| 1     | ADP-01 | This index, [gap map](gap-map.md), [open questions](open-questions.md)                                                                             | Complete (PR #52, updated with D-105–D-122) |
+| 2     | ADP-02 | [Product overview](product-overview.md), [roles](roles.md)                                                                                         | Complete (PR #53, updated with D-105–D-122) |
+| 3     | ADP-03 | [Business rules](business-rules.md)                                                                                                                | Complete                                    |
+| 4     | ADP-04 | [Data model and Worker API](data-model-and-api.md), [security and privacy](security-and-privacy.md), [reports and exports](reports-and-exports.md) | Complete                                    |
+| 5     | ADP-05 | [Feature plans and implementation phases](implementation-plan.md)                                                                                  | Complete                                    |
 
-- Document only the topics already selected in D-97 (D-101).
-- Students keep no accounts; staff record and verify leave (D-102).
-- Add counselor teacher and vice headmaster; vice headmaster matches headmaster (D-103).
-- Scanning stays with the duty teacher or admin (D-104).
+## Source snapshot
 
-Implementation stays closed until the agreed documents are complete.
+Adapted from `arumiforge/spensada` `main` (`docs/00`–`15`, read 28–29 December 2026) and rewritten for Cloudflare Workers, Hono 5, TypeScript, React 19, Vite 8, shadcn/studio (`D-87`), Cloud Firestore REST, Firebase Auth, private R2, `jose`, Biome, Vitest, and GitHub Actions. Staff UI copy stays plain Indonesian (`bahasa-indonesia-plain`, `D-41`).
 
-## Source documents
+## Next step
 
-Source snapshot: `arumiforge/spensada` `main`, `docs/` as read on 28 December 2026.
-
-| Source                                | Use here                                                       |
-| ------------------------------------- | -------------------------------------------------------------- |
-| `00-project-overview.md`              | Product goals, actors, release split, glossary                 |
-| `01-product-requirements.md`          | Functional and non-functional needs                            |
-| `02-user-roles-and-permissions.md`    | Roles and permission matrix                                    |
-| `03-user-flow.md`                     | Daily and admin flows                                          |
-| `04-feature-specification.md`         | Feature specs and acceptance criteria                          |
-| `05-business-rules.md`                | Calendar, hours, scan, daily status, leave                     |
-| `06-database-design.md`               | Relational model; rewrite as Firestore documents later         |
-| `07-system-architecture.md`           | Skip hosting and CI4; keep product mechanisms that still apply |
-| `08-ui-ux-design-system.md`           | Skip Bootstrap and Plus Jakarta Sans for staff screens         |
-| `09-page-and-route-specification.md`  | Page inventory for later route docs                            |
-| `10-api-specification.md`             | Kiosk sync ideas; rewrite as Hono routes later                 |
-| `11-validation-and-error-handling.md` | Field rules and messages, later                                |
-| `12-security.md`                      | Threats, sessions, uploads, personal data                      |
-| `13-reporting-import-export.md`       | Report matrix, import, flyer numbers                           |
-| `14-development-roadmap.md`           | Phase order, after product docs                                |
-| `15-implementation-phases.md`         | Step lists, after product docs                                 |
-| `08-contoh-tampilan.html`             | Visual sample only; do not copy Bootstrap layout               |
-
-Do not copy Spensada source text into staff screens. Staff copy stays plain Indonesian (D-41).
-
-## Document plan
-
-Write one batch per session. Do not start code in these batches.
-
-| Batch | Task   | Documents                                                              | Status           |
-| ----- | ------ | ---------------------------------------------------------------------- | ---------------- |
-| 1     | ADP-01 | This index, [gap map](gap-map.md), [open questions](open-questions.md) | Merged in PR #52 |
-| 2     | ADP-02 | [Product overview](product-overview.md) and [roles](roles.md)          | Merged in PR #53 |
-| 3     | ADP-03 | Business rules for selected topics                                     | Waiting          |
-| 4     | ADP-04 | Data model, Worker API, security, reports                              | Waiting          |
-| 5     | ADP-05 | Feature plans and implementation phases                                | Waiting          |
-
-Later batches may add files in this folder. Shipped attendance rules stay in [`docs/absensi/rancangan.md`](../absensi/rancangan.md) until the owner approves a replacement.
-
-## Stack that stays
-
-Keep the current runtime: Cloudflare Workers, Hono, TypeScript, React, Vite, Cloud Firestore REST, Firebase Auth, private R2, `jose`, Biome, Vitest, and GitHub Actions. Keep shadcn/studio staff screens (D-87), official logos, QR cards, report PDFs, and the Option C flyer until a later approved plan changes a protected item.
-
-## Next session
-
-1. Read [Session context](../agent/CONTEXT.md).
-2. Answer W-17 and W-33 in [open questions](open-questions.md) if you want those rules frozen.
-3. Then write batch 3: business rules for the selected topics.
+Implementation is postponed until the owner chooses to open Phase 1 (`ADP-P1`) in [implementation-plan.md](implementation-plan.md).
