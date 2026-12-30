@@ -56,6 +56,7 @@ const STATUS_FILTER_LABELS: Record<AttendanceListStatusFilter, string> = {
   late: "Terlambat",
   excused: "Izin",
   sick: "Sakit",
+  dispensasi: "Dispensasi",
   absent: "Alfa",
   unrecorded: "Belum ada catatan",
 };

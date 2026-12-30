@@ -88,6 +88,8 @@
   --status-excused-tint: #f0f9ff;
   --status-sick: #7e22ce;
   --status-sick-tint: #faf5ff;
+  --status-dispensasi: #0f766e;
+  --status-dispensasi-tint: #f0fdfa;
   --status-reject: #b91c1c;
   --status-reject-tint: #fef2f2;
   --status-unrecorded: #52525b;
@@ -131,6 +133,8 @@
   --color-status-excused-tint: var(--status-excused-tint);
   --color-status-sick: var(--status-sick);
   --color-status-sick-tint: var(--status-sick-tint);
+  --color-status-dispensasi: var(--status-dispensasi);
+  --color-status-dispensasi-tint: var(--status-dispensasi-tint);
   --color-status-reject: var(--status-reject);
   --color-status-reject-tint: var(--status-reject-tint);
   --color-status-unrecorded: var(--status-unrecorded);

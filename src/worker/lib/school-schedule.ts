@@ -179,20 +179,8 @@ export async function writeScheduleActivityLog(
     metadata?: Record<string, unknown>;
   },
 ): Promise<void> {
-  const id = crypto.randomUUID();
-  try {
-    await firestore.setDocument(`activityLogs/${id}`, {
-      id,
-      action: entry.action,
-      actorUid: entry.actorUid,
-      targetType: entry.targetType,
-      targetId: entry.targetId,
-      metadata: entry.metadata ?? {},
-      createdAt: new Date().toISOString(),
-    });
-  } catch {
-    // Best-effort audit write so schedule updates never fail when mocks omit activityLogs handling.
-  }
+  const { writeActivityLog } = await import("./activity-log.ts");
+  await writeActivityLog(firestore, entry);
 }
 
 /**

@@ -12,6 +12,7 @@ import { backupsRoutes } from "./routes/backups.ts";
 import { classesRoutes } from "./routes/classes.ts";
 import { dashboardRoutes } from "./routes/dashboard.ts";
 import { exportsRoutes } from "./routes/exports.ts";
+import { leavesRoutes } from "./routes/leaves.ts";
 import { meRoutes } from "./routes/me.ts";
 import { reportsRoutes } from "./routes/reports.ts";
 import { scheduleRoutes } from "./routes/schedule.ts";
@@ -40,6 +41,7 @@ const app = new Hono<WorkerAppEnv>()
   .route("/classes", classesRoutes)
   .route("/students", studentsRoutes)
   .route("/attendance", attendanceRoutes)
+  .route("/leaves", leavesRoutes)
   .route("/reports", reportsRoutes)
   .route("/exports", exportsRoutes)
   .notFound((context) => {

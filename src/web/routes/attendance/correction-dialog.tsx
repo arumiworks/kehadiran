@@ -128,7 +128,7 @@ export function CorrectionDialog({ row, onClose }: CorrectionDialogProps) {
             disabled={mutation.isPending}
             {...form.register("status")}
           >
-            {ATTENDANCE_STATUSES.map((status) => (
+            {ATTENDANCE_STATUSES.filter((status) => status !== "dispensasi").map((status) => (
               <option key={status} value={status}>
                 {ATTENDANCE_STATUS_LABELS[status]}
               </option>

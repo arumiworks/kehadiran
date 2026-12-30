@@ -1,6 +1,7 @@
 import { ATTENDANCE_STATUS_LABELS } from "@shared/attendance";
 import type { AttendanceStatus as Status } from "@shared/domain";
 import {
+  Award,
   CheckCircle2,
   CircleDashed,
   Clock,
@@ -16,6 +17,7 @@ const STATUS_LOOK = {
   late: { icon: Clock, colour: "text-status-late" },
   excused: { icon: FileText, colour: "text-status-excused" },
   sick: { icon: HeartPulse, colour: "text-status-sick" },
+  dispensasi: { icon: Award, colour: "text-status-dispensasi" },
   absent: { icon: XCircle, colour: "text-status-reject" },
 } as const satisfies Record<Status, { icon: LucideIcon; colour: string }>;
 

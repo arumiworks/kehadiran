@@ -194,6 +194,7 @@ function normalizeAttendanceStatus(raw: unknown): AttendanceStatus {
     raw === "late" ||
     raw === "excused" ||
     raw === "sick" ||
+    raw === "dispensasi" ||
     raw === "absent"
   ) {
     return raw;
@@ -202,7 +203,7 @@ function normalizeAttendanceStatus(raw: unknown): AttendanceStatus {
 }
 
 function normalizeAttendanceSource(raw: unknown): AttendanceSource {
-  if (raw === "qr_scan" || raw === "manual" || raw === "correction") {
+  if (raw === "qr_scan" || raw === "manual" || raw === "correction" || raw === "leave") {
     return raw;
   }
   return "qr_scan";

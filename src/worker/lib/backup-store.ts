@@ -14,6 +14,7 @@ import {
   type BackupFileInfo,
   type BackupFileName,
   BackupIdSchema,
+  type BackupLeaveAttachmentRef,
   type BackupManifest,
   BackupManifestSchema,
   type BackupPhotoRef,
@@ -24,12 +25,17 @@ import {
   type StaffRole,
   scheduledBackupId,
 } from "../../shared/domain.ts";
+import type { LeaveAttachment } from "../../shared/leaves.ts";
 import type { SchoolSettings } from "../../shared/schemas.ts";
 import type { ClassRecord, StudentNisnIndexDoc, StudentRecord } from "../../shared/students.ts";
 import { hydrateAttendanceEntry } from "./attendance-store.ts";
 import type { StoredClassAssignmentDoc, StoredStaffDoc } from "./auth.ts";
 import type { WorkerEnvInput } from "./env.ts";
 import type { FirestoreClient } from "./firestore.ts";
+import {
+  BACKUP_LEAVE_ATTACHMENT_STORE_PREFIX,
+  backupLeaveAttachmentStoreKey,
+} from "./leave-attachments.ts";
 import { buildR2Key, deleteR2Keys, getCacheControlForPrefix, listR2Keys } from "./r2.ts";
 import { formatSchoolDateKey, loadSchoolSettings } from "./school-data.ts";
 import {
@@ -74,6 +80,10 @@ export type SchoolBackupSnapshot = {
   weeklySchedules: SnapshotDoc[];
   specialSchedules: SnapshotDoc[];
   todayScheduleOverrides: SnapshotDoc[];
+  leaveRequests: SnapshotDoc[];
+  leaveGroups: SnapshotDoc[];
+  attachmentAccessLogs: SnapshotDoc[];
+  activityLogs: SnapshotDoc[];
   staff: SnapshotDoc[];
   staffUsernames: SnapshotDoc[];
   classes: SnapshotDoc[];
@@ -259,6 +269,10 @@ export async function collectSchoolBackupSnapshot(
     weeklyScheduleRows,
     specialScheduleRows,
     todayOverrideRows,
+    leaveRequestRows,
+    leaveGroupRows,
+    attachmentAccessLogRows,
+    activityLogRows,
     staffRows,
     usernameRows,
     classRows,
@@ -273,6 +287,10 @@ export async function collectSchoolBackupSnapshot(
     queryCollection<Record<string, unknown>>(firestore, "weeklySchedules"),
     queryCollection<Record<string, unknown>>(firestore, "specialSchedules"),
     queryCollection<Record<string, unknown>>(firestore, "todayScheduleOverrides"),
+    queryCollection<Record<string, unknown>>(firestore, "leaveRequests"),
+    queryCollection<Record<string, unknown>>(firestore, "leaveGroups"),
+    queryCollection<Record<string, unknown>>(firestore, "attachmentAccessLogs"),
+    queryCollection<Record<string, unknown>>(firestore, "activityLogs"),
     queryCollection<StoredStaffDoc>(firestore, "staff"),
     queryCollection<Record<string, unknown>>(firestore, "staffUsernames"),
     queryCollection<Partial<ClassRecord>>(firestore, "classes"),
@@ -378,6 +396,12 @@ export async function collectSchoolBackupSnapshot(
   const weeklySchedules = weeklyScheduleRows.map((row) => toSnapshotDoc(row.id, row.data));
   const specialSchedules = specialScheduleRows.map((row) => toSnapshotDoc(row.id, row.data));
   const todayScheduleOverrides = todayOverrideRows.map((row) => toSnapshotDoc(row.id, row.data));
+  const leaveRequests = leaveRequestRows.map((row) => toSnapshotDoc(row.id, row.data));
+  const leaveGroups = leaveGroupRows.map((row) => toSnapshotDoc(row.id, row.data));
+  const attachmentAccessLogs = attachmentAccessLogRows.map((row) =>
+    toSnapshotDoc(row.id, row.data),
+  );
+  const activityLogs = activityLogRows.map((row) => toSnapshotDoc(row.id, row.data));
   const staff = staffRows.map((row) =>
     toSnapshotDoc(row.id, {
       uid: row.data.uid ?? row.id,
@@ -447,6 +471,10 @@ export async function collectSchoolBackupSnapshot(
     weeklySchedules,
     specialSchedules,
     todayScheduleOverrides,
+    leaveRequests,
+    leaveGroups,
+    attachmentAccessLogs,
+    activityLogs,
     staff,
     staffUsernames: usernameRows.map((row) => toSnapshotDoc(row.id, row.data)),
     classes,
@@ -479,6 +507,9 @@ export async function collectSchoolBackupSnapshot(
     weeklySchedules: weeklySchedules.length,
     specialSchedules: specialSchedules.length,
     todayScheduleOverrides: todayScheduleOverrides.length,
+    leaveRequests: leaveRequests.length,
+    leaveGroups: leaveGroups.length,
+    attachmentAccessLogs: attachmentAccessLogs.length,
     attendanceEntries,
     attendanceChanges,
   };
@@ -686,6 +717,62 @@ function clearSnapshotPhotoTimestampsWithoutCopies(
   }
 }
 
+async function copyLeaveAttachmentsToBackup(
+  storage: BackupStorage,
+  leaveRequests: readonly SnapshotDoc[],
+  leaveGroups: readonly SnapshotDoc[],
+): Promise<BackupLeaveAttachmentRef[]> {
+  const existingStoreKeys = new Set(
+    await listObjectKeys(storage, BACKUP_LEAVE_ATTACHMENT_STORE_PREFIX),
+  );
+  const seenAttachmentIds = new Set<string>();
+  const refs: BackupLeaveAttachmentRef[] = [];
+
+  const collectFromList = async (attachments: unknown) => {
+    if (!Array.isArray(attachments)) {
+      return;
+    }
+    for (const raw of attachments as LeaveAttachment[]) {
+      if (!raw?.id || !raw?.r2Key || seenAttachmentIds.has(raw.id)) {
+        continue;
+      }
+      seenAttachmentIds.add(raw.id);
+      const backupKey = backupLeaveAttachmentStoreKey(raw.id);
+      if (!existingStoreKeys.has(backupKey)) {
+        const object = await storage.get(raw.r2Key);
+        if (!object) {
+          continue;
+        }
+        const body = await object.arrayBuffer();
+        await storage.put(backupKey, body, {
+          httpMetadata: {
+            contentType:
+              raw.mimeType || object.httpMetadata?.contentType || "application/octet-stream",
+            cacheControl: getCacheControlForPrefix("backups"),
+          },
+        });
+        existingStoreKeys.add(backupKey);
+      }
+      refs.push({
+        attachmentId: raw.id,
+        r2Key: raw.r2Key,
+        backupKey,
+        contentType: raw.mimeType || "application/octet-stream",
+      });
+    }
+  };
+
+  for (const leave of leaveRequests) {
+    await collectFromList(leave.attachments);
+  }
+  for (const group of leaveGroups) {
+    await collectFromList(group.sharedAttachments);
+  }
+
+  refs.sort((a, b) => a.attachmentId.localeCompare(b.attachmentId));
+  return refs;
+}
+
 function backupIdsFromKeys(keys: readonly string[]): string[] {
   const ids = new Set<string>();
   for (const key of keys) {
@@ -822,6 +909,7 @@ export async function pruneExpiredBackups(options: {
   storage: BackupStorage;
   todaySchoolDate: string;
   protectedPhotoKeys?: ReadonlySet<string>;
+  protectedLeaveAttachmentKeys?: ReadonlySet<string>;
 }): Promise<number> {
   const cutoff = subtractCalendarDays(options.todaySchoolDate, BACKUP_RETENTION_DAYS);
   const manifests = await listBackupManifests(options.storage);
@@ -838,17 +926,31 @@ export async function pruneExpiredBackups(options: {
   }
 
   if (deleted > 0) {
-    const referencedKeys = new Set<string>(options.protectedPhotoKeys ?? []);
+    const referencedPhotoKeys = new Set<string>(options.protectedPhotoKeys ?? []);
+    const referencedLeaveKeys = new Set<string>(options.protectedLeaveAttachmentKeys ?? []);
     for (const manifest of keptManifests) {
       for (const ref of manifest.photoRefs ?? []) {
-        referencedKeys.add(ref.key);
+        referencedPhotoKeys.add(ref.key);
+      }
+      for (const ref of manifest.leaveAttachmentRefs ?? []) {
+        referencedLeaveKeys.add(ref.backupKey);
       }
     }
-    const storeKeys = await listObjectKeys(options.storage, BACKUP_PHOTO_STORE_PREFIX);
-    const orphanKeys = storeKeys.filter(
-      (key) => key.startsWith(BACKUP_PHOTO_STORE_PREFIX) && !referencedKeys.has(key),
+    const [photoStoreKeys, leaveStoreKeys] = await Promise.all([
+      listObjectKeys(options.storage, BACKUP_PHOTO_STORE_PREFIX),
+      listObjectKeys(options.storage, BACKUP_LEAVE_ATTACHMENT_STORE_PREFIX),
+    ]);
+    const orphanPhotoKeys = photoStoreKeys.filter(
+      (key) => key.startsWith(BACKUP_PHOTO_STORE_PREFIX) && !referencedPhotoKeys.has(key),
     );
-    await deleteR2Keys(options.storage, orphanKeys);
+    const orphanLeaveKeys = leaveStoreKeys.filter(
+      (key) =>
+        key.startsWith(BACKUP_LEAVE_ATTACHMENT_STORE_PREFIX) && !referencedLeaveKeys.has(key),
+    );
+    await Promise.all([
+      deleteR2Keys(options.storage, orphanPhotoKeys),
+      deleteR2Keys(options.storage, orphanLeaveKeys),
+    ]);
   }
 
   return deleted;
@@ -863,9 +965,17 @@ async function writeBackup(options: {
   now: Date;
 }): Promise<BackupSummary> {
   const collected = await collectSchoolBackupSnapshot(options.firestore);
-  const photoRefs = await copyStudentPhotosToBackup(options.storage, collected.snapshot.students);
+  const [photoRefs, leaveAttachmentRefs] = await Promise.all([
+    copyStudentPhotosToBackup(options.storage, collected.snapshot.students),
+    copyLeaveAttachmentsToBackup(
+      options.storage,
+      collected.snapshot.leaveRequests,
+      collected.snapshot.leaveGroups,
+    ),
+  ]);
   clearSnapshotPhotoTimestampsWithoutCopies(collected.snapshot.students, photoRefs);
   collected.counts.photos = photoRefs.length;
+  collected.counts.leaveAttachments = leaveAttachmentRefs.length;
   const schoolDate = formatSchoolDateKey(options.now, collected.settings.timezone);
   const snapshotJson = `${JSON.stringify(collected.snapshot, null, 2)}\n`;
   const studentsCsv = buildStudentsCsv(collected.snapshot.students);
@@ -894,6 +1004,7 @@ async function writeBackup(options: {
     counts: collected.counts,
     files: [],
     photoRefs,
+    leaveAttachmentRefs,
   };
 
   const manifestDraft: BackupManifest = {
@@ -928,6 +1039,7 @@ async function writeBackup(options: {
     storage: options.storage,
     todaySchoolDate: schoolDate,
     protectedPhotoKeys: new Set(photoRefs.map((ref) => ref.key)),
+    protectedLeaveAttachmentKeys: new Set(leaveAttachmentRefs.map((ref) => ref.backupKey)),
   });
   return parsedManifest;
 }

@@ -18,6 +18,7 @@ export const ATTENDANCE_STATUS_LABELS: Record<AttendanceStatus, string> = {
   late: "Terlambat",
   excused: "Izin",
   sick: "Sakit",
+  dispensasi: "Dispensasi",
   absent: "Alfa",
 };
 
@@ -25,6 +26,7 @@ export const ATTENDANCE_SOURCE_LABELS: Record<AttendanceSource, string> = {
   qr_scan: "Pindai QR",
   manual: "Manual NISN",
   correction: "Koreksi wali kelas",
+  leave: "Izin dan Dispensasi",
 };
 
 export const AttendanceEntryRecordSchema = z.object({
@@ -153,6 +155,7 @@ export const ATTENDANCE_LIST_STATUS_FILTERS = [
   "late",
   "excused",
   "sick",
+  "dispensasi",
   "absent",
   "unrecorded",
 ] as const;

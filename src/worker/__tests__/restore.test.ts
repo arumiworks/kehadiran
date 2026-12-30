@@ -7,6 +7,11 @@ import type {
   BackupRestoreResponse,
 } from "../../shared/backups.ts";
 import type { StaffRole } from "../../shared/domain.ts";
+import type {
+  AttachmentAccessLog,
+  LeaveGroupRecord,
+  LeaveRequestRecord,
+} from "../../shared/leaves.ts";
 import {
   DEFAULT_PRIVACY_NOTICE_TEXT,
   DEFAULT_SCHOOL_SETTINGS,
@@ -25,6 +30,7 @@ import {
   type FirestoreWrite,
   type StructuredQuery,
 } from "../lib/firestore.ts";
+import { backupLeaveAttachmentStoreKey } from "../lib/leave-attachments.ts";
 import { CSRF_HEADER_NAME, createSessionToken, SESSION_COOKIE_NAME } from "../lib/session.ts";
 
 interface MockDoc {
@@ -1621,5 +1627,276 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
     expect(docs.has("specialSchedules/special-newer")).toBe(false);
     expect(docs.has("todayScheduleOverrides/2026-12-26")).toBe(false);
     expect(readDoc<ClassRecord>("classes/2026-2027_8b")?.name).toBe("8B");
+  });
+
+  it("backs up and restores leaveRequests, leaveGroups, attachmentAccessLogs, activityLogs, leaveAttachmentIndex, and private R2 attachments", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    const attachmentId = "att-p3-1";
+    const r2Key = `leave-attachments/leave-p3-1/${attachmentId}.pdf`;
+    const pdfBytes = new TextEncoder().encode("%PDF-1.4\n% Surat sakit fiktif\n%%EOF\n");
+    r2Objects.set(r2Key, {
+      data: pdfBytes.buffer,
+      metadata: { contentType: "application/pdf", cacheControl: "no-store" },
+    });
+
+    const leaveRecord: LeaveRequestRecord = {
+      id: "leave-p3-1",
+      studentId: "stu-aisyah",
+      nisn: "0091234561",
+      studentName: "Aisyah Putri Ramadhani",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: "2026/2027",
+      type: "sakit",
+      startDate: "2026-08-19",
+      endDate: "2026-08-20",
+      description: "Demam tinggi dan istirahat di rumah.",
+      status: "approved",
+      groupId: "grp-p3-1",
+      attachments: [
+        {
+          id: attachmentId,
+          r2Key,
+          originalName: "surat-dokter.pdf",
+          mimeType: "application/pdf",
+          sizeBytes: pdfBytes.byteLength,
+          uploadedBy: "staff-admin-rina",
+          uploadedByName: "Rina Kusuma, S.Pd.",
+          uploadedAt: "2026-08-19T01:00:00.000Z",
+        },
+      ],
+      createdBy: "staff-admin-rina",
+      createdByName: "Rina Kusuma, S.Pd.",
+      createdAt: "2026-08-19T01:00:00.000Z",
+      verifiedBy: "staff-admin-rina",
+      verifiedByName: "Rina Kusuma, S.Pd.",
+      verifiedAt: "2026-08-19T01:00:00.000Z",
+      decisionNote: null,
+      updatedAt: "2026-08-19T01:00:00.000Z",
+      history: [
+        {
+          id: "hist-1",
+          action: "approved",
+          actorUid: "staff-admin-rina",
+          actorName: "Rina Kusuma, S.Pd.",
+          note: "Disetujui saat pencatatan.",
+          at: "2026-08-19T01:00:00.000Z",
+        },
+      ],
+    };
+    putDoc(`leaveRequests/${leaveRecord.id}`, leaveRecord as unknown as Record<string, unknown>);
+
+    const groupRecord: LeaveGroupRecord = {
+      id: "grp-p3-1",
+      type: "dispensasi",
+      scope: "students",
+      classId: null,
+      className: null,
+      grade: null,
+      academicYear: "2026/2027",
+      startDate: "2026-08-19",
+      endDate: "2026-08-20",
+      description: "Kegiatan pramuka fiktif.",
+      studentCount: 1,
+      skippedStudentIds: [],
+      skippedDetails: [],
+      sharedAttachments: [],
+      createdBy: "staff-admin-rina",
+      createdByName: "Rina Kusuma, S.Pd.",
+      createdAt: "2026-08-19T01:00:00.000Z",
+      updatedAt: "2026-08-19T01:00:00.000Z",
+    };
+    putDoc(`leaveGroups/${groupRecord.id}`, groupRecord as unknown as Record<string, unknown>);
+
+    const accessLog: AttachmentAccessLog = {
+      id: "log-att-1",
+      attachmentId,
+      leaveId: leaveRecord.id,
+      groupId: groupRecord.id,
+      studentId: leaveRecord.studentId,
+      actorUid: "staff-admin-rina",
+      actorName: "Rina Kusuma, S.Pd.",
+      ipAddress: "203.0.113.10",
+      isDownload: false,
+      createdAt: "2026-08-19T01:05:00.000Z",
+    };
+    putDoc(`attachmentAccessLogs/${accessLog.id}`, accessLog as unknown as Record<string, unknown>);
+    putDoc("activityLogs/act-p3-1", {
+      id: "act-p3-1",
+      action: "leave_created",
+      actorUid: "staff-admin-rina",
+      targetType: "leaveRequest",
+      targetId: leaveRecord.id,
+      classId: leaveRecord.classId,
+      metadata: { type: "sakit" },
+      createdAt: "2026-08-19T01:00:00.000Z",
+    });
+
+    const created = await createBackup(adminHeaders);
+    expect(created.backup.counts.leaveRequests).toBe(1);
+    expect(created.backup.counts.leaveGroups).toBe(1);
+    expect(created.backup.counts.attachmentAccessLogs).toBe(1);
+    expect(created.backup.counts.leaveAttachments).toBe(1);
+    expect(r2Objects.has(backupLeaveAttachmentStoreKey(attachmentId))).toBe(true);
+
+    // Mutate live DB & R2 to simulate post-backup changes and stale attachment.
+    docs.delete(`leaveRequests/${leaveRecord.id}`);
+    docs.delete(`leaveGroups/${groupRecord.id}`);
+    docs.delete(`leaveAttachmentIndex/${attachmentId}`);
+    docs.delete(`attachmentAccessLogs/${accessLog.id}`);
+    docs.delete("activityLogs/act-p3-1");
+    r2Objects.delete(r2Key);
+    r2Objects.set("leave-attachments/stale/stale-att.pdf", {
+      data: new TextEncoder().encode("%PDF-1.4\n%%EOF\n").buffer,
+    });
+
+    const restoreRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restoreRes.status).toBe(200);
+    expect(readDoc<LeaveRequestRecord>(`leaveRequests/${leaveRecord.id}`)?.description).toBe(
+      leaveRecord.description,
+    );
+    expect(readDoc<LeaveGroupRecord>(`leaveGroups/${groupRecord.id}`)?.studentCount).toBe(1);
+    expect(readDoc<AttachmentAccessLog>(`attachmentAccessLogs/${accessLog.id}`)?.attachmentId).toBe(
+      attachmentId,
+    );
+    expect(readDoc(`activityLogs/act-p3-1`)).not.toBeNull();
+    expect(readDoc(`leaveAttachmentIndex/${attachmentId}`)).toMatchObject({
+      attachmentId,
+      leaveId: leaveRecord.id,
+      r2Key,
+    });
+    expect(r2Objects.has(r2Key)).toBe(true);
+    expect(r2Objects.has("leave-attachments/stale/stale-att.pdf")).toBe(false);
+
+    // Missing backup attachment object (and absent live copy) aborts restore cleanly with 400 before modifying live data.
+    r2Objects.delete(r2Key);
+    r2Objects.delete(backupLeaveAttachmentStoreKey(attachmentId));
+    putDoc("leaveRequests/keep-me", { ...leaveRecord, id: "keep-me" });
+    const abortRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(abortRes.status).toBe(400);
+    expect(readDoc("leaveRequests/keep-me")).not.toBeNull();
+  });
+
+  it("restores a pre-P3 legacy backup without leave collections or attachment refs", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    putDoc("leaveRequests/leave-newer", {
+      id: "leave-newer",
+      studentId: "stu-aisyah",
+    });
+    putDoc("leaveGroups/grp-newer", { id: "grp-newer" });
+    putDoc("attachmentAccessLogs/log-newer", { id: "log-newer" });
+
+    const legacyBackupId = "bulanan-2026-09";
+    const legacySnapshot = {
+      settings: {
+        school: {
+          ...DEFAULT_SCHOOL_SETTINGS,
+          schoolName: SCHOOL_NAME,
+        },
+        bootstrap: { completed: true },
+      },
+      schoolDays: [],
+      schoolYears: [],
+      weeklySchedules: [],
+      specialSchedules: [],
+      todayScheduleOverrides: [],
+      staff: [
+        {
+          id: "staff-admin-rina",
+          uid: "staff-admin-rina",
+          name: "Rina Kusuma, S.Pd.",
+          username: "admin.rina",
+          allowedGoogleEmail: null,
+          hasPassword: true,
+          roles: ["admin"],
+          active: true,
+          createdAt: "2026-07-01T00:00:00.000Z",
+          updatedAt: "2026-07-01T00:00:00.000Z",
+        },
+      ],
+      staffUsernames: [{ id: "admin.rina", uid: "staff-admin-rina" }],
+      classes: [],
+      classAssignments: [],
+      students: [],
+      studentNisns: [],
+      staffGoogleEmails: [],
+      attendanceDays: [],
+    };
+    const legacyManifest = {
+      id: legacyBackupId,
+      createdAt: "2026-09-30T15:00:00.000Z",
+      schoolDate: "2026-09-30",
+      trigger: "scheduled",
+      actorUid: null,
+      actorName: null,
+      academicYear: "2026/2027",
+      schoolName: SCHOOL_NAME,
+      counts: {
+        staff: 1,
+        students: 0,
+        classes: 0,
+        classAssignments: 0,
+        holidays: 0,
+        schoolYears: 0,
+        attendanceEntries: 0,
+        attendanceChanges: 0,
+      },
+      files: [
+        { name: "manifest.json", contentType: "application/json; charset=utf-8", bytes: 100 },
+        { name: "snapshot.json", contentType: "application/json; charset=utf-8", bytes: 500 },
+      ],
+    };
+
+    r2Objects.set(`backups/${legacyBackupId}/manifest.json`, {
+      data: new TextEncoder().encode(JSON.stringify(legacyManifest)).buffer,
+      metadata: { contentType: "application/json; charset=utf-8" },
+    });
+    r2Objects.set(`backups/${legacyBackupId}/snapshot.json`, {
+      data: new TextEncoder().encode(JSON.stringify(legacySnapshot)).buffer,
+      metadata: { contentType: "application/json; charset=utf-8" },
+    });
+
+    vi.setSystemTime(new Date("2026-12-26T15:18:00.000Z"));
+    const restoreRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${legacyBackupId}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restoreRes.status).toBe(200);
+    expect(docs.has("leaveRequests/leave-newer")).toBe(false);
+    expect(docs.has("leaveGroups/grp-newer")).toBe(false);
+    expect(docs.has("attachmentAccessLogs/log-newer")).toBe(false);
   });
 });
