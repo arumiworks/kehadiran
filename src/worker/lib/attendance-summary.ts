@@ -1,4 +1,5 @@
 import type { AttendanceEntryRecord, AttendanceVisibleClass } from "../../shared/attendance.ts";
+import { isStudentActiveOnDate } from "../../shared/attendance-status.ts";
 import {
   addUtcDays,
   dateKeyToWeekday,
@@ -23,8 +24,10 @@ import {
   assignmentCoversAttendanceDate,
   assignmentMatchesClass,
 } from "../../shared/homeroom-scope.ts";
+import { type LeaveRequestRecord, leaveTypeToAttendanceStatus } from "../../shared/leaves.ts";
 import type { HomeroomAssignment, SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
 import type { ClassRecord, StudentRecord } from "../../shared/students.ts";
+import { loadApprovedLeavesCoveringDate } from "./attendance-engine.ts";
 import {
   hydrateAttendanceEntry,
   loadScheduleSources,
@@ -329,14 +332,17 @@ export function computeDailyAttendanceSummary(options: {
   classes: readonly ClassRecord[];
   students: readonly StudentRecord[];
   entries: readonly AttendanceEntryRecord[];
+  approvedLeaves?: ReadonlyMap<string, LeaveRequestRecord>;
   generatedAt?: string;
   scopedHolidays?: readonly ScopedHolidayItem[];
   lateCutoff?: string;
   isSchoolDayOverride?: boolean;
+  isFinal?: boolean;
 }): DailyAttendanceSummaryDoc {
-  const { dateKey, settings, dayStatus, entries } = options;
+  const { dateKey, settings, dayStatus, entries, approvedLeaves } = options;
   const effectiveIsSchoolDay = options.isSchoolDayOverride ?? dayStatus.isSchoolDay;
   const effectiveLateCutoff = options.lateCutoff ?? settings.lateThresholdTime;
+  const isFinal = Boolean(options.isFinal);
   const scopedHolidays = options.scopedHolidays ?? [];
   const classGradeById = new Map<string, SchoolGrade | null>(
     options.classes.map((cls) => [cls.id, cls.grade ?? null]),
@@ -375,32 +381,45 @@ export function computeDailyAttendanceSummary(options: {
     const bucket = ensureBucket(entry.classId, entry.className);
     bucket.activeStudents += 1;
 
-    if (entry.status === "present") {
+    const approvedLeave = approvedLeaves?.get(entry.studentId);
+    const effectiveStatus =
+      approvedLeave && entry.source !== "leave"
+        ? leaveTypeToAttendanceStatus(approvedLeave.type)
+        : entry.status;
+
+    if (effectiveStatus === "present") {
       bucket.present += 1;
-    } else if (entry.status === "late") {
+    } else if (effectiveStatus === "late") {
       bucket.late += 1;
-    } else if (entry.status === "excused") {
+    } else if (effectiveStatus === "excused") {
       bucket.excused += 1;
-    } else if (entry.status === "sick") {
+    } else if (effectiveStatus === "sick") {
       bucket.sick += 1;
-    } else if (entry.status === "absent") {
+    } else if (effectiveStatus === "dispensasi") {
+      bucket.dispensasi = (bucket.dispensasi ?? 0) + 1;
+    } else if (effectiveStatus === "absent") {
       bucket.absent += 1;
     }
 
+    const effectiveEntry =
+      effectiveStatus === entry.status ? entry : { ...entry, status: effectiveStatus };
     const classEntries = entriesByClass.get(entry.classId);
     if (classEntries) {
-      classEntries.push(entry);
+      classEntries.push(effectiveEntry);
     } else {
-      entriesByClass.set(entry.classId, [entry]);
+      entriesByClass.set(entry.classId, [effectiveEntry]);
     }
   }
 
   if (effectiveIsSchoolDay) {
     for (const student of options.students) {
-      if (!student.active) {
+      if (recordedStudentIds.has(student.id)) {
         continue;
       }
-      if (recordedStudentIds.has(student.id)) {
+      if (!isStudentActiveOnDate(student, dateKey, settings.timezone)) {
+        continue;
+      }
+      if (!student.active && !student.activePeriods?.length) {
         continue;
       }
       if (scopedHolidays.length > 0) {
@@ -415,12 +434,29 @@ export function computeDailyAttendanceSummary(options: {
           continue;
         }
       }
-      if (!isStudentJoinedOnOrBeforeDate(student, dateKey, settings.timezone)) {
+      if (
+        !student.activePeriods?.length &&
+        !isStudentJoinedOnOrBeforeDate(student, dateKey, settings.timezone)
+      ) {
         continue;
       }
       const bucket = ensureBucket(student.classId, student.className);
       bucket.activeStudents += 1;
-      bucket.unrecorded += 1;
+      const approvedLeave = approvedLeaves?.get(student.id);
+      if (approvedLeave) {
+        const leaveStatus = leaveTypeToAttendanceStatus(approvedLeave.type);
+        if (leaveStatus === "excused") {
+          bucket.excused += 1;
+        } else if (leaveStatus === "sick") {
+          bucket.sick += 1;
+        } else {
+          bucket.dispensasi = (bucket.dispensasi ?? 0) + 1;
+        }
+      } else if (isFinal) {
+        bucket.absent += 1;
+      } else {
+        bucket.unrecorded += 1;
+      }
     }
   }
 
@@ -444,6 +480,7 @@ export function computeDailyAttendanceSummary(options: {
     arrivalBuckets: buildArrivalBuckets(entries, effectiveLateCutoff),
     arrivalBucketsByClass,
     scopedClosedClasses,
+    ...(isFinal ? { isFinal: true } : { isFinal: false }),
     generatedAt: options.generatedAt ?? new Date().toISOString(),
   };
 }
@@ -478,6 +515,7 @@ function cachedSummaryMatchesState(
     holidayName: string | null;
     lateCutoff: string;
     scopedClosedClasses: Readonly<Record<string, string>>;
+    isFinal: boolean;
   },
 ): boolean {
   return (
@@ -485,6 +523,7 @@ function cachedSummaryMatchesState(
     summary.isSchoolDay === effective.isSchoolDay &&
     summary.holidayName === effective.holidayName &&
     summary.lateThresholdTime === effective.lateCutoff &&
+    Boolean(summary.isFinal) === effective.isFinal &&
     canonicalScopedClosedClassesKey(summary.scopedClosedClasses) ===
       canonicalScopedClosedClassesKey(effective.scopedClosedClasses)
   );
@@ -495,6 +534,7 @@ export interface GetOrCreateDailySummaryOptions {
   settings: SchoolSettings;
   dateKey: string;
   todayDateKey: string;
+  nowTimeHHmm?: string;
   useLiveCache: boolean;
   preloaded?: {
     classes?: readonly ClassRecord[];
@@ -503,6 +543,7 @@ export interface GetOrCreateDailySummaryOptions {
     schoolDay?: SchoolDayEntry | null;
     entries?: readonly AttendanceEntryRecord[];
     scheduleSources?: ScheduleSources;
+    approvedLeaves?: ReadonlyMap<string, LeaveRequestRecord>;
   };
 }
 
@@ -550,11 +591,18 @@ export async function getOrCreateDailySummary(
     preloaded?.students ?? [],
     effectiveSchedule.scopedHolidays,
   );
+  const isFinal =
+    effectiveSchedule.isSchoolDay &&
+    (dateKey < todayDateKey ||
+      (dateKey === todayDateKey &&
+        options.nowTimeHHmm !== undefined &&
+        options.nowTimeHHmm >= effectiveSchedule.closeScanTime));
   const expectedState = {
     isSchoolDay: effectiveSchedule.isSchoolDay,
     holidayName: effectiveSchedule.holidayName,
     lateCutoff: effectiveSchedule.lateCutoff,
     scopedClosedClasses: cacheScopedClosedClasses,
+    isFinal,
   };
 
   if (dateKey < todayDateKey) {
@@ -582,7 +630,7 @@ export async function getOrCreateDailySummary(
     }
   }
 
-  const [classes, students, entries] = await Promise.all([
+  const [classes, students, entries, approvedLeaves] = await Promise.all([
     preloadedClasses
       ? Promise.resolve(preloadedClasses)
       : loadClassesForAcademicYear(firestore, settings.academicYear),
@@ -592,6 +640,11 @@ export async function getOrCreateDailySummary(
         ? preloaded.loadStudents()
         : loadStudentsForAcademicYear(firestore, settings.academicYear),
     preloaded?.entries ? Promise.resolve(preloaded.entries) : loadDayEntries(firestore, dateKey),
+    preloaded?.approvedLeaves
+      ? Promise.resolve(preloaded.approvedLeaves)
+      : effectiveSchedule.isSchoolDay
+        ? loadApprovedLeavesCoveringDate(firestore, dateKey)
+        : Promise.resolve(new Map<string, LeaveRequestRecord>()),
   ]);
 
   const summary = computeDailyAttendanceSummary({
@@ -601,9 +654,11 @@ export async function getOrCreateDailySummary(
     classes,
     students,
     entries,
+    approvedLeaves,
     scopedHolidays: effectiveSchedule.scopedHolidays,
     lateCutoff: effectiveSchedule.lateCutoff,
     isSchoolDayOverride: effectiveSchedule.isSchoolDay,
+    isFinal,
   });
 
   if (dateKey < todayDateKey) {
@@ -657,6 +712,11 @@ export async function writeScheduledDailySummary(options: {
     closedReasonType: effectiveSchedule.closedReasonType,
     closedReasonMessage: effectiveSchedule.closedReasonMessage,
   };
+  const isFinal =
+    effectiveSchedule.isSchoolDay && clock.timeHHmm >= effectiveSchedule.closeScanTime;
+  const approvedLeaves = effectiveSchedule.isSchoolDay
+    ? await loadApprovedLeavesCoveringDate(options.firestore, clock.dateKey)
+    : new Map<string, LeaveRequestRecord>();
 
   const summary = computeDailyAttendanceSummary({
     dateKey: clock.dateKey,
@@ -665,10 +725,12 @@ export async function writeScheduledDailySummary(options: {
     classes,
     students,
     entries,
+    approvedLeaves,
     generatedAt: now.toISOString(),
     scopedHolidays: effectiveSchedule.scopedHolidays,
     lateCutoff: effectiveSchedule.lateCutoff,
     isSchoolDayOverride: effectiveSchedule.isSchoolDay,
+    isFinal,
   });
 
   await options.firestore.setDocument(
@@ -1011,6 +1073,7 @@ export async function buildDashboardResponse(options: {
     settings,
     dateKey: todayDateKey,
     todayDateKey,
+    nowTimeHHmm: clock.timeHHmm,
     useLiveCache: true,
     preloaded: {
       classes: scope === "duty" ? undefined : classes,

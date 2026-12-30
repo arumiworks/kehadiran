@@ -19,6 +19,66 @@ import {
   updateQueueItem,
 } from "@/lib/scan-offline-db";
 
+const DEVICE_ID_STORAGE_KEY = "prima-scan-device-id";
+let fallbackDeviceId: string | null = null;
+
+export function getScanDeviceId(): string {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const existing = window.localStorage.getItem(DEVICE_ID_STORAGE_KEY)?.trim();
+      if (existing) {
+        return existing;
+      }
+      const created =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `device-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, created);
+      return created;
+    }
+  } catch {
+    // Fallback to in-memory ID if localStorage is blocked.
+  }
+  if (!fallbackDeviceId) {
+    fallbackDeviceId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `device-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+  return fallbackDeviceId;
+}
+
+export async function sendSyncHeartbeat(params: {
+  deviceId?: string;
+  dateKey: string;
+  pendingCount: number;
+  clockOffsetMs: number;
+}): Promise<void> {
+  const deviceId = params.deviceId ?? getScanDeviceId();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  const csrfToken = readCsrfToken();
+  if (csrfToken) {
+    headers["x-csrf-token"] = csrfToken;
+  }
+  try {
+    await fetch("/api/attendance/sync-heartbeat", {
+      method: "POST",
+      headers,
+      credentials: "include",
+      body: JSON.stringify({
+        deviceId,
+        dateKey: params.dateKey,
+        pendingCount: Math.max(0, Math.round(params.pendingCount)),
+        clockOffsetMs: Number.isFinite(params.clockOffsetMs) ? Math.round(params.clockOffsetMs) : 0,
+      }),
+    });
+  } catch {
+    // Best-effort heartbeat; never block scanning or syncing on transient failures.
+  }
+}
+
 export type ScanSyncStatus =
   "idle" | "syncing" | "offline" | "auth_required" | "restore_in_progress";
 
@@ -92,12 +152,21 @@ export async function fetchAttendanceRoster(): Promise<FetchRosterResult> {
     savedAtIso: new Date().toISOString(),
   });
 
+  const queueItems = await listQueueItems();
+  const pendingCount = queueItems.filter((item) => item.state === "pending").length;
+  void sendSyncHeartbeat({
+    dateKey: roster.dateKey,
+    pendingCount,
+    clockOffsetMs,
+  });
+
   return { ok: true, roster, clockOffsetMs };
 }
 
 async function runFlush(params: FlushScanQueueParams): Promise<FlushScanQueueResult> {
   const { staffUid, todayDateKey, onEntryConfirmed, onEntryRejected } = params;
   await markStaleDateItemsForReview(todayDateKey);
+  const deviceId = getScanDeviceId();
 
   let sentCount = 0;
   let reviewCount = 0;
@@ -116,6 +185,7 @@ async function runFlush(params: FlushScanQueueParams): Promise<FlushScanQueueRes
     }
 
     const batch = eligible.slice(0, ATTENDANCE_BATCH_MAX_ITEMS);
+    const pendingCountAfterBatch = Math.max(0, eligible.length - batch.length);
     const batchById = new Map(batch.map((item) => [item.clientId, item]));
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
@@ -133,13 +203,23 @@ async function runFlush(params: FlushScanQueueParams): Promise<FlushScanQueueRes
         headers,
         credentials: "include",
         body: JSON.stringify({
+          deviceId,
+          pendingCountAfterBatch,
           items: batch.map((item) => ({
             clientId: item.clientId,
             nisn: item.nisn,
             source: item.source,
             reason: item.source === "manual" ? item.reason : null,
+            ...(item.source === "manual" && item.reasonCode ? { reasonCode: item.reasonCode } : {}),
+            ...(item.source === "manual" && item.reasonNote !== undefined
+              ? { reasonNote: item.reasonNote }
+              : {}),
             scannedAtIso: item.scannedAtIso,
             schoolDateKey: item.schoolDateKey,
+            ...(typeof item.deviceClockOffsetMs === "number"
+              ? { deviceClockOffsetMs: item.deviceClockOffsetMs }
+              : {}),
+            ...(item.rawDeviceTimeIso ? { rawDeviceTimeIso: item.rawDeviceTimeIso } : {}),
           })),
         }),
       });
@@ -172,13 +252,10 @@ async function runFlush(params: FlushScanQueueParams): Promise<FlushScanQueueRes
       return { status: "offline", sentCount, reviewCount };
     }
 
+    let nextOffsetMs = 0;
     const existingRoster = await loadLocalRoster();
     if (existingRoster && existingRoster.roster.dateKey === parsed.data.dateKey) {
-      const nextOffsetMs = computeClockOffsetMs(
-        parsed.data.serverNowIso,
-        requestStartMs,
-        responseEndMs,
-      );
+      nextOffsetMs = computeClockOffsetMs(parsed.data.serverNowIso, requestStartMs, responseEndMs);
       await saveLocalRoster({
         ...existingRoster,
         clockOffsetMs: nextOffsetMs,
@@ -215,6 +292,17 @@ async function runFlush(params: FlushScanQueueParams): Promise<FlushScanQueueRes
         onEntryRejected?.(queueItem, result);
       }
     }
+
+    const remainingItems = await listQueueItems();
+    const remainingPending = remainingItems.filter(
+      (item) => item.state === "pending" && item.staffUid === staffUid,
+    ).length;
+    void sendSyncHeartbeat({
+      deviceId,
+      dateKey: parsed.data.dateKey,
+      pendingCount: remainingPending,
+      clockOffsetMs: nextOffsetMs,
+    });
 
     if (handledInBatch === 0) {
       return { status: "offline", sentCount, reviewCount };

@@ -1,5 +1,6 @@
-import { SUMMARY_CRON_UTC } from "../../shared/dashboard.ts";
+import { ARRIVAL_CLOSE_CRON_UTC, SUMMARY_CRON_UTC } from "../../shared/dashboard.ts";
 import { isLastSchoolDayOfMonth } from "../../shared/domain.ts";
+import { runArrivalCloseFinalizer } from "./attendance-engine.ts";
 import { writeScheduledDailySummary } from "./attendance-summary.ts";
 import { createWorkerFirestore } from "./auth.ts";
 import {
@@ -12,10 +13,10 @@ import { formatSchoolDateKey, loadSchoolSettings } from "./school-data.ts";
 
 /**
  * D-118 (retentionPolicyStatus = "hold_until_policy"):
- * Tugas terjadwal hanya menulis ringkasan harian (`attendanceSummaries`) dan
- * cadangan bulanan ke R2 (`backups/`). Tugas terjadwal DILARANG menghapus
- * dokumen Firestore aktif (siswa, staf, kehadiran, tahun ajaran, atau pengaturan)
- * sebelum kebijakan retensi resmi sekolah ditetapkan.
+ * Tugas terjadwal hanya menulis finalisasi sesi masuk, ringkasan harian
+ * (`attendanceSummaries`), dan cadangan bulanan ke R2 (`backups/`). Tugas terjadwal
+ * DILARANG menghapus dokumen Firestore aktif (siswa, staf, kehadiran, tahun ajaran,
+ * atau pengaturan) sebelum kebijakan retensi resmi sekolah ditetapkan.
  */
 export async function handleScheduledBackup(
   controller: ScheduledController,
@@ -29,6 +30,16 @@ export async function handleScheduledBackup(
   }
 
   const now = new Date(controller.scheduledTime || Date.now());
+
+  if (controller.cron === ARRIVAL_CLOSE_CRON_UTC) {
+    try {
+      await runArrivalCloseFinalizer({ firestore, now });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown";
+      console.error("Finalisasi penutupan sesi masuk gagal diselesaikan.", message);
+    }
+    return;
+  }
 
   if (controller.cron === SUMMARY_CRON_UTC) {
     try {

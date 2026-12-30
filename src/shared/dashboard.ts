@@ -7,6 +7,9 @@ import { AcademicYearSchema, DateKeySchema, TimeHHmmSchema } from "./schemas.ts"
 /** 10:00 UTC = 17:00 WIB (Asia/Jakarta) daily summary job. */
 export const SUMMARY_CRON_UTC = "0 10 * * *";
 
+/** Every 5 min during 07:00–17:55 WIB (00:00–10:55 UTC) arrival-close finalizer (ADP-P4). */
+export const ARRIVAL_CLOSE_CRON_UTC = "*/5 0-10 * * *";
+
 export const DASHBOARD_STATUS_COLORS = {
   present: "#198038",
   late: "#ba4e00",
@@ -24,6 +27,7 @@ export const DailySummaryClassBucketSchema = z.object({
   late: z.number().int().nonnegative(),
   excused: z.number().int().nonnegative(),
   sick: z.number().int().nonnegative(),
+  dispensasi: z.number().int().nonnegative().optional(),
   absent: z.number().int().nonnegative(),
   unrecorded: z.number().int().nonnegative(),
 });
@@ -50,6 +54,7 @@ export const DailyAttendanceSummaryDocSchema = z.object({
   arrivalBuckets: z.array(DailyArrivalBucketSchema),
   arrivalBucketsByClass: z.record(z.string(), z.array(DailyArrivalBucketSchema)).optional(),
   scopedClosedClasses: z.record(z.string(), z.string()).optional(),
+  isFinal: z.boolean().optional(),
   generatedAt: z.string().min(1),
 });
 export type DailyAttendanceSummaryDoc = z.infer<typeof DailyAttendanceSummaryDocSchema>;

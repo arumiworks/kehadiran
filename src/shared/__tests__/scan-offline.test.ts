@@ -128,11 +128,25 @@ describe("scan-offline shared schemas and clock helpers", () => {
     ).toBe(true);
   });
 
-  it("keeps a correction with an arrival time and still allows an absence override", () => {
+  it("keeps active corrections final while allowing auto_alfa and leave-without-arrival scans (BR-STS-03, BR-STS-04)", () => {
     expect(
       rosterArrivalIsAlreadyFinal({
         recordedStatus: null,
         recordedSource: null,
+        recordedArrivalTime: null,
+      }),
+    ).toBe(false);
+    expect(
+      rosterArrivalIsAlreadyFinal({
+        recordedStatus: "absent",
+        recordedSource: "auto_alfa",
+        recordedArrivalTime: null,
+      }),
+    ).toBe(false);
+    expect(
+      rosterArrivalIsAlreadyFinal({
+        recordedStatus: "sick",
+        recordedSource: "leave",
         recordedArrivalTime: null,
       }),
     ).toBe(false);
@@ -156,7 +170,7 @@ describe("scan-offline shared schemas and clock helpers", () => {
         recordedSource: "correction",
         recordedArrivalTime: null,
       }),
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("computes midpoint RTT clock offset for fast and slow devices", () => {

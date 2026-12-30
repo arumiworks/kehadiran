@@ -678,7 +678,8 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
         headers: sundayAdminHeaders,
         body: JSON.stringify({
           nisn: "0091234561",
-          reason: "Kegiatan latihan upacara di sekolah.",
+          reasonCode: "lainnya",
+          reasonNote: "Kegiatan latihan upacara di sekolah.",
         }),
       },
       env,
@@ -812,7 +813,8 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
           headers: adminHeaders,
           body: JSON.stringify({
             nisn: "0081234564",
-            reason: "Kartu QR basah terkena hujan saat masuk gerbang.",
+            reasonCode: "kartu_rusak",
+            reasonNote: "Kartu QR basah terkena hujan saat masuk gerbang.",
           }),
         },
         env,
@@ -841,7 +843,7 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
     expect(updatedDimas?.lastAttendanceDate).toBe("2026-08-17");
   });
 
-  it("memvalidasi alasan wajib input manual (D-12 & D-35) dan menyimpan metadata pencatat lengkap", async () => {
+  it("memvalidasi alasan wajib input manual (D-12 & D-120) dan menyimpan metadata pencatat lengkap", async () => {
     const dutyHeaders = await makeStaffAuthHeaders({
       uid: "staff-duty-budi",
       name: "Budi Santoso, S.Pd.",
@@ -854,7 +856,7 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
       {
         method: "POST",
         headers: dutyHeaders,
-        body: JSON.stringify({ nisn: "0091234562", reason: "" }),
+        body: JSON.stringify({ nisn: "0091234562", reasonCode: "lainnya", reasonNote: "" }),
       },
       env,
     );
@@ -865,7 +867,7 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
       {
         method: "POST",
         headers: dutyHeaders,
-        body: JSON.stringify({ nisn: "0091234562", reason: "ab" }),
+        body: JSON.stringify({ nisn: "0091234562", reasonCode: "lainnya", reasonNote: "ab" }),
       },
       env,
     );
@@ -878,7 +880,8 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
         headers: dutyHeaders,
         body: JSON.stringify({
           nisn: "0091234562",
-          reason: "  Kartu QR siswa tertinggal di rumah.  ",
+          reasonCode: "lupa_kartu",
+          reasonNote: "  Kartu QR siswa tertinggal di rumah.  ",
         }),
       },
       env,
@@ -892,7 +895,8 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
       nisn: "0091234562",
       className: "7A",
       source: "manual",
-      reason: "Kartu QR siswa tertinggal di rumah.",
+      reasonCode: "lupa_kartu",
+      reason: "Lupa membawa kartu: Kartu QR siswa tertinggal di rumah.",
       recordedBy: "staff-duty-budi",
       recordedByName: "Budi Santoso, S.Pd.",
     });
@@ -901,7 +905,7 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
       "attendanceDays/2026-08-17/entries/stu-bima",
     );
     expect(storedEntry?.source).toBe("manual");
-    expect(storedEntry?.reason).toBe("Kartu QR siswa tertinggal di rumah.");
+    expect(storedEntry?.reason).toBe("Lupa membawa kartu: Kartu QR siswa tertinggal di rumah.");
   });
 
   it("menolak staf peran TU (Siti Rahmawati) dan staf khusus homeroom_teacher dengan 403 FORBIDDEN", async () => {
@@ -952,7 +956,7 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
           headers,
           body: JSON.stringify({
             nisn: "0091234561",
-            reason: "Kartu QR tertinggal di rumah.",
+            reasonCode: "lupa_kartu",
           }),
         },
         env,
@@ -1115,7 +1119,7 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
     // Wave 1 (parallel): staff, restoreLock, settings, schoolDay, weeklySchedules, specialSchedules, todayOverride
     // Wave 2: beginTransaction
     // Wave 3: studentNisns/{nisn}
-    // Wave 4 (parallel): students/{id}, entries/{id}
+    // Wave 4 (parallel): students/{id}, entries/{id}, leaveRequests query (ADP-P4)
     // Wave 5: commit
     measuringScan = true;
     const t0 = performance.now();
@@ -1131,11 +1135,11 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
     const elapsedMs = Math.round(performance.now() - t0);
     measuringScan = false;
     expect(scanRes.status).toBe(201);
-    expect(firestoreCallsOnScan).toBe(12);
+    expect(firestoreCallsOnScan).toBe(13);
     expect(elapsedMs).toBeGreaterThanOrEqual(180);
     expect(elapsedMs).toBeLessThan(320);
     console.info(
-      `[ABS-27] scan elapsed=${elapsedMs}ms (12 Firestore calls at 40ms simulated latency, 5 waves); /today aggregationCalls=${aggregationCalls}, limit=${entryRunQueryLimit}`,
+      `[ABS-27] scan elapsed=${elapsedMs}ms (13 Firestore calls at 40ms simulated latency, 5 waves); /today aggregationCalls=${aggregationCalls}, limit=${entryRunQueryLimit}`,
     );
   });
 
@@ -1226,7 +1230,8 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
         headers: dutyHeaders,
         body: JSON.stringify({
           nisn: "0071234569",
-          reason: "Datang mengambil buku pelajaran.",
+          reasonCode: "lainnya",
+          reasonNote: "Datang mengambil buku pelajaran.",
         }),
       },
       env,
@@ -1359,7 +1364,8 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
         headers: dutyHeaders,
         body: JSON.stringify({
           nisn: "0091234561",
-          reason: "Siswa baru tiba dari dokter gigi.",
+          reasonCode: "tiba_setelah_tutup",
+          reasonNote: "Siswa baru tiba dari dokter gigi.",
         }),
       },
       env,

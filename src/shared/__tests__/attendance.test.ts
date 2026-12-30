@@ -29,36 +29,54 @@ describe("Skema input kehadiran harian (D-06, D-12, D-35)", () => {
     expect(ScanAttendanceInputSchema.safeParse({ nisn: "009123456A" }).success).toBe(false);
   });
 
-  it("mewajibkan alasan manual 3-300 karakter setelah trim (D-35)", () => {
+  it("mewajibkan kode alasan manual D-120 dan catatan wajib 5-255 karakter saat memilih lainnya", () => {
     expect(ManualAttendanceReasonSchema.safeParse("").success).toBe(false);
     expect(ManualAttendanceReasonSchema.safeParse("   ").success).toBe(false);
     expect(ManualAttendanceReasonSchema.safeParse("ab").success).toBe(false);
     expect(ManualAttendanceReasonSchema.safeParse("a".repeat(301)).success).toBe(false);
 
+    expect(
+      ManualAttendanceInputSchema.safeParse({
+        nisn: "0091234562",
+        reasonCode: "lainnya",
+        reasonNote: "abc",
+      }).success,
+    ).toBe(false);
+
     const valid = ManualAttendanceInputSchema.parse({
       nisn: "0091234562",
-      reason: "  Kartu QR tertinggal di rumah.  ",
+      reasonCode: "lupa_kartu",
+      reasonNote: "  Kartu QR tertinggal di rumah.  ",
     });
     expect(valid).toEqual({
       nisn: "0091234562",
-      reason: "Kartu QR tertinggal di rumah.",
+      reasonCode: "lupa_kartu",
+      reasonNote: "Kartu QR tertinggal di rumah.",
     });
   });
 });
 
-describe("Kontrak daftar, koreksi, dan rekap absensi (ABS-08)", () => {
-  it("mewajibkan alasan koreksi 3-300 karakter setelah trim", () => {
+describe("Kontrak daftar, koreksi, dan rekap absensi (ABS-08, ADP-P4)", () => {
+  it("mewajibkan kode alasan koreksi D-120 dan membatasi status ke present/late/absent (BR-KOR-07)", () => {
     expect(AttendanceCorrectionReasonSchema.safeParse("").success).toBe(false);
     expect(AttendanceCorrectionReasonSchema.safeParse("ab").success).toBe(false);
     expect(AttendanceCorrectionReasonSchema.safeParse("a".repeat(301)).success).toBe(false);
     expect(
-      AttendanceCorrectionInputSchema.parse({
+      AttendanceCorrectionInputSchema.safeParse({
         status: "excused",
-        reason: "  Surat izin dari orang tua.  ",
+        reasonCode: "kesalahan_scan",
+      }).success,
+    ).toBe(false);
+    expect(
+      AttendanceCorrectionInputSchema.parse({
+        status: "present",
+        reasonCode: "keterlambatan_beralasan",
+        reasonNote: "  Ban sepeda bocor di jalan.  ",
       }),
     ).toEqual({
-      status: "excused",
-      reason: "Surat izin dari orang tua.",
+      status: "present",
+      reasonCode: "keterlambatan_beralasan",
+      reasonNote: "Ban sepeda bocor di jalan.",
     });
   });
 

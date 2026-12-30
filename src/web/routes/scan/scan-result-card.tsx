@@ -52,6 +52,12 @@ function StudentResult({ entry, children }: { entry: AttendanceEntryRecord; chil
         <AttendanceStatus status={entry.status} className="font-semibold" />
         <span className="tabular-nums">{formatSchoolTime(entry.arrivalTime)}</span>
       </div>
+      {entry.hasLeaveScanConflict ? (
+        <p className="type-body flex items-center gap-2 text-status-late">
+          <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+          Perlu diperiksa: ada izin dan scan masuk
+        </p>
+      ) : null}
       {children}
     </>
   );

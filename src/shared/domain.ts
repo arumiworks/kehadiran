@@ -48,6 +48,13 @@ export const ROLE_CAPABILITY_GROUPS = {
   correctAttendanceSchoolWide: ["admin", "counselor"] as const satisfies readonly StaffRole[],
   verifyLeave: ["admin", "counselor", "homeroom_teacher"] as const satisfies readonly StaffRole[],
   verifyLeaveSchoolWide: ["admin", "counselor"] as const satisfies readonly StaffRole[],
+  viewLeaves: [
+    "admin",
+    "counselor",
+    "homeroom_teacher",
+    "headmaster",
+    "vice_headmaster",
+  ] as const satisfies readonly StaffRole[],
   viewReports: [
     "admin",
     "tu",
@@ -104,6 +111,10 @@ export function hasSchoolWideLeaveVerifyByRole(roles: readonly StaffRole[]): boo
   return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.verifyLeaveSchoolWide);
 }
 
+export function canViewLeavesByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.viewLeaves);
+}
+
 export function canViewReportsByRole(roles: readonly StaffRole[]): boolean {
   return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.viewReports);
 }
@@ -136,6 +147,7 @@ export interface RoleCapabilities {
   hasSchoolWideAttendanceCorrection: boolean;
   canVerifyLeave: boolean;
   hasSchoolWideLeaveVerify: boolean;
+  canViewLeaves: boolean;
   canViewReports: boolean;
   hasSchoolWideReports: boolean;
   canManageStudents: boolean;
@@ -153,6 +165,7 @@ export function getRoleCapabilities(roles: readonly StaffRole[]): RoleCapabiliti
     hasSchoolWideAttendanceCorrection: hasSchoolWideAttendanceCorrectionByRole(roles),
     canVerifyLeave: canVerifyLeaveByRole(roles),
     hasSchoolWideLeaveVerify: hasSchoolWideLeaveVerifyByRole(roles),
+    canViewLeaves: canViewLeavesByRole(roles),
     canViewReports: canViewReportsByRole(roles),
     hasSchoolWideReports: hasSchoolWideReportsByRole(roles),
     canManageStudents: canManageStudentsByRole(roles),
@@ -176,12 +189,25 @@ export const WEEKDAY_LABELS: Record<Weekday, string> = {
   sun: "Minggu",
 };
 
-export const ATTENDANCE_STATUSES = ["present", "late", "excused", "sick", "absent"] as const;
+export const ATTENDANCE_STATUSES = [
+  "present",
+  "late",
+  "excused",
+  "sick",
+  "dispensasi",
+  "absent",
+] as const;
 
 export const AttendanceStatusSchema = z.enum(ATTENDANCE_STATUSES);
 export type AttendanceStatus = z.infer<typeof AttendanceStatusSchema>;
 
-export const ATTENDANCE_SOURCES = ["qr_scan", "manual", "correction"] as const;
+export const ATTENDANCE_SOURCES = [
+  "qr_scan",
+  "manual",
+  "correction",
+  "leave",
+  "auto_alfa",
+] as const;
 export const AttendanceSourceSchema = z.enum(ATTENDANCE_SOURCES);
 export type AttendanceSource = z.infer<typeof AttendanceSourceSchema>;
 
@@ -199,6 +225,7 @@ export const R2_PREFIXES = {
   imports: "imports",
   students: "students",
   backups: "backups",
+  leaveAttachments: "leave-attachments",
 } as const;
 
 export type R2PrefixKey = keyof typeof R2_PREFIXES;
@@ -383,6 +410,11 @@ export const BackupCountsSchema = z.object({
   weeklySchedules: z.number().int().nonnegative().optional(),
   specialSchedules: z.number().int().nonnegative().optional(),
   todayScheduleOverrides: z.number().int().nonnegative().optional(),
+  leaveRequests: z.number().int().nonnegative().optional(),
+  leaveGroups: z.number().int().nonnegative().optional(),
+  attachmentAccessLogs: z.number().int().nonnegative().optional(),
+  leaveAttachments: z.number().int().nonnegative().optional(),
+  flaggedScans: z.number().int().nonnegative().optional(),
   attendanceEntries: z.number().int().nonnegative(),
   attendanceChanges: z.number().int().nonnegative(),
   photos: z.number().int().nonnegative().optional(),
@@ -403,6 +435,14 @@ export const BackupPhotoRefSchema = z.object({
 });
 export type BackupPhotoRef = z.infer<typeof BackupPhotoRefSchema>;
 
+export const BackupLeaveAttachmentRefSchema = z.object({
+  attachmentId: z.string().min(1),
+  r2Key: z.string().min(1),
+  backupKey: z.string().min(1),
+  contentType: z.string().min(1),
+});
+export type BackupLeaveAttachmentRef = z.infer<typeof BackupLeaveAttachmentRefSchema>;
+
 export const BackupManifestSchema = z.object({
   id: BackupIdSchema,
   createdAt: z.string().min(1),
@@ -415,6 +455,7 @@ export const BackupManifestSchema = z.object({
   counts: BackupCountsSchema,
   files: z.array(BackupFileInfoSchema),
   photoRefs: z.array(BackupPhotoRefSchema).optional(),
+  leaveAttachmentRefs: z.array(BackupLeaveAttachmentRefSchema).optional(),
 });
 export type BackupManifest = z.infer<typeof BackupManifestSchema>;
 

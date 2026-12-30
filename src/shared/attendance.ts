@@ -1,4 +1,13 @@
 import { z } from "zod";
+import {
+  AttendanceCorrectionFactSchema,
+  AttendanceManualEventSchema,
+  AttendanceScanEventSchema,
+  CorrectionReasonCodeSchema,
+  CorrectionTargetStatusSchema,
+  ManualReasonCodeSchema,
+  validateReasonNote,
+} from "./attendance-status.ts";
 import { DayStatusSummarySchema, ScopedHolidayItemSchema } from "./calendar.ts";
 import {
   type AttendanceSource,
@@ -9,15 +18,35 @@ import {
   WeekdaySchema,
 } from "./domain.ts";
 import { ListLimitQuerySchema } from "./exports.ts";
+import { LeaveTypeSchema } from "./leaves.ts";
 import { MAX_LATE_TOLERANCE_MINUTES, ScheduleSourceSchema } from "./schedule.ts";
 import { AcademicYearSchema, DateKeySchema, TimeHHmmSchema } from "./schemas.ts";
 import { SortDirectionSchema } from "./students.ts";
+
+export {
+  CORRECTION_REASON_CODES,
+  CORRECTION_REASON_LABELS,
+  CORRECTION_TARGET_STATUSES,
+  type CorrectionReasonCode,
+  CorrectionReasonCodeSchema,
+  type CorrectionTargetStatus,
+  CorrectionTargetStatusSchema,
+  formatStructuredReason,
+  LEAVE_PRECEDENCE_WARNING_MESSAGE,
+  MANUAL_REASON_CODES,
+  MANUAL_REASON_LABELS,
+  type ManualReasonCode,
+  ManualReasonCodeSchema,
+  USE_LEAVE_WORKFLOW_MESSAGE,
+  validateReasonNote,
+} from "./attendance-status.ts";
 
 export const ATTENDANCE_STATUS_LABELS: Record<AttendanceStatus, string> = {
   present: "Hadir",
   late: "Terlambat",
   excused: "Izin",
   sick: "Sakit",
+  dispensasi: "Dispensasi",
   absent: "Alfa",
 };
 
@@ -25,6 +54,8 @@ export const ATTENDANCE_SOURCE_LABELS: Record<AttendanceSource, string> = {
   qr_scan: "Pindai QR",
   manual: "Manual NISN",
   correction: "Koreksi wali kelas",
+  leave: "Izin dan Dispensasi",
+  auto_alfa: "Alfa otomatis",
 };
 
 export const AttendanceEntryRecordSchema = z.object({
@@ -48,6 +79,15 @@ export const AttendanceEntryRecordSchema = z.object({
   updatedBy: z.string().min(1),
   serverReceivedAt: z.string().nullable().optional(),
   timeSource: z.enum(["server", "device"]).optional(),
+  reasonCode: z.string().nullable().optional(),
+  reasonNote: z.string().nullable().optional(),
+  scanEvent: AttendanceScanEventSchema.nullable().optional(),
+  manualEvent: AttendanceManualEventSchema.nullable().optional(),
+  correction: AttendanceCorrectionFactSchema.nullable().optional(),
+  approvedLeaveId: z.string().nullable().optional(),
+  approvedLeaveType: LeaveTypeSchema.nullable().optional(),
+  hasLeaveScanConflict: z.boolean().optional(),
+  autoAlfaAt: z.string().nullable().optional(),
 });
 export type AttendanceEntryRecord = z.infer<typeof AttendanceEntryRecordSchema>;
 
@@ -57,7 +97,7 @@ export const ScanAttendanceInputSchema = z.object({
 export type ScanAttendanceInput = z.infer<typeof ScanAttendanceInputSchema>;
 
 /**
- * D-35: Pencatatan manual oleh guru piket mewajibkan alasan teks bebas 3-300 karakter.
+ * Legacy free-text reason schema retained for audit record text compatibility.
  */
 export const ManualAttendanceReasonSchema = z
   .string()
@@ -65,10 +105,23 @@ export const ManualAttendanceReasonSchema = z
   .min(3, "Alasan pencatatan manual minimal 3 karakter.")
   .max(300, "Alasan pencatatan manual maksimal 300 karakter.");
 
-export const ManualAttendanceInputSchema = z.object({
-  nisn: NisnSchema,
-  reason: ManualAttendanceReasonSchema,
-});
+export const ManualAttendanceInputSchema = z
+  .object({
+    nisn: NisnSchema,
+    reasonCode: ManualReasonCodeSchema,
+    reasonNote: z.string().trim().max(255, "Catatan alasan maksimal 255 karakter.").optional(),
+    arrivalTime: TimeHHmmSchema.optional(),
+  })
+  .superRefine((value, ctx) => {
+    const check = validateReasonNote(value.reasonCode, value.reasonNote);
+    if (!check.ok) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["reasonNote"],
+        message: check.message,
+      });
+    }
+  });
 export type ManualAttendanceInput = z.infer<typeof ManualAttendanceInputSchema>;
 
 export const ATTENDANCE_RECORD_OUTCOMES = ["recorded", "already_recorded"] as const;
@@ -89,6 +142,7 @@ export const ATTENDANCE_REJECTION_CODES = [
   "SCOPED_HOLIDAY",
   "SCAN_NOT_OPEN",
   "SCAN_CLOSED",
+  "INVALID_TIME",
   "FORBIDDEN",
 ] as const;
 export const AttendanceRejectionCodeSchema = z.enum(ATTENDANCE_REJECTION_CODES);
@@ -153,6 +207,7 @@ export const ATTENDANCE_LIST_STATUS_FILTERS = [
   "late",
   "excused",
   "sick",
+  "dispensasi",
   "absent",
   "unrecorded",
 ] as const;
@@ -183,6 +238,9 @@ export type AttendanceVisibleClass = z.infer<typeof AttendanceVisibleClassSchema
 export const AttendanceListRecordedRowSchema = AttendanceEntryRecordSchema.extend({
   kind: z.literal("recorded"),
   canCorrect: z.boolean(),
+  canCancelManual: z.boolean().optional(),
+  canDeleteCorrection: z.boolean().optional(),
+  isAutoAlfaVirtual: z.boolean().optional(),
 });
 export type AttendanceListRecordedRow = z.infer<typeof AttendanceListRecordedRowSchema>;
 
@@ -200,6 +258,7 @@ export const AttendanceListUnrecordedRowSchema = z.object({
   arrivalTime: z.null(),
   canCorrect: z.literal(false),
   canRecordAbsence: z.boolean().optional(),
+  pendingState: z.literal("belum_hadir").optional(),
 });
 export type AttendanceListUnrecordedRow = z.infer<typeof AttendanceListUnrecordedRowSchema>;
 
@@ -220,27 +279,105 @@ export const AttendanceListResponseSchema = z.object({
   visibleClasses: z.array(AttendanceVisibleClassSchema),
   canCorrectAny: z.boolean(),
   dayStatus: DayStatusSummarySchema.optional(),
+  isFinal: z.boolean().optional(),
+  closeScanTime: TimeHHmmSchema.optional(),
 });
 export type AttendanceListResponse = z.infer<typeof AttendanceListResponseSchema>;
 
-/**
- * Alasan koreksi wali kelas: teks bebas 3-300 karakter, selaras D-35, tanpa chip pilihan cepat.
- */
 export const AttendanceCorrectionReasonSchema = z
   .string()
   .trim()
   .min(3, "Alasan koreksi minimal 3 karakter.")
   .max(300, "Alasan koreksi maksimal 300 karakter.");
 
-export const AttendanceCorrectionInputSchema = z.object({
-  status: AttendanceStatusSchema,
-  reason: AttendanceCorrectionReasonSchema,
-});
+export const AttendanceCorrectionInputSchema = z
+  .object({
+    status: CorrectionTargetStatusSchema,
+    reasonCode: CorrectionReasonCodeSchema,
+    reasonNote: z.string().trim().max(255, "Catatan alasan maksimal 255 karakter.").optional(),
+  })
+  .superRefine((value, ctx) => {
+    const check = validateReasonNote(value.reasonCode, value.reasonNote);
+    if (!check.ok) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["reasonNote"],
+        message: check.message,
+      });
+    }
+  });
 export type AttendanceCorrectionInput = z.infer<typeof AttendanceCorrectionInputSchema>;
 
+const RequiredReason5To255Schema = z
+  .string()
+  .trim()
+  .min(5, "Alasan minimal 5 karakter.")
+  .max(255, "Alasan maksimal 255 karakter.");
+
+export const CancelManualArrivalInputSchema = z.object({
+  reason: RequiredReason5To255Schema,
+});
+export type CancelManualArrivalInput = z.infer<typeof CancelManualArrivalInputSchema>;
+
+export const DeleteCorrectionInputSchema = z.object({
+  reason: RequiredReason5To255Schema,
+});
+export type DeleteCorrectionInput = z.infer<typeof DeleteCorrectionInputSchema>;
+
+export const FlaggedScanRecordSchema = z.object({
+  id: z.string().min(1),
+  dateKey: DateKeySchema,
+  studentId: z.string().min(1),
+  nisn: NisnSchema,
+  studentName: z.string().min(1),
+  classId: z.string().min(1),
+  className: z.string().min(1),
+  academicYear: AcademicYearSchema,
+  arrivalTime: TimeHHmmSchema,
+  clientScanId: z.string().nullable(),
+  actorUid: z.string().min(1),
+  actorName: z.string().min(1),
+  deviceId: z.string().nullable(),
+  deviceClockOffsetMs: z.number().nullable(),
+  rawDeviceTimeIso: z.string().nullable(),
+  serverReceivedAt: z.string().min(1),
+  flagReason: z.enum(["clock_drift"]),
+  status: z.enum(["pending", "accepted", "rejected"]),
+  resolvedBy: z.string().nullable(),
+  resolvedByName: z.string().nullable(),
+  resolvedAt: z.string().nullable(),
+  resolutionNote: z.string().nullable(),
+  createdAt: z.string().min(1),
+});
+export type FlaggedScanRecord = z.infer<typeof FlaggedScanRecordSchema>;
+
+export const FlaggedScanListResponseSchema = z.object({
+  items: z.array(FlaggedScanRecordSchema),
+});
+export type FlaggedScanListResponse = z.infer<typeof FlaggedScanListResponseSchema>;
+
+export const ResolveFlaggedScanInputSchema = z
+  .object({
+    decision: z.enum(["accept", "reject"]),
+    note: z.string().trim().max(255, "Catatan maksimal 255 karakter.").optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.decision === "reject") {
+      const trimmed = (value.note ?? "").trim();
+      if (trimmed.length < 5) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["note"],
+          message: "Alasan penolakan minimal 5 karakter.",
+        });
+      }
+    }
+  });
+export type ResolveFlaggedScanInput = z.infer<typeof ResolveFlaggedScanInputSchema>;
+
 /**
- * D-82 (ABS-32): Wali kelas aktif dan admin boleh mencatat Izin, Sakit, atau Alfa
- * bagi siswa yang belum punya catatan pada hari sekolah efektif.
+ * D-82 (ABS-32) + BR-KOR-07: Single/bulk unrecorded absence schema.
+ * Worker rejects excused/sick with 422 directing staff to /leaves.
  */
 export const ABSENCE_RECORD_STATUSES = ["excused", "sick", "absent"] as const;
 export const AbsenceRecordStatusSchema = z.enum(ABSENCE_RECORD_STATUSES);
@@ -283,6 +420,7 @@ export type AttendanceChangeRecord = z.infer<typeof AttendanceChangeRecordSchema
 export const AttendanceCorrectionResultSchema = z.object({
   entry: AttendanceEntryRecordSchema,
   change: AttendanceChangeRecordSchema,
+  leavePrecedenceWarning: z.string().nullable().optional(),
 });
 export type AttendanceCorrectionResult = z.infer<typeof AttendanceCorrectionResultSchema>;
 
@@ -301,6 +439,8 @@ export const ATTENDANCE_CORRECTION_ERROR_CODES = [
   "NOT_SCHOOL_DAY",
   "SCOPED_HOLIDAY",
   "FUTURE_DATE",
+  "USE_LEAVE_WORKFLOW",
+  "INVALID_STATE",
 ] as const;
 export const AttendanceCorrectionErrorCodeSchema = z.enum(ATTENDANCE_CORRECTION_ERROR_CODES);
 export type AttendanceCorrectionErrorCode = z.infer<typeof AttendanceCorrectionErrorCodeSchema>;

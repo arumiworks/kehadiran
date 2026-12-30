@@ -7,6 +7,7 @@ import {
   BarChart3,
   CalendarDays,
   ClipboardCheck,
+  FileCheck2,
   GraduationCap,
   Home,
   LogOut,
@@ -42,6 +43,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Absensi kelas",
     icon: ClipboardCheck,
     roles: ROLE_CAPABILITY_GROUPS.viewAttendance,
+  },
+  {
+    to: "/leaves",
+    label: "Izin dan Dispensasi",
+    icon: FileCheck2,
+    roles: ROLE_CAPABILITY_GROUPS.viewLeaves,
   },
   {
     to: "/students",

@@ -10,6 +10,7 @@ import {
   type BackupRestorePreview,
   type StaffRole,
 } from "@shared/domain";
+import type { LeaveListResponse, LeaveOptionsResponse, LeaveRequestRecord } from "@shared/leaves";
 import type { AttendanceReportResponse } from "@shared/reports";
 import type { AttendanceRosterResponse } from "@shared/scan-offline";
 import {
@@ -399,6 +400,75 @@ const effectiveSchedule: EffectiveArrivalSchedule = {
   closeScanTime: "08:00",
 };
 
+const leaveRecord: LeaveRequestRecord = {
+  id: "leave-1",
+  studentId: "student-1",
+  nisn: "0091234561",
+  studentName: "Aisyah Putri Ramadhani",
+  classId: "2026-2027_7a",
+  className: "7A",
+  academicYear: ACADEMIC_YEAR,
+  type: "sakit",
+  startDate: TODAY,
+  endDate: TODAY,
+  description: "Demam ringan dan istirahat di rumah.",
+  status: "pending",
+  groupId: null,
+  attachments: [],
+  createdBy: "staff-admin",
+  createdByName: "Rina Kusuma, S.Pd.",
+  createdAt: STAMP,
+  verifiedBy: null,
+  verifiedByName: null,
+  verifiedAt: null,
+  decisionNote: null,
+  updatedAt: STAMP,
+  history: [
+    {
+      id: "hist-1",
+      action: "created",
+      actorUid: "staff-admin",
+      actorName: "Rina Kusuma, S.Pd.",
+      note: "Demam ringan dan istirahat di rumah.",
+      at: STAMP,
+    },
+  ],
+};
+
+const leaveList: LeaveListResponse = {
+  leaves: [leaveRecord],
+  nextCursor: null,
+  totalCount: 1,
+  pendingCount: 1,
+  visibleClasses,
+  canManage: true,
+};
+
+const leaveOptions: LeaveOptionsResponse = {
+  todayDateKey: TODAY,
+  academicYear: ACADEMIC_YEAR,
+  visibleClasses: classes.map((cls) => ({
+    classId: cls.id,
+    className: cls.name,
+    grade: 7,
+  })),
+  students: students.map((item) => ({
+    id: item.id,
+    nisn: item.nisn,
+    name: item.name,
+    classId: item.classId,
+    className: item.className,
+    grade: 7,
+  })),
+  canManage: true,
+  canBulkAllClasses: true,
+  schoolYearBounds: {
+    startDate: "2026-07-13",
+    endDate: "2027-06-30",
+    name: ACADEMIC_YEAR,
+  },
+};
+
 export const API_RESPONSES: Record<string, unknown> = {
   "/api/auth/setup-status": {
     configured: true,
@@ -410,7 +480,10 @@ export const API_RESPONSES: Record<string, unknown> = {
   "/api/dashboard": dashboard,
   "/api/attendance/today": today,
   "/api/attendance/roster": roster,
+  "/api/attendance/flagged-scans": { items: [] },
   "/api/attendance": attendanceList,
+  "/api/leaves": leaveList,
+  "/api/leaves/options": leaveOptions,
   "/api/reports/attendance": report,
   "/api/classes": { classes, academicYear: ACADEMIC_YEAR },
   "/api/students": {

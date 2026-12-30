@@ -257,43 +257,43 @@ describe("AttendancePage absence recording (ABS-32)", () => {
     return client;
   }
 
-  it("menampilkan tombol Catat status dan mengirim POST single tanpa teks Inggris", async () => {
+  it("menampilkan tombol Catat Alfa dan mengirim POST single tanpa teks Inggris (BR-KOR-07)", async () => {
     const client = renderPage();
     const invalidateSpy = vi.spyOn(client, "invalidateQueries");
 
     const table = await screen.findByRole("table", { name: "Daftar absensi" });
-    expect(
-      within(table).getByRole("button", { name: "Catat status Bima Adi Nugraha" }),
-    ).toBeTruthy();
+    expect(within(table).getByRole("button", { name: "Catat Alfa Bima Adi Nugraha" })).toBeTruthy();
     expect(primaryButtons()).toEqual([]);
     expectCleanScreen();
 
-    fireEvent.click(within(table).getByRole("button", { name: "Catat status Bima Adi Nugraha" }));
-    const heading = await screen.findByRole("heading", { name: "Catat ketidakhadiran" });
+    fireEvent.click(within(table).getByRole("button", { name: "Catat Alfa Bima Adi Nugraha" }));
+    const heading = await screen.findByRole("heading", { name: "Catat Alfa" });
     const dialog = heading.closest<HTMLElement>('[data-modal-dialog="true"]');
     expect(dialog).not.toBeNull();
     if (!dialog) {
       return;
     }
     await waitFor(() => expect(dialog.isConnected).toBe(true));
-    expect(primaryButtons(dialog)).toEqual(["Simpan status"]);
+    expect(primaryButtons(dialog)).toEqual(["Simpan Alfa"]);
+    expect(
+      within(dialog)
+        .getByRole("link", { name: /Izin dan Dispensasi/i })
+        .getAttribute("href"),
+    ).toBe("/leaves");
     expectCleanScreen();
 
-    fireEvent.change(within(dialog).getByLabelText("Status ketidakhadiran"), {
-      target: { value: "excused" },
-    });
     fireEvent.change(within(dialog).getByLabelText("Alasan"), {
-      target: { value: "Surat izin keluarga sudah diterima." },
+      target: { value: "Tidak hadir tanpa keterangan pagi." },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan status" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan Alfa" }));
 
     await waitFor(() =>
       expect(requests).toContainEqual({
         path: `/api/attendance/${DATE_KEY}/stu-bima/absence`,
         method: "POST",
         body: {
-          status: "excused",
-          reason: "Surat izin keluarga sudah diterima.",
+          status: "absent",
+          reason: "Tidak hadir tanpa keterangan pagi.",
         },
       }),
     );
@@ -303,12 +303,12 @@ describe("AttendancePage absence recording (ABS-32)", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["dashboard"] });
   });
 
-  it("menyembunyikan tombol Catat status dan kotak centang saat canRecordAbsence false", async () => {
+  it("menyembunyikan tombol Catat Alfa dan kotak centang saat canRecordAbsence false", async () => {
     listResponse = makeListResponse({ canRecordAbsence: false });
     renderPage(DATE_KEY, ["tu"]);
 
     const table = await screen.findByRole("table", { name: "Daftar absensi" });
-    expect(within(table).queryByRole("button", { name: /Catat status/ })).toBeNull();
+    expect(within(table).queryByRole("button", { name: /Catat Alfa/ })).toBeNull();
     expect(within(table).queryAllByRole("checkbox")).toEqual([]);
     expectCleanScreen();
   });
@@ -325,24 +325,21 @@ describe("AttendancePage absence recording (ABS-32)", () => {
     expect(primaryButtons()).toEqual([]);
     expectCleanScreen();
 
-    fireEvent.click(within(bar).getByRole("button", { name: "Catat status sekaligus" }));
-    const heading = await screen.findByRole("heading", { name: "Catat ketidakhadiran sekaligus" });
+    fireEvent.click(within(bar).getByRole("button", { name: "Catat Alfa sekaligus" }));
+    const heading = await screen.findByRole("heading", { name: "Catat Alfa sekaligus" });
     const dialog = heading.closest<HTMLElement>('[data-modal-dialog="true"]');
     expect(dialog).not.toBeNull();
     if (!dialog) {
       return;
     }
     await waitFor(() => expect(dialog.isConnected).toBe(true));
-    expect(primaryButtons(dialog)).toEqual(["Simpan status"]);
+    expect(primaryButtons(dialog)).toEqual(["Simpan Alfa"]);
     expectCleanScreen();
 
-    fireEvent.change(within(dialog).getByLabelText("Status ketidakhadiran"), {
-      target: { value: "absent" },
-    });
     fireEvent.change(within(dialog).getByLabelText("Alasan"), {
       target: { value: "Tidak hadir tanpa keterangan." },
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan status" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan Alfa" }));
 
     await waitFor(() =>
       expect(requests).toContainEqual({

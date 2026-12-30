@@ -14,6 +14,8 @@ Back to [Progress](../PROGRESS.md). Older session verification notes and full hi
 - **AUD-06 (Claude Code parity & setup script, PR #43, D-93):** Added `CLAUDE.md`, `.claude/skills` symlink, `.claude/settings.json` (`wiring .claude: wired`), `"!.claude"` in `biome.json`, and `scripts/agent-setup.sh`; CI passed in 41s.
 - **AUD-07 (Route code splitting & bundle report, PR #44, D-94):** Lazy-loaded non-hot routes with shadcn `Skeleton` fallback (cut `/scan` entry JS from `1,026.52 kB` / `312.40 kB` gzip to `757.07 kB` / `232.74 kB` gzip) and added report-only bundle summary in `test.yml`; CI passed in 37s.
 - **AUD-08 (Alias cleanup, token discipline & secret docs, PR #45, D-95):** Centralized aliases in `config/aliases.ts` (removed `@web` and missing `tests/` glob), added shadcn/studio token-discipline rule to `DESIGN.md`, and documented secret mappings in `docs/deployment.md`; live Deploy passed in 50s.
+- **Local scan gate (PR #48):** The device now keeps a homeroom correction that already has an arrival time. Only an absence with no arrival time can be overridden. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 214/214 tests**, `pnpm visuals`, `vite build`).
+- **Backup and restore honesty (PR #49):** Snapshot `photoUpdatedAt` is cleared when the photo file was not copied. A missing backup photo cancels restore before school data changes; a failure after writes rolls back to the safety backup. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 214/214 tests**, `pnpm visuals`, `vite build`). Merged in PR #49.
 
 ## Detailed milestone records (ABS-15 through ABS-33)
 

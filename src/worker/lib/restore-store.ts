@@ -6,6 +6,7 @@ import {
   manualBackupId,
   normalizeEmail,
 } from "../../shared/domain.ts";
+import type { LeaveAttachment, LeaveAttachmentMime } from "../../shared/leaves.ts";
 import { clearDashboardSummaryCache } from "./attendance-summary.ts";
 import {
   BACKUP_STORAGE_UNAVAILABLE_MESSAGE,
@@ -18,6 +19,7 @@ import {
   type SchoolBackupSnapshot,
 } from "./backup-store.ts";
 import type { FirestoreClient } from "./firestore.ts";
+import type { LeaveAttachmentIndexDoc } from "./leave-attachments.ts";
 import { buildR2Key, deleteR2Keys, getCacheControlForPrefix, listR2Keys } from "./r2.ts";
 import {
   acquireRestoreLock,
@@ -31,6 +33,7 @@ import { chunkArray } from "./student-store.ts";
 const WRITE_CHUNK_SIZE = 40;
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const STUDENT_PHOTO_PREFIX = "students/";
+const LEAVE_ATTACHMENT_PREFIX = "leave-attachments/";
 
 const RESTORE_COLLECTIONS = [
   "schoolDays",
@@ -38,6 +41,12 @@ const RESTORE_COLLECTIONS = [
   "weeklySchedules",
   "specialSchedules",
   "todayScheduleOverrides",
+  "leaveRequests",
+  "leaveGroups",
+  "leaveAttachmentIndex",
+  "attachmentAccessLogs",
+  "activityLogs",
+  "flaggedScans",
   "staff",
   "staffUsernames",
   "staffGoogleEmails",
@@ -121,6 +130,11 @@ function parseSnapshot(raw: Partial<SchoolBackupSnapshot> | null): SchoolBackupS
     weeklySchedules: asDocArray(raw.weeklySchedules),
     specialSchedules: asDocArray(raw.specialSchedules),
     todayScheduleOverrides: asDocArray(raw.todayScheduleOverrides),
+    leaveRequests: asDocArray(raw.leaveRequests),
+    leaveGroups: asDocArray(raw.leaveGroups),
+    attachmentAccessLogs: asDocArray(raw.attachmentAccessLogs),
+    activityLogs: asDocArray(raw.activityLogs),
+    flaggedScans: asDocArray(raw.flaggedScans),
     staff: asDocArray(raw.staff),
     staffUsernames: asDocArray(raw.staffUsernames),
     classes: asDocArray(raw.classes),
@@ -132,7 +146,11 @@ function parseSnapshot(raw: Partial<SchoolBackupSnapshot> | null): SchoolBackupS
   };
 }
 
-function countsFromSnapshot(snapshot: SchoolBackupSnapshot, photos = 0): BackupCounts {
+function countsFromSnapshot(
+  snapshot: SchoolBackupSnapshot,
+  photos = 0,
+  leaveAttachments = 0,
+): BackupCounts {
   let attendanceEntries = 0;
   let attendanceChanges = 0;
   for (const day of snapshot.attendanceDays) {
@@ -152,6 +170,11 @@ function countsFromSnapshot(snapshot: SchoolBackupSnapshot, photos = 0): BackupC
     weeklySchedules: snapshot.weeklySchedules.length,
     specialSchedules: snapshot.specialSchedules.length,
     todayScheduleOverrides: snapshot.todayScheduleOverrides.length,
+    leaveRequests: snapshot.leaveRequests.length,
+    leaveGroups: snapshot.leaveGroups.length,
+    attachmentAccessLogs: snapshot.attachmentAccessLogs.length,
+    leaveAttachments,
+    flaggedScans: snapshot.flaggedScans.length,
     attendanceEntries,
     attendanceChanges,
     photos,
@@ -287,6 +310,90 @@ function collectSnapshotWrites(
   }
   for (const override of snapshot.todayScheduleOverrides) {
     remember(`todayScheduleOverrides/${override.id}`, stripSnapshotMeta(override));
+  }
+  for (const leave of snapshot.leaveRequests) {
+    remember(`leaveRequests/${leave.id}`, {
+      ...stripSnapshotMeta(leave),
+      id: leave.id,
+    });
+    const attachments = Array.isArray(leave.attachments)
+      ? (leave.attachments as LeaveAttachment[])
+      : [];
+    for (const att of attachments) {
+      if (!att?.id || !att?.r2Key) {
+        continue;
+      }
+      const indexDoc: LeaveAttachmentIndexDoc = {
+        attachmentId: att.id,
+        ownerType: "leave",
+        ownerId: leave.id,
+        leaveId: leave.id,
+        groupId: typeof leave.groupId === "string" && leave.groupId ? leave.groupId : null,
+        studentId: typeof leave.studentId === "string" ? leave.studentId : null,
+        classId: typeof leave.classId === "string" ? leave.classId : null,
+        className: typeof leave.className === "string" ? leave.className : null,
+        academicYear: typeof leave.academicYear === "string" ? leave.academicYear : "",
+        r2Key: att.r2Key,
+        originalName: att.originalName,
+        mimeType: att.mimeType as LeaveAttachmentMime,
+        sizeBytes: att.sizeBytes,
+        uploadedBy: att.uploadedBy,
+        uploadedByName: att.uploadedByName,
+        uploadedAt: att.uploadedAt,
+      };
+      remember(`leaveAttachmentIndex/${att.id}`, indexDoc as unknown as Record<string, unknown>);
+    }
+  }
+  for (const group of snapshot.leaveGroups) {
+    remember(`leaveGroups/${group.id}`, {
+      ...stripSnapshotMeta(group),
+      id: group.id,
+    });
+    const sharedAttachments = Array.isArray(group.sharedAttachments)
+      ? (group.sharedAttachments as LeaveAttachment[])
+      : [];
+    for (const att of sharedAttachments) {
+      if (!att?.id || !att?.r2Key) {
+        continue;
+      }
+      const indexDoc: LeaveAttachmentIndexDoc = {
+        attachmentId: att.id,
+        ownerType: "group",
+        ownerId: group.id,
+        leaveId: null,
+        groupId: group.id,
+        studentId: null,
+        classId: typeof group.classId === "string" && group.classId ? group.classId : null,
+        className: typeof group.className === "string" && group.className ? group.className : null,
+        academicYear: typeof group.academicYear === "string" ? group.academicYear : "",
+        r2Key: att.r2Key,
+        originalName: att.originalName,
+        mimeType: att.mimeType as LeaveAttachmentMime,
+        sizeBytes: att.sizeBytes,
+        uploadedBy: att.uploadedBy,
+        uploadedByName: att.uploadedByName,
+        uploadedAt: att.uploadedAt,
+      };
+      remember(`leaveAttachmentIndex/${att.id}`, indexDoc as unknown as Record<string, unknown>);
+    }
+  }
+  for (const accessLog of snapshot.attachmentAccessLogs) {
+    remember(`attachmentAccessLogs/${accessLog.id}`, {
+      ...stripSnapshotMeta(accessLog),
+      id: accessLog.id,
+    });
+  }
+  for (const activity of snapshot.activityLogs) {
+    remember(`activityLogs/${activity.id}`, {
+      ...stripSnapshotMeta(activity),
+      id: activity.id,
+    });
+  }
+  for (const flagged of snapshot.flaggedScans) {
+    remember(`flaggedScans/${flagged.id}`, {
+      ...stripSnapshotMeta(flagged),
+      id: flagged.id,
+    });
   }
   for (const person of snapshot.staff) {
     remember(`staff/${person.id}`, stripSnapshotMeta(person));
@@ -478,6 +585,30 @@ async function loadReadableBackupPhotoRefs(options: {
   return photoRefs;
 }
 
+const RESTORE_LEAVE_ATTACHMENTS_MISSING_MESSAGE =
+  "Lampiran izin di cadangan tidak lengkap. Pemulihan dibatalkan. Data sekolah tidak diubah.";
+
+async function loadReadableBackupLeaveAttachmentRefs(options: {
+  storage: BackupStorage;
+  manifest: BackupSummary;
+}): Promise<
+  Array<{ attachmentId: string; r2Key: string; backupKey: string; contentType: string }>
+> {
+  const refs = options.manifest.leaveAttachmentRefs ?? [];
+  for (const ref of refs) {
+    const object = await options.storage.get(ref.backupKey);
+    if (!object) {
+      throw new RestoreError(RESTORE_LEAVE_ATTACHMENTS_MISSING_MESSAGE, 400);
+    }
+    try {
+      await object.arrayBuffer();
+    } catch {
+      throw new RestoreError(RESTORE_LEAVE_ATTACHMENTS_MISSING_MESSAGE, 400);
+    }
+  }
+  return refs;
+}
+
 async function restoreStudentPhotos(
   storage: BackupStorage,
   photoRefs: ReadonlyArray<{ studentId: string; key: string }>,
@@ -508,17 +639,60 @@ async function restoreStudentPhotos(
   return restoredIds.size;
 }
 
+async function restoreLeaveAttachments(
+  storage: BackupStorage,
+  refs: ReadonlyArray<{
+    attachmentId: string;
+    r2Key: string;
+    backupKey: string;
+    contentType: string;
+  }>,
+): Promise<number> {
+  const restoredKeys = new Set<string>();
+
+  for (const ref of refs) {
+    const object = await storage.get(ref.backupKey);
+    if (!object) {
+      throw new Error(`Berkas lampiran izin cadangan hilang saat pemulihan: ${ref.attachmentId}`);
+    }
+    const body = await object.arrayBuffer();
+    await storage.put(ref.r2Key, body, {
+      httpMetadata: {
+        contentType:
+          ref.contentType || object.httpMetadata?.contentType || "application/octet-stream",
+        cacheControl: "no-store",
+      },
+    });
+    restoredKeys.add(ref.r2Key);
+  }
+
+  const liveKeys = await listR2Keys(storage, LEAVE_ATTACHMENT_PREFIX);
+  const staleKeys = liveKeys.filter((key) => !restoredKeys.has(key));
+  await deleteR2Keys(storage, staleKeys);
+  return restoredKeys.size;
+}
+
 async function applyRestoredSchoolData(options: {
   firestore: FirestoreClient;
   storage: BackupStorage;
   snapshot: SchoolBackupSnapshot;
   photoRefs: ReadonlyArray<{ studentId: string; key: string }>;
+  leaveAttachmentRefs: ReadonlyArray<{
+    attachmentId: string;
+    r2Key: string;
+    backupKey: string;
+    contentType: string;
+  }>;
   nowIso: string;
-}): Promise<number> {
+}): Promise<{ photoCount: number; leaveAttachmentCount: number }> {
   const { writes, keepPaths } = collectSnapshotWrites(options.snapshot, options.nowIso);
   await writeDocsInChunks(options.firestore, writes);
   await deleteLiveDocsMissingFromSnapshot(options.firestore, keepPaths);
-  return restoreStudentPhotos(options.storage, options.photoRefs);
+  const [photoCount, leaveAttachmentCount] = await Promise.all([
+    restoreStudentPhotos(options.storage, options.photoRefs),
+    restoreLeaveAttachments(options.storage, options.leaveAttachmentRefs),
+  ]);
+  return { photoCount, leaveAttachmentCount };
 }
 
 async function rollbackToSafetyBackup(options: {
@@ -532,16 +706,23 @@ async function rollbackToSafetyBackup(options: {
       storage: options.storage,
       backupId: options.safetyBackupId,
     });
-    const photoRefs = await loadReadableBackupPhotoRefs({
-      storage: options.storage,
-      backupId: options.safetyBackupId,
-      manifest: loaded.manifest,
-    });
+    const [photoRefs, leaveAttachmentRefs] = await Promise.all([
+      loadReadableBackupPhotoRefs({
+        storage: options.storage,
+        backupId: options.safetyBackupId,
+        manifest: loaded.manifest,
+      }),
+      loadReadableBackupLeaveAttachmentRefs({
+        storage: options.storage,
+        manifest: loaded.manifest,
+      }),
+    ]);
     await applyRestoredSchoolData({
       firestore: options.firestore,
       storage: options.storage,
       snapshot: loaded.snapshot,
       photoRefs,
+      leaveAttachmentRefs,
       nowIso: options.nowIso,
     });
   } catch (error) {
@@ -567,13 +748,15 @@ export async function previewBackupRestore(options: {
   const { manifest, snapshot } = await loadStoredBackup(options);
   const settings = await loadSchoolSettings(options.firestore);
   const current = await collectSchoolBackupSnapshot(options.firestore);
-  const [backupPhotoRefs, livePhotoKeys] = await Promise.all([
+  const [backupPhotoRefs, livePhotoKeys, liveLeaveAttachmentKeys] = await Promise.all([
     resolveBackupPhotoRefs({ storage: options.storage, backupId: options.backupId, manifest }),
     listR2Keys(options.storage, STUDENT_PHOTO_PREFIX),
+    listR2Keys(options.storage, LEAVE_ATTACHMENT_PREFIX),
   ]);
   const livePhotoCount = livePhotoKeys.filter((key) =>
     Boolean(studentIdFromPhotoKey(key, STUDENT_PHOTO_PREFIX)),
   ).length;
+  const backupLeaveAttachmentCount = manifest.leaveAttachmentRefs?.length ?? 0;
 
   return {
     backup: manifest,
@@ -582,10 +765,11 @@ export async function previewBackupRestore(options: {
     currentCounts: {
       ...current.counts,
       photos: livePhotoCount,
+      leaveAttachments: liveLeaveAttachmentKeys.length,
     },
     backupCounts: {
       ...manifest.counts,
-      ...countsFromSnapshot(snapshot, backupPhotoRefs.length),
+      ...countsFromSnapshot(snapshot, backupPhotoRefs.length, backupLeaveAttachmentCount),
     },
     warning:
       "Sistem membuat cadangan pengaman lebih dulu. Jika cadangan pengaman gagal, pemulihan dibatalkan.",
@@ -658,19 +842,26 @@ export async function restoreBackupSnapshot(options: {
     }
 
     const nowIso = now.toISOString();
-    const photoRefs = await loadReadableBackupPhotoRefs({
-      storage: options.storage,
-      backupId: options.backupId,
-      manifest,
-    });
+    const [photoRefs, leaveAttachmentRefs] = await Promise.all([
+      loadReadableBackupPhotoRefs({
+        storage: options.storage,
+        backupId: options.backupId,
+        manifest,
+      }),
+      loadReadableBackupLeaveAttachmentRefs({
+        storage: options.storage,
+        manifest,
+      }),
+    ]);
 
-    let photoCount: number;
+    let appliedCounts: { photoCount: number; leaveAttachmentCount: number };
     try {
-      photoCount = await applyRestoredSchoolData({
+      appliedCounts = await applyRestoredSchoolData({
         firestore: options.firestore,
         storage: options.storage,
         snapshot,
         photoRefs,
+        leaveAttachmentRefs,
         nowIso,
       });
     } catch (error) {
@@ -686,7 +877,11 @@ export async function restoreBackupSnapshot(options: {
     return {
       restoredBackupId: options.backupId,
       safetyBackupId,
-      counts: countsFromSnapshot(snapshot, photoCount),
+      counts: countsFromSnapshot(
+        snapshot,
+        appliedCounts.photoCount,
+        appliedCounts.leaveAttachmentCount,
+      ),
     };
   } finally {
     await releaseRestoreLock(options.firestore);

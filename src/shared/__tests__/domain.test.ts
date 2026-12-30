@@ -7,6 +7,7 @@ import {
   canScanByRole,
   canVerifyLeaveByRole,
   canViewAttendanceByRole,
+  canViewLeavesByRole,
   canViewReportsByRole,
   evaluateArrivalStatus,
   getRoleCapabilities,
@@ -179,6 +180,7 @@ describe("R2_PREFIXES", () => {
       "imports",
       "students",
       "backups",
+      "leave-attachments",
     ]);
   });
 });
@@ -215,6 +217,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
         hasSchoolWideAttendanceCorrection: true,
         canVerifyLeave: true,
         hasSchoolWideLeaveVerify: true,
+        canViewLeaves: true,
         canViewReports: true,
         hasSchoolWideReports: true,
         canManageStudents: true,
@@ -230,6 +233,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
         hasSchoolWideAttendanceCorrection: false,
         canVerifyLeave: false,
         hasSchoolWideLeaveVerify: false,
+        canViewLeaves: true,
         canViewReports: true,
         hasSchoolWideReports: true,
         canManageStudents: false,
@@ -245,6 +249,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
         hasSchoolWideAttendanceCorrection: false,
         canVerifyLeave: false,
         hasSchoolWideLeaveVerify: false,
+        canViewLeaves: true,
         canViewReports: true,
         hasSchoolWideReports: true,
         canManageStudents: false,
@@ -260,6 +265,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
         hasSchoolWideAttendanceCorrection: false,
         canVerifyLeave: false,
         hasSchoolWideLeaveVerify: false,
+        canViewLeaves: false,
         canViewReports: true,
         hasSchoolWideReports: true,
         canManageStudents: true,
@@ -275,6 +281,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
         hasSchoolWideAttendanceCorrection: true,
         canVerifyLeave: true,
         hasSchoolWideLeaveVerify: true,
+        canViewLeaves: true,
         canViewReports: true,
         hasSchoolWideReports: true,
         canManageStudents: false,
@@ -290,6 +297,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
         hasSchoolWideAttendanceCorrection: false,
         canVerifyLeave: false,
         hasSchoolWideLeaveVerify: false,
+        canViewLeaves: false,
         canViewReports: false,
         hasSchoolWideReports: false,
         canManageStudents: false,
@@ -305,6 +313,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
         hasSchoolWideAttendanceCorrection: false,
         canVerifyLeave: true,
         hasSchoolWideLeaveVerify: false,
+        canViewLeaves: true,
         canViewReports: true,
         hasSchoolWideReports: false,
         canManageStudents: false,
@@ -327,6 +336,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
       );
       expect(canVerifyLeaveByRole(roles)).toBe(expected.canVerifyLeave);
       expect(hasSchoolWideLeaveVerifyByRole(roles)).toBe(expected.hasSchoolWideLeaveVerify);
+      expect(canViewLeavesByRole(roles)).toBe(expected.canViewLeaves);
       expect(canViewReportsByRole(roles)).toBe(expected.canViewReports);
       expect(hasSchoolWideReportsByRole(roles)).toBe(expected.hasSchoolWideReports);
       expect(canManageStudentsByRole(roles)).toBe(expected.canManageStudents);
@@ -341,6 +351,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
     const combined = getRoleCapabilities(["duty_teacher", "homeroom_teacher"]);
     expect(combined.canScan).toBe(true);
     expect(combined.canViewAttendance).toBe(true);
+    expect(combined.canViewLeaves).toBe(true);
     expect(combined.canCorrectAttendance).toBe(true);
     expect(combined.hasSchoolWideAttendanceCorrection).toBe(false);
     expect(combined.canManageStudents).toBe(false);

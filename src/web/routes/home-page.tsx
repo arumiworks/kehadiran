@@ -34,6 +34,12 @@ const TASKS: readonly {
     roles: ROLE_CAPABILITY_GROUPS.viewAttendance,
   },
   {
+    to: "/leaves",
+    label: "Izin dan Dispensasi",
+    description: "Catat izin, sakit, Dispensasi massal, dan lampiran surat.",
+    roles: ROLE_CAPABILITY_GROUPS.viewLeaves,
+  },
+  {
     to: "/students",
     label: "Data siswa",
     description: "Kelola siswa, kelas, impor Excel, dan kartu QR.",

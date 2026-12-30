@@ -25,6 +25,9 @@ const AdminPage = lazy(() =>
 const AttendancePage = lazy(() =>
   import("@/routes/attendance-page").then((mod) => ({ default: mod.AttendancePage })),
 );
+const LeavesPage = lazy(() =>
+  import("@/routes/leaves-page").then((mod) => ({ default: mod.LeavesPage })),
+);
 const CalendarPage = lazy(() =>
   import("@/routes/calendar-page").then((mod) => ({ default: mod.CalendarPage })),
 );
@@ -294,6 +297,20 @@ const adminRoute = createRoute({
   ),
 });
 
+const leavesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/leaves",
+  component: () => (
+    <ProtectedLayout allowedRoles={ROLE_CAPABILITY_GROUPS.viewLeaves}>
+      {(session) => (
+        <LazyRoute>
+          <LeavesPage session={session} />
+        </LazyRoute>
+      )}
+    </ProtectedLayout>
+  ),
+});
+
 export const routeTree = rootRoute.addChildren([
   loginRoute,
   ogLoginRoute,
@@ -304,6 +321,7 @@ export const routeTree = rootRoute.addChildren([
   homeRoute,
   scanRoute,
   attendanceRoute,
+  leavesRoute,
   studentsRoute,
   reportsRoute,
   calendarRoute,

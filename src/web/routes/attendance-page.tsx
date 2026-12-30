@@ -8,14 +8,16 @@ import {
 import { dateKeyToWeekday } from "@shared/calendar";
 import { WEEKDAY_LABELS } from "@shared/domain";
 import { rowNumberForIndex } from "@shared/row-numbers";
+import { formatTimeDot } from "@shared/schedule";
 import type { SortDirection } from "@shared/students";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import { FileText, Pencil, Plus } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { AppModal } from "@/components/app-modal";
 import { AttendanceStatus } from "@/components/attendance-status";
 import { CursorPagination } from "@/components/cursor-pagination";
-import { SelectField, TextField } from "@/components/form-fields";
+import { SelectField, TextareaField, TextField } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { SortHeader } from "@/components/sort-header";
@@ -32,8 +34,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { MePayload } from "@/lib/auth";
-import { fetchAttendanceList } from "./attendance/api";
+import { cancelManualArrival, fetchAttendanceList, fetchFlaggedScans } from "./attendance/api";
 import { CorrectionDialog } from "./attendance/correction-dialog";
+import { FlaggedScansPanel } from "./attendance/flagged-scans-panel";
 import {
   formatAttendanceDate,
   formatAttendanceTime,
@@ -56,8 +59,9 @@ const STATUS_FILTER_LABELS: Record<AttendanceListStatusFilter, string> = {
   late: "Terlambat",
   excused: "Izin",
   sick: "Sakit",
+  dispensasi: "Dispensasi",
   absent: "Alfa",
-  unrecorded: "Belum ada catatan",
+  unrecorded: "Belum hadir",
 };
 
 const MOBILE_SORTS = [
@@ -92,6 +96,7 @@ export interface AttendancePageProps {
 }
 
 export function AttendancePage({ session, initialDateKey, initialClassId }: AttendancePageProps) {
+  const queryClient = useQueryClient();
   const baseId = useId();
   const defaultDateKey = todayDateKeyInTimeZone(session.school.timezone);
 
@@ -105,6 +110,9 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
   const [sortAnnouncement, setSortAnnouncement] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [correctingRow, setCorrectingRow] = useState<RecordedRow | null>(null);
+  const [cancelManualTarget, setCancelManualTarget] = useState<RecordedRow | null>(null);
+  const [cancelManualReason, setCancelManualReason] = useState("");
+  const [cancelManualError, setCancelManualError] = useState<string | null>(null);
   const [absenceTarget, setAbsenceTarget] = useState<RecordAbsenceTarget | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
 
@@ -132,6 +140,10 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
 
   const currentCursor = cursorStack[cursorStack.length - 1];
   const queryDateKey = dateKey || defaultDateKey;
+  const hasCorrectionRole =
+    session.user.roles.includes("admin") ||
+    session.user.roles.includes("counselor") ||
+    session.user.roles.includes("homeroom_teacher");
 
   const listQuery = useQuery({
     queryKey: [
@@ -159,6 +171,35 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
       }),
   });
 
+  const flaggedScansQuery = useQuery({
+    queryKey: ["attendance", "flagged-scans", queryDateKey],
+    queryFn: () => fetchFlaggedScans(queryDateKey),
+    enabled: hasCorrectionRole,
+  });
+
+  const cancelManualMutation = useMutation({
+    mutationFn: async (input: { row: RecordedRow; reason: string }) =>
+      cancelManualArrival({
+        dateKey: input.row.dateKey,
+        studentId: input.row.studentId,
+        reason: input.reason,
+      }),
+    onSuccess: async (_result, input) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["attendance", "list"] }),
+        queryClient.invalidateQueries({ queryKey: ["reports"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+      ]);
+      toast.success(`Input manual ${input.row.studentName} dibatalkan.`);
+      setCancelManualTarget(null);
+      setCancelManualReason("");
+      setCancelManualError(null);
+    },
+    onError: (error) => {
+      setCancelManualError(error.message);
+    },
+  });
+
   const pageRows = listQuery.data?.rows ?? EMPTY_ROWS;
   const visibleClasses = listQuery.data?.visibleClasses ?? EMPTY_CLASSES;
   const resolvedDateKey = listQuery.data?.dateKey ?? dateKey;
@@ -167,8 +208,11 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
   const nextCursor = listQuery.data?.nextCursor ?? null;
   const canCorrectAny = listQuery.data?.canCorrectAny ?? false;
   const dayStatus = listQuery.data?.dayStatus;
+  const isFinal = Boolean(listQuery.data?.isFinal);
+  const closeScanTime = listQuery.data?.closeScanTime;
   const isClosedDay = Boolean(dayStatus && !dayStatus.isSchoolDay);
   const isFutureDay = Boolean(dayStatus?.isFuture);
+  const pendingFlaggedScans = flaggedScansQuery.data?.items ?? [];
 
   useEffect(() => {
     if (classFilter === "all" || visibleClasses.length === 0) {
@@ -189,6 +233,9 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
     [pageRows],
   );
   const hasSelectableRows = eligibleUnrecordedRows.length > 0;
+  const hasManualCancelAction = pageRows.some(
+    (row) => row.kind === "recorded" && Boolean(row.canCancelManual),
+  );
   const selectedRows = useMemo(
     () => eligibleUnrecordedRows.filter((row) => selectedIds.has(row.studentId)),
     [eligibleUnrecordedRows, selectedIds],
@@ -279,7 +326,12 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
         columnHelper.display({
           id: "status",
           header: "Status",
-          cell: ({ row }) => <AttendanceStatus status={recordedStatus(row.original)} />,
+          cell: ({ row }) => (
+            <AttendanceStatus
+              status={recordedStatus(row.original)}
+              pendingLabel={pendingLabelForRow(row.original, isFinal)}
+            />
+          ),
         }),
         columnHelper.accessor("arrivalTime", {
           id: "arrivalTime",
@@ -302,6 +354,11 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
             <RowActionButton
               row={row.original}
               onCorrect={setCorrectingRow}
+              onCancelManual={(target) => {
+                setCancelManualTarget(target);
+                setCancelManualReason("");
+                setCancelManualError(null);
+              }}
               onRecordAbsence={(unrecorded) =>
                 setAbsenceTarget({ mode: "single", row: unrecorded })
               }
@@ -309,7 +366,7 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
           ),
         }),
       ]),
-    [],
+    [isFinal],
   );
 
   const table = useTable({
@@ -318,8 +375,8 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
     data: pageRows,
   });
 
-  // Kolom tindakan hanya tampil bagi staf yang boleh mengoreksi atau mencatat ketidakhadiran.
-  const showActionsColumn = canCorrectAny || hasSelectableRows;
+  // Kolom tindakan hanya tampil bagi staf yang boleh mengoreksi, membatalkan manual, atau mencatat Alfa.
+  const showActionsColumn = canCorrectAny || hasSelectableRows || hasManualCancelAction;
   const showColumn = (columnId: string) => {
     if (columnId === "pickRow") {
       return hasSelectableRows;
@@ -365,6 +422,23 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
     }
   };
 
+  const handleCancelManualSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!cancelManualTarget) {
+      return;
+    }
+    const trimmed = cancelManualReason.trim();
+    if (trimmed.length < 5) {
+      setCancelManualError("Alasan pembatalan wajib diisi minimal 5 karakter.");
+      return;
+    }
+    setCancelManualError(null);
+    cancelManualMutation.mutate({ row: cancelManualTarget, reason: trimmed });
+  };
+
+  const cancelManualFormId = `${baseId}-cancel-manual-form`;
+  const cancelManualReasonId = `${baseId}-cancel-manual-reason`;
+
   return (
     <>
       <PageHeader
@@ -382,7 +456,12 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
       >
         {formatAttendanceDate(resolvedDateKey)}
         {listQuery.isSuccess && !isClosedDay && !isFutureDay && unrecordedCount > 0
-          ? `. ${unrecordedCount} dari ${filteredCount} siswa belum ada catatan.`
+          ? `. ${unrecordedCount} dari ${filteredCount} siswa belum hadir.`
+          : null}
+        {listQuery.isSuccess && !isClosedDay && !isFutureDay && closeScanTime
+          ? isFinal
+            ? ` Sesi masuk ditutup pukul ${formatTimeDot(closeScanTime)}.`
+            : ` Sebelum sesi masuk ditutup pukul ${formatTimeDot(closeScanTime)}, siswa tanpa catatan ditampilkan sebagai Belum hadir.`
           : null}
       </PageHeader>
 
@@ -459,6 +538,10 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
         ) : null}
       </search>
 
+      {hasCorrectionRole && pendingFlaggedScans.length > 0 ? (
+        <FlaggedScansPanel items={pendingFlaggedScans} />
+      ) : null}
+
       <p role="status" className="sr-only">
         {sortAnnouncement}
       </p>
@@ -479,7 +562,7 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
 
       {listQuery.isSuccess && isFutureDay ? (
         <Notice kind="info" title="Tanggal ini belum tiba">
-          Belum ada siswa yang dihitung belum tercatat pada tanggal ini.
+          Belum ada siswa yang dihitung belum hadir pada tanggal ini.
         </Notice>
       ) : null}
 
@@ -493,8 +576,8 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
           }
         >
           {pageRows.length > 0
-            ? "Tidak ada siswa yang dihitung belum tercatat. Hanya catatan yang sudah tersimpan yang ditampilkan."
-            : "Tidak ada siswa yang dihitung belum tercatat pada tanggal ini."}
+            ? "Tidak ada siswa yang dihitung belum hadir. Hanya catatan yang sudah tersimpan yang ditampilkan."
+            : "Tidak ada siswa yang dihitung belum hadir pada tanggal ini."}
         </Notice>
       ) : null}
 
@@ -522,7 +605,7 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
                   }
                 >
                   <Plus aria-hidden="true" />
-                  Catat status sekaligus
+                  Catat Alfa sekaligus
                 </Button>
                 <Button variant="ghost" onClick={clearSelection}>
                   Batal pilih
@@ -575,7 +658,10 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
                       </div>
                     </div>
                     <div className="type-body flex shrink-0 flex-col items-end">
-                      <AttendanceStatus status={recordedStatus(item)} />
+                      <AttendanceStatus
+                        status={recordedStatus(item)}
+                        pendingLabel={pendingLabelForRow(item, isFinal)}
+                      />
                       {item.arrivalTime ? (
                         <span className="tabular-nums">
                           {formatAttendanceTime(item.arrivalTime)}
@@ -589,6 +675,11 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
                   <RowActionButton
                     row={item}
                     onCorrect={setCorrectingRow}
+                    onCancelManual={(target) => {
+                      setCancelManualTarget(target);
+                      setCancelManualReason("");
+                      setCancelManualError(null);
+                    }}
                     onRecordAbsence={(unrecorded) =>
                       setAbsenceTarget({ mode: "single", row: unrecorded })
                     }
@@ -611,7 +702,7 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
                             <TableHead key={header.id} className="w-12">
                               <Checkbox
                                 id={`${baseId}-table-pick-all`}
-                                aria-label="Pilih semua siswa tanpa catatan di halaman ini"
+                                aria-label="Pilih semua siswa belum hadir di halaman ini"
                                 checked={allEligibleSelected}
                                 indeterminate={someEligibleSelected}
                                 onCheckedChange={(checked) => toggleSelectAll(checked === true)}
@@ -713,6 +804,68 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
         onClose={() => setAbsenceTarget(null)}
         onSuccess={clearSelection}
       />
+
+      <AppModal
+        open={cancelManualTarget !== null}
+        title="Batalkan input manual"
+        locked={cancelManualMutation.isPending}
+        onClose={() => {
+          if (cancelManualMutation.isPending) {
+            return;
+          }
+          setCancelManualTarget(null);
+          setCancelManualReason("");
+          setCancelManualError(null);
+        }}
+        footer={
+          <>
+            <Button
+              variant="outline"
+              disabled={cancelManualMutation.isPending}
+              onClick={() => {
+                setCancelManualTarget(null);
+                setCancelManualReason("");
+                setCancelManualError(null);
+              }}
+            >
+              Kembali
+            </Button>
+            <Button
+              type="submit"
+              form={cancelManualFormId}
+              disabled={cancelManualMutation.isPending}
+            >
+              {cancelManualMutation.isPending ? "Membatalkan…" : "Konfirmasi batal"}
+            </Button>
+          </>
+        }
+      >
+        {cancelManualTarget ? (
+          <form
+            id={cancelManualFormId}
+            className="space-y-4"
+            noValidate
+            onSubmit={handleCancelManualSubmit}
+          >
+            <p className="type-body">
+              Anda akan membatalkan input manual untuk{" "}
+              <span className="font-semibold">{cancelManualTarget.studentName}</span> (kelas{" "}
+              {cancelManualTarget.className}). Riwayat pembatalan tetap tersimpan.
+            </p>
+            {cancelManualError ? <Notice kind="error" title={cancelManualError} /> : null}
+            <TextareaField
+              id={cancelManualReasonId}
+              label="Alasan pembatalan"
+              helperText="Wajib diisi minimal 5 karakter (maksimal 255 karakter)"
+              rows={3}
+              maxLength={255}
+              disabled={cancelManualMutation.isPending}
+              value={cancelManualReason}
+              onChange={(event) => setCancelManualReason(event.target.value)}
+            />
+          </form>
+        ) : null}
+      </AppModal>
     </>
   );
 }
@@ -721,50 +874,85 @@ function recordedStatus(row: AttendanceListRow) {
   return row.kind === "recorded" ? row.status : null;
 }
 
+function pendingLabelForRow(row: AttendanceListRow, isFinal: boolean): string | undefined {
+  if (row.kind !== "unrecorded") {
+    return undefined;
+  }
+  if (row.pendingState === "belum_hadir" || !isFinal) {
+    return "Belum hadir";
+  }
+  return undefined;
+}
+
 function RecordSource({ row }: { row: AttendanceListRow }) {
   if (row.kind !== "recorded") {
     return null;
   }
   return (
-    <>
+    <div className="space-y-1">
       <p>
-        {ATTENDANCE_SOURCE_LABELS[row.source]} oleh {row.recordedByName}
+        {ATTENDANCE_SOURCE_LABELS[row.source]}
+        {row.source === "auto_alfa" ? "" : ` oleh ${row.recordedByName}`}
       </p>
       {row.reason ? <p className="type-help text-muted-foreground">Alasan: {row.reason}</p> : null}
-    </>
+      {row.hasLeaveScanConflict ? (
+        <p className="type-help text-status-late">
+          Perlu diperiksa: ada izin dan scan masuk.{" "}
+          <a href="/leaves" className="underline underline-offset-4">
+            Buka Izin dan Dispensasi
+          </a>
+        </p>
+      ) : null}
+    </div>
   );
 }
 
 function RowActionButton({
   row,
   onCorrect,
+  onCancelManual,
   onRecordAbsence,
 }: {
   row: AttendanceListRow;
   onCorrect: (row: RecordedRow) => void;
+  onCancelManual: (row: RecordedRow) => void;
   onRecordAbsence: (row: UnrecordedRow) => void;
 }) {
-  if (row.kind === "recorded" && row.canCorrect) {
+  if (row.kind === "recorded" && (row.canCorrect || row.canCancelManual)) {
     return (
-      <Button
-        variant="ghost"
-        aria-label={`Koreksi catatan ${row.studentName}`}
-        onClick={() => onCorrect(row)}
-      >
-        <Pencil aria-hidden="true" />
-        Koreksi
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {row.canCorrect ? (
+          <Button
+            variant="ghost"
+            aria-label={`Koreksi catatan ${row.studentName}`}
+            onClick={() => onCorrect(row)}
+          >
+            <Pencil aria-hidden="true" />
+            Koreksi
+          </Button>
+        ) : null}
+        {row.canCancelManual ? (
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={`Batalkan input manual ${row.studentName}`}
+            onClick={() => onCancelManual(row)}
+          >
+            Batalkan manual
+          </Button>
+        ) : null}
+      </div>
     );
   }
   if (row.kind === "unrecorded" && row.canRecordAbsence) {
     return (
       <Button
         variant="ghost"
-        aria-label={`Catat status ${row.studentName}`}
+        aria-label={`Catat Alfa ${row.studentName}`}
         onClick={() => onRecordAbsence(row)}
       >
         <Plus aria-hidden="true" />
-        Catat status
+        Catat Alfa
       </Button>
     );
   }

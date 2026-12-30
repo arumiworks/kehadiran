@@ -131,6 +131,7 @@ describe("staff screens", () => {
     ["/", "Halo, Rina Kusuma, S.Pd.", "Tugas lain"],
     ["/scan", "Pindai QR", "Aisyah Putri Ramadhani"],
     ["/attendance", "Absensi kelas", "Bima Adi Nugraha"],
+    ["/leaves", "Izin dan Dispensasi", "Aisyah Putri Ramadhani"],
     ["/students", "Data siswa", "Bima Adi Nugraha"],
     ["/reports", "Rekap kehadiran", "Jumlah"],
     ["/calendar", "Kalender sekolah", "Hari Kemerdekaan"],
@@ -168,7 +169,7 @@ describe("staff screens", () => {
     ["vice_headmaster" as const, "/reports"],
     ["headmaster" as const, "/reports"],
   ])(
-    "shows Beranda, Absensi kelas, and Rekap only for %s and routes to %s by default",
+    "shows Beranda, Absensi kelas, Izin dan Dispensasi, and Rekap only for %s and routes to %s by default",
     async (role, expectedDefaultRoute) => {
       expect(getDefaultRouteForRoles([role])).toBe(expectedDefaultRoute);
       roles = [role];
@@ -178,7 +179,7 @@ describe("staff screens", () => {
         within(menu)
           .getAllByRole("link")
           .map((link) => link.textContent),
-      ).toEqual(["Beranda", "Absensi kelas", "Rekap"]);
+      ).toEqual(["Beranda", "Absensi kelas", "Izin dan Dispensasi", "Rekap"]);
       expect(primaryButtons()).toEqual(["Buka Absensi kelas"]);
       expectCleanScreen();
     },
@@ -539,6 +540,51 @@ describe("dialogs", () => {
     const scanDialog = await openDialog("Ubah jam hari ini", "Ubah jam hari ini");
     await within(scanDialog).findByLabelText("Jam tutup scan");
     expect(primaryButtons(scanDialog)).toEqual(["Simpan jam hari ini"]);
+    expectCleanScreen();
+  });
+
+  it("keeps /leaves read-only for headmaster and vice_headmaster", async () => {
+    const baseFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const raw = input instanceof Request ? input.url : String(input);
+      const path = new URL(raw, "http://localhost").pathname;
+      if (path === "/api/leaves") {
+        const list = API_RESPONSES["/api/leaves"] as Record<string, unknown>;
+        return Response.json({ ...list, canManage: false });
+      }
+      if (path === "/api/leaves/options") {
+        const options = API_RESPONSES["/api/leaves/options"] as Record<string, unknown>;
+        return Response.json({ ...options, canManage: false, canBulkAllClasses: false });
+      }
+      return baseFetch(input, init);
+    });
+
+    for (const role of ["headmaster", "vice_headmaster"] as const) {
+      roles = [role];
+      await openScreen("/leaves", "Izin dan Dispensasi");
+      await screen.findAllByText("Aisyah Putri Ramadhani");
+      expect(screen.queryByRole("button", { name: "Catat izin" })).toBeNull();
+      expect(screen.queryByRole("tab", { name: "Dispensasi massal" })).toBeNull();
+      expect(primaryButtons()).toEqual([]);
+      expectCleanScreen();
+      cleanup();
+    }
+  });
+
+  it("opens Catat izin dialog and switches to Dispensasi massal tab with clean copy", async () => {
+    await openScreen("/leaves", "Izin dan Dispensasi");
+    await screen.findAllByText("Aisyah Putri Ramadhani");
+    const createDialog = await openDialog("Catat izin", "Catat izin siswa");
+    expect(within(createDialog).getByLabelText("Siswa")).toBeTruthy();
+    expect(within(createDialog).getByLabelText("Jenis")).toBeTruthy();
+    expect(within(createDialog).getByLabelText("Keterangan")).toBeTruthy();
+    expect(primaryButtons(createDialog).length).toBeLessThanOrEqual(1);
+    expectCleanScreen();
+    fireEvent.click(within(createDialog).getByRole("button", { name: "Batal" }));
+
+    fireEvent.click(screen.getByRole("tab", { name: "Dispensasi massal" }));
+    await screen.findByLabelText("Cakupan");
+    expect(primaryButtons().length).toBeLessThanOrEqual(1);
     expectCleanScreen();
   });
 });

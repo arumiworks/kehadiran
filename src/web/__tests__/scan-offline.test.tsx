@@ -226,6 +226,12 @@ beforeEach(() => {
       batchRequests.push(parsed);
       return batchHandler(parsed);
     }
+    if (path === "/api/attendance/sync-heartbeat" && method === "POST") {
+      return Response.json({
+        id: "staff-duty_teacher_device",
+        lastSyncAt: "2026-07-14T23:54:05.000Z",
+      });
+    }
     if (path === "/api/auth/logout" && method === "POST") {
       return Response.json({ ok: true });
     }
@@ -287,7 +293,7 @@ describe("Local-first /scan queue and sync UI (ABS-28)", () => {
 
     // Manual entry with unknown NISN while offline shows clear local rejection.
     fireEvent.change(screen.getByLabelText("NISN siswa"), { target: { value: "0099999999" } });
-    fireEvent.change(screen.getByLabelText("Alasan"), {
+    fireEvent.change(screen.getByLabelText("Catatan (opsional)"), {
       target: { value: "Kartu baru belum ada" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Simpan kehadiran" }));
@@ -309,7 +315,7 @@ describe("Local-first /scan queue and sync UI (ABS-28)", () => {
 
     await openScanPage();
     fireEvent.change(screen.getByLabelText("NISN siswa"), { target: { value: "0091234562" } });
-    fireEvent.change(screen.getByLabelText("Alasan"), {
+    fireEvent.change(screen.getByLabelText("Catatan (opsional)"), {
       target: { value: "Kartu tertinggal di rumah" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Simpan kehadiran" }));
@@ -319,21 +325,21 @@ describe("Local-first /scan queue and sync UI (ABS-28)", () => {
     expect(batchRequests).toHaveLength(0);
   });
 
-  it("still queues a scan that overrides an absence without an arrival time", async () => {
+  it("queues a scan replacing auto_alfa while keeping active corrections protected (BR-STS-04)", async () => {
     const roster = structuredClone(BASE_ROSTER);
-    const absent = roster.students[1];
-    if (!absent) {
+    const autoAlfa = roster.students[1];
+    if (!autoAlfa) {
       throw new Error("Roster uji tidak punya siswa kedua.");
     }
-    absent.recordedStatus = "absent";
-    absent.recordedSource = "correction";
-    absent.recordedArrivalTime = null;
+    autoAlfa.recordedStatus = "absent";
+    autoAlfa.recordedSource = "auto_alfa";
+    autoAlfa.recordedArrivalTime = null;
     rosterHandler = async () => Response.json(roster);
 
     await openScanPage();
     fireEvent.change(screen.getByLabelText("NISN siswa"), { target: { value: "0091234562" } });
-    fireEvent.change(screen.getByLabelText("Alasan"), {
-      target: { value: "Siswa datang setelah izin dicatat" },
+    fireEvent.change(screen.getByLabelText("Catatan (opsional)"), {
+      target: { value: "Siswa datang setelah sesi ditutup" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Simpan kehadiran" }));
 
@@ -556,7 +562,7 @@ describe("Local-first /scan queue and sync UI (ABS-28)", () => {
     await waitFor(async () => expect(await loadLocalRoster()).not.toBeNull());
 
     fireEvent.change(screen.getByLabelText("NISN siswa"), { target: { value: "0091234561" } });
-    fireEvent.change(screen.getByLabelText("Alasan"), {
+    fireEvent.change(screen.getByLabelText("Catatan (opsional)"), {
       target: { value: "Kartu tertinggal di tas" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Simpan kehadiran" }));
@@ -566,7 +572,7 @@ describe("Local-first /scan queue and sync UI (ABS-28)", () => {
     expect(batchRequests[0]?.items[0]).toMatchObject({
       nisn: "0091234561",
       source: "manual",
-      reason: "Kartu tertinggal di tas",
+      reason: "Lupa membawa kartu: Kartu tertinggal di tas",
       schoolDateKey: "2026-07-15",
     });
   });
@@ -610,7 +616,7 @@ describe("Local-first /scan queue and sync UI (ABS-28)", () => {
     await openScanPage();
 
     fireEvent.change(screen.getByLabelText("NISN siswa"), { target: { value: "0091234569" } });
-    fireEvent.change(screen.getByLabelText("Alasan"), {
+    fireEvent.change(screen.getByLabelText("Catatan (opsional)"), {
       target: { value: "Kartu tertinggal di tas" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Simpan kehadiran" }));
@@ -618,7 +624,7 @@ describe("Local-first /scan queue and sync UI (ABS-28)", () => {
     expect(await listQueueItems()).toHaveLength(0);
 
     fireEvent.change(screen.getByLabelText("NISN siswa"), { target: { value: "0091234562" } });
-    fireEvent.change(screen.getByLabelText("Alasan"), {
+    fireEvent.change(screen.getByLabelText("Catatan (opsional)"), {
       target: { value: "Kartu tertinggal di rumah" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Simpan kehadiran" }));
