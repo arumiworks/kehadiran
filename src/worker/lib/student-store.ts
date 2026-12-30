@@ -2,8 +2,11 @@ import { normalizeClassId } from "../../shared/domain.ts";
 import {
   type ClassRecord,
   type ClassSummary,
+  inferGradeFromClassName,
   makeClassDocId,
+  normalizeClassGrade,
   normalizeStudentName,
+  type SchoolGrade,
   type SortDirection,
   type StudentActiveFilter,
   type StudentListQuery,
@@ -33,6 +36,7 @@ export function hydrateClassRecord(docId: string, raw: Partial<ClassRecord>): Cl
   return {
     id: raw.id ?? docId,
     name: cleanName,
+    grade: normalizeClassGrade(raw.grade, cleanName),
     academicYear: String(raw.academicYear ?? ""),
     createdAt: String(raw.createdAt ?? ""),
     updatedAt: String(raw.updatedAt ?? ""),
@@ -140,6 +144,7 @@ export async function renameOrUpdateClass(options: {
   firestore: FirestoreClient;
   classId: string;
   nextRawName: string;
+  grade?: SchoolGrade | null;
   actorUid: string;
 }): Promise<{ status: "not_found" } | { status: "ok"; classSummary: ClassSummary }> {
   const { firestore, classId, actorUid } = options;
@@ -150,6 +155,8 @@ export async function renameOrUpdateClass(options: {
 
   const existing = hydrateClassRecord(classId, existingSnap.data);
   const nextName = normalizeClassName(options.nextRawName);
+  const nextGrade: SchoolGrade | null =
+    options.grade !== undefined ? options.grade : inferGradeFromClassName(nextName);
   const nextId = makeClassDocId(existing.academicYear, nextName);
   const nowIso = new Date().toISOString();
 
@@ -180,6 +187,7 @@ export async function renameOrUpdateClass(options: {
       }
       tx.update(`classes/${classId}`, {
         name: nextName,
+        grade: nextGrade,
         updatedAt: nowIso,
       });
     });
@@ -223,6 +231,7 @@ export async function renameOrUpdateClass(options: {
       classSummary: {
         ...existing,
         name: nextName,
+        grade: nextGrade,
         updatedAt: nowIso,
         studentCount,
         activeStudentCount,
@@ -241,6 +250,7 @@ export async function renameOrUpdateClass(options: {
   const nextClassDoc: ClassRecord = {
     id: nextId,
     name: nextName,
+    grade: nextGrade,
     academicYear: existing.academicYear,
     createdAt: existing.createdAt,
     updatedAt: nowIso,

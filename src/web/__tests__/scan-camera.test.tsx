@@ -275,4 +275,72 @@ describe("shadcn/studio /scan camera lifecycle on a school day", () => {
     expect(primaryButtons.length).toBeLessThanOrEqual(1);
     expect(screen.getByRole("button", { name: "Coba lagi" })).toBeTruthy();
   });
+
+  it("shows before-open banner and disables camera before openScanTime", async () => {
+    todayPayload = {
+      ...BASE_TODAY,
+      serverTimeHHmm: "05:50",
+      openScanTime: "06:00",
+      closeScanTime: "08:00",
+      scheduleSource: "weekly",
+    };
+
+    await openScanPage();
+    await screen.findByText("Scan masuk dibuka pukul 06.00.");
+    expect(screen.getByRole("button", { name: "Mulai kamera" })).toHaveProperty("disabled", true);
+  });
+
+  it("disables camera after closeScanTime while keeping manual attendance enabled", async () => {
+    todayPayload = {
+      ...BASE_TODAY,
+      serverTimeHHmm: "08:15",
+      openScanTime: "06:00",
+      closeScanTime: "08:00",
+      scheduleSource: "weekly",
+    };
+
+    await openScanPage();
+    await screen.findByText(
+      "Sesi masuk sudah ditutup. Catat lewat input manual jika siswa baru tiba.",
+    );
+    expect(screen.getByRole("button", { name: "Mulai kamera" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Simpan kehadiran" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+
+  it("shows Grade 9 scoped holiday banner and displays scoped rejection message", async () => {
+    todayPayload = {
+      ...BASE_TODAY,
+      scopedHolidays: [
+        {
+          id: "g9-holiday",
+          name: "Belajar di rumah",
+          kind: "school",
+          scope: "grade",
+          grades: [9],
+        },
+      ],
+    };
+    scanResponseFactory = async () =>
+      Response.json(
+        {
+          code: "SCOPED_HOLIDAY",
+          message: "Belajar di rumah untuk kelas 9 hari ini.",
+        },
+        { status: 400 },
+      );
+
+    await openScanPage();
+    await screen.findByText("Belajar di rumah untuk kelas 9 hari ini.");
+    expect(screen.getByRole("button", { name: "Mulai kamera" })).toHaveProperty("disabled", false);
+
+    fireEvent.change(screen.getByLabelText("NISN siswa"), { target: { value: "0091234569" } });
+    fireEvent.change(screen.getByLabelText("Alasan"), {
+      target: { value: "Kartu tertinggal di rumah" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan kehadiran" }));
+    await screen.findByRole("heading", { name: "Belajar di rumah untuk kelas 9 hari ini." });
+  });
 });

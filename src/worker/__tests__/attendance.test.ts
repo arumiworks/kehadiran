@@ -1111,8 +1111,8 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
     expect(aggregationCalls).toBe(2);
     expect(entryRunQueryLimit).toBe(20);
 
-    // Measure scan POST latency with 40ms per Firestore call (expected 5 waves ~ 200ms vs 9 sequential ~ 360ms).
-    // Wave 1 (parallel): staff, restoreLock, settings, schoolDay
+    // Measure scan POST latency with 40ms per Firestore call (expected 5 waves ~ 200ms).
+    // Wave 1 (parallel): staff, restoreLock, settings, schoolDay, weeklySchedules, specialSchedules, todayOverride
     // Wave 2: beginTransaction
     // Wave 3: studentNisns/{nisn}
     // Wave 4 (parallel): students/{id}, entries/{id}
@@ -1131,11 +1131,302 @@ describe("Attendance API (/api/attendance) integration & Firestore transactions"
     const elapsedMs = Math.round(performance.now() - t0);
     measuringScan = false;
     expect(scanRes.status).toBe(201);
-    expect(firestoreCallsOnScan).toBe(9);
+    expect(firestoreCallsOnScan).toBe(12);
     expect(elapsedMs).toBeGreaterThanOrEqual(180);
     expect(elapsedMs).toBeLessThan(320);
     console.info(
-      `[ABS-27] scan elapsed=${elapsedMs}ms (9 Firestore calls at 40ms simulated latency, 5 waves); /today aggregationCalls=${aggregationCalls}, limit=${entryRunQueryLimit}`,
+      `[ABS-27] scan elapsed=${elapsedMs}ms (12 Firestore calls at 40ms simulated latency, 5 waves); /today aggregationCalls=${aggregationCalls}, limit=${entryRunQueryLimit}`,
     );
+  });
+
+  it("menolak siswa kelas 9 pada libur tingkat kelas 9 sementara kelas 7 dan 8 tetap bisa dipindai (ADP-P2)", async () => {
+    const dutyHeaders = await makeStaffAuthHeaders({
+      uid: "staff-duty-budi",
+      name: "Budi Santoso, S.Pd.",
+      username: "budi.piket",
+      roles: ["duty_teacher"],
+    });
+    const seededAt = "2026-07-15T01:00:00.000Z";
+    const grade9Student: StudentRecord = {
+      id: "stu-nadia-9a",
+      nisn: "0071234569",
+      nis: "1009",
+      name: "Nadia Kusuma",
+      nameLower: "nadia kusuma",
+      gender: "P",
+      birthDate: "2011-05-11",
+      classId: "2026-2027_9a",
+      className: "9A",
+      academicYear: "2026/2027",
+      active: true,
+      lastAttendanceDate: null,
+      createdAt: seededAt,
+      updatedAt: seededAt,
+      createdBy: "staff-tu-siti",
+      updatedBy: "staff-tu-siti",
+    };
+    putDoc(`classes/2026-2027_9a`, {
+      id: "2026-2027_9a",
+      name: "9A",
+      grade: 9,
+      academicYear: "2026/2027",
+      createdAt: seededAt,
+      updatedAt: seededAt,
+    });
+    putDoc(`students/${grade9Student.id}`, grade9Student as unknown as Record<string, unknown>);
+    putDoc(`studentNisns/${grade9Student.nisn}`, {
+      nisn: grade9Student.nisn,
+      studentId: grade9Student.id,
+      createdAt: seededAt,
+      updatedAt: seededAt,
+    });
+    putDoc("schoolDays/2026-08-17", {
+      date: "2026-08-17",
+      name: "Istirahat Kelas 9",
+      type: "holiday",
+      kind: "school",
+      source: "manual",
+      groupId: "grp-9",
+      scope: "grade",
+      grades: [9],
+      scopedHolidays: [
+        {
+          id: "h-9",
+          name: "Istirahat Kelas 9",
+          kind: "school",
+          scope: "grade",
+          grades: [9],
+        },
+      ],
+      updatedAt: seededAt,
+      updatedBy: "staff-admin-rina",
+    });
+
+    vi.setSystemTime(new Date("2026-08-16T23:55:00.000Z")); // 06:55 WIB
+
+    const qrRes = await app.request(
+      `${ORIGIN}/api/attendance/scans`,
+      {
+        method: "POST",
+        headers: dutyHeaders,
+        body: JSON.stringify({ nisn: "0071234569" }),
+      },
+      env,
+    );
+    expect(qrRes.status).toBe(422);
+    expect(await qrRes.json()).toEqual({
+      code: "SCOPED_HOLIDAY",
+      message: "Istirahat Kelas 9 untuk kelas 9 hari ini.",
+    });
+
+    const manualRes = await app.request(
+      `${ORIGIN}/api/attendance/manual`,
+      {
+        method: "POST",
+        headers: dutyHeaders,
+        body: JSON.stringify({
+          nisn: "0071234569",
+          reason: "Datang mengambil buku pelajaran.",
+        }),
+      },
+      env,
+    );
+    expect(manualRes.status).toBe(422);
+    expect(await manualRes.json()).toEqual({
+      code: "SCOPED_HOLIDAY",
+      message: "Istirahat Kelas 9 untuk kelas 9 hari ini.",
+    });
+
+    // Grade 7 (Aisyah) and Grade 8 (Dimas) scan normally
+    for (const nisn of ["0091234561", "0081234564"]) {
+      const okRes = await app.request(
+        `${ORIGIN}/api/attendance/scans`,
+        {
+          method: "POST",
+          headers: dutyHeaders,
+          body: JSON.stringify({ nisn }),
+        },
+        env,
+      );
+      expect(okRes.status).toBe(201);
+    }
+  });
+
+  it("menolak QR di luar jendela jam mingguan tetapi tetap mengizinkan input manual setelah tutup (BR-KOR-02)", async () => {
+    const dutyHeaders = await makeStaffAuthHeaders({
+      uid: "staff-duty-budi",
+      name: "Budi Santoso, S.Pd.",
+      username: "budi.piket",
+      roles: ["duty_teacher"],
+    });
+    putDoc("weeklySchedules/w-2026-07", {
+      id: "w-2026-07",
+      effectiveFrom: "2026-07-13",
+      days: {
+        mon: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "06:45",
+          lateToleranceMinutes: 15,
+          closeScanTime: "08:00",
+        },
+        tue: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        wed: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        thu: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        fri: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        sat: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        sun: { isSchoolDay: false },
+      },
+      createdBy: "staff-admin-rina",
+      createdAt: "2026-07-01T00:00:00.000Z",
+    });
+
+    // 05:55 WIB (22:55 UTC prev day) -> SCAN_NOT_OPEN
+    vi.setSystemTime(new Date("2026-08-16T22:55:00.000Z"));
+    const earlyHeaders = await makeStaffAuthHeaders({
+      uid: "staff-duty-budi",
+      name: "Budi Santoso, S.Pd.",
+      username: "budi.piket",
+      roles: ["duty_teacher"],
+    });
+    const earlyRes = await app.request(
+      `${ORIGIN}/api/attendance/scans`,
+      {
+        method: "POST",
+        headers: earlyHeaders,
+        body: JSON.stringify({ nisn: "0091234561" }),
+      },
+      env,
+    );
+    expect(earlyRes.status).toBe(422);
+    expect(await earlyRes.json()).toEqual({
+      code: "SCAN_NOT_OPEN",
+      message: "Scan masuk dibuka pukul 06.00.",
+    });
+
+    // 08:00 WIB (01:00 UTC) -> SCAN_CLOSED for QR
+    vi.setSystemTime(new Date("2026-08-17T01:00:00.000Z"));
+    const closedRes = await app.request(
+      `${ORIGIN}/api/attendance/scans`,
+      {
+        method: "POST",
+        headers: dutyHeaders,
+        body: JSON.stringify({ nisn: "0091234561" }),
+      },
+      env,
+    );
+    expect(closedRes.status).toBe(422);
+    expect(await closedRes.json()).toEqual({
+      code: "SCAN_CLOSED",
+      message: "Sesi masuk sudah ditutup. Catat lewat input manual jika siswa baru tiba.",
+    });
+
+    // Manual entry after close succeeds as late (BR-KOR-02)
+    const manualLateRes = await app.request(
+      `${ORIGIN}/api/attendance/manual`,
+      {
+        method: "POST",
+        headers: dutyHeaders,
+        body: JSON.stringify({
+          nisn: "0091234561",
+          reason: "Siswa baru tiba dari dokter gigi.",
+        }),
+      },
+      env,
+    );
+    expect(manualLateRes.status).toBe(201);
+    const manualBody = (await manualLateRes.json()) as AttendanceRecordResult;
+    expect(manualBody.entry.status).toBe("late");
+    expect(manualBody.entry.arrivalTime).toBe("08:00");
+    expect(manualBody.entry.lateThresholdTime).toBe("07:00");
+  });
+
+  it("menerapkan todayOverride untuk batas tepat waktu hari ini tanpa mengubah tanggal lain (ADP-P2)", async () => {
+    const dutyHeaders = await makeStaffAuthHeaders({
+      uid: "staff-duty-budi",
+      name: "Budi Santoso, S.Pd.",
+      username: "budi.piket",
+      roles: ["duty_teacher"],
+    });
+    putDoc("todayScheduleOverrides/2026-08-17", {
+      date: "2026-08-17",
+      openScanTime: "06:00",
+      arrivalStartTime: "07:15",
+      lateToleranceMinutes: 15,
+      closeScanTime: "09:00",
+      reason: "Cuaca hujan deras di pagi hari.",
+      actorUid: "staff-duty-budi",
+      actorName: "Budi Santoso, S.Pd.",
+      actorRole: "duty_teacher",
+      updatedAt: "2026-08-16T23:00:00.000Z",
+    });
+
+    // 07:25 WIB on 2026-08-17 -> present (cutoff is 07:30)
+    vi.setSystemTime(new Date("2026-08-17T00:25:00.000Z"));
+    const todayScanRes = await app.request(
+      `${ORIGIN}/api/attendance/scans`,
+      {
+        method: "POST",
+        headers: dutyHeaders,
+        body: JSON.stringify({ nisn: "0091234561" }),
+      },
+      env,
+    );
+    expect(todayScanRes.status).toBe(201);
+    const todayScanBody = (await todayScanRes.json()) as AttendanceRecordResult;
+    expect(todayScanBody.entry.status).toBe("present");
+    expect(todayScanBody.entry.lateThresholdTime).toBe("07:30");
+
+    // 07:25 WIB on 2026-08-18 -> late (cutoff reverts to legacy 07:00)
+    vi.setSystemTime(new Date("2026-08-18T00:25:00.000Z"));
+    const nextDayHeaders = await makeStaffAuthHeaders({
+      uid: "staff-duty-budi",
+      name: "Budi Santoso, S.Pd.",
+      username: "budi.piket",
+      roles: ["duty_teacher"],
+    });
+    const nextDayScanRes = await app.request(
+      `${ORIGIN}/api/attendance/scans`,
+      {
+        method: "POST",
+        headers: nextDayHeaders,
+        body: JSON.stringify({ nisn: "0091234561" }),
+      },
+      env,
+    );
+    expect(nextDayScanRes.status).toBe(201);
+    const nextDayScanBody = (await nextDayScanRes.json()) as AttendanceRecordResult;
+    expect(nextDayScanBody.entry.status).toBe("late");
+    expect(nextDayScanBody.entry.lateThresholdTime).toBe("07:00");
   });
 });

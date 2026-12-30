@@ -4,7 +4,6 @@ import {
   dateKeyToWeekday,
   inclusiveDayCount,
   listDateKeysInclusive,
-  resolveSchoolDayState,
 } from "../../shared/calendar.ts";
 import { hasSchoolWideReportsByRole, type StaffRole, WEEKDAY_LABELS } from "../../shared/domain.ts";
 import {
@@ -21,7 +20,11 @@ import type {
 import { REPORT_MAX_RANGE_DAYS } from "../../shared/reports.ts";
 import type { HomeroomAssignment, SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
 import type { ClassRecord, SortDirection } from "../../shared/students.ts";
-import { resolveSchoolClock } from "./attendance-store.ts";
+import {
+  loadScheduleSources,
+  resolveScheduleForDateFromSources,
+  resolveSchoolClock,
+} from "./attendance-store.ts";
 import { getOrCreateDailySummary } from "./attendance-summary.ts";
 import type { FirestoreClient } from "./firestore.ts";
 import { loadSchoolDaysInRange } from "./school-calendar.ts";
@@ -362,9 +365,10 @@ export async function buildAttendanceReport(options: {
     ? []
     : await loadStaffHomeroomAssignments(firestore, settings.academicYear, staff.uid);
 
-  const [classes, schoolDaysByDate] = await Promise.all([
+  const [classes, schoolDaysByDate, scheduleSources] = await Promise.all([
     loadClassesForAcademicYear(firestore, settings.academicYear),
     loadSchoolDaysInRange(firestore, range.fromDate, range.toDate),
+    loadScheduleSources(firestore, { todayOverrideDateKey: todayClock.dateKey }),
   ]);
 
   let studentsPromise: ReturnType<typeof loadStudentsForAcademicYear> | null = null;
@@ -426,19 +430,21 @@ export async function buildAttendanceReport(options: {
 
     const weekday = dateKeyToWeekday(dateKey);
     const schoolDay = schoolDaysByDate.get(dateKey) ?? null;
-    const dayStatus = resolveSchoolDayState({
+    const effectiveSchedule = resolveScheduleForDateFromSources({
       dateKey,
+      todayDateKey: todayClock.dateKey,
       weekday,
-      effectiveDays: settings.effectiveDays,
+      settings,
       schoolDay,
+      sources: scheduleSources,
     });
 
-    if (!dayStatus.isSchoolDay && dayStatus.closedReasonType) {
+    if (!effectiveSchedule.isSchoolDay && effectiveSchedule.closedReasonType) {
       closedDays.push({
         dateKey,
-        reasonType: dayStatus.closedReasonType,
-        name: dayStatus.holidayName ?? `Hari ${WEEKDAY_LABELS[weekday]} bukan hari sekolah`,
-        kind: dayStatus.holidayKind,
+        reasonType: effectiveSchedule.closedReasonType,
+        name: effectiveSchedule.holidayName ?? `Hari ${WEEKDAY_LABELS[weekday]} bukan hari sekolah`,
+        kind: effectiveSchedule.holidayKind,
       });
     }
 
@@ -452,10 +458,11 @@ export async function buildAttendanceReport(options: {
         classes,
         loadStudents: loadStudentsLazy,
         schoolDay,
+        scheduleSources,
       },
     });
 
-    if (!dayStatus.isSchoolDay && summary.classes.length === 0) {
+    if (!effectiveSchedule.isSchoolDay && summary.classes.length === 0) {
       continue;
     }
 

@@ -66,6 +66,7 @@ export const ROLE_CAPABILITY_GROUPS = {
   manageStudents: ["admin", "tu"] as const satisfies readonly StaffRole[],
   manageAdmin: ["admin"] as const satisfies readonly StaffRole[],
   restoreBackup: ["admin"] as const satisfies readonly StaffRole[],
+  overrideTodaySchedule: ["admin", "duty_teacher"] as const satisfies readonly StaffRole[],
 } as const;
 
 export function hasAnyStaffRole(
@@ -123,6 +124,10 @@ export function canRestoreBackupByRole(roles: readonly StaffRole[]): boolean {
   return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.restoreBackup);
 }
 
+export function canOverrideTodayScheduleByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.overrideTodaySchedule);
+}
+
 export interface RoleCapabilities {
   canScan: boolean;
   canViewAttendance: boolean;
@@ -136,6 +141,7 @@ export interface RoleCapabilities {
   canManageStudents: boolean;
   canManageAdmin: boolean;
   canRestoreBackup: boolean;
+  canOverrideTodaySchedule: boolean;
 }
 
 export function getRoleCapabilities(roles: readonly StaffRole[]): RoleCapabilities {
@@ -152,6 +158,7 @@ export function getRoleCapabilities(roles: readonly StaffRole[]): RoleCapabiliti
     canManageStudents: canManageStudentsByRole(roles),
     canManageAdmin: canManageAdminByRole(roles),
     canRestoreBackup: canRestoreBackupByRole(roles),
+    canOverrideTodaySchedule: canOverrideTodayScheduleByRole(roles),
   };
 }
 
@@ -300,6 +307,72 @@ export const BackupIdSchema = z
     "Kode cadangan tidak dikenali.",
   );
 
+export const SCHOOL_GRADES = [7, 8, 9] as const;
+export const SchoolGradeSchema = z.union([z.literal(7), z.literal(8), z.literal(9)]);
+export type SchoolGrade = z.infer<typeof SchoolGradeSchema>;
+
+export const SCHOOL_GRADE_LABELS: Record<SchoolGrade, string> = {
+  7: "Kelas 7",
+  8: "Kelas 8",
+  9: "Kelas 9",
+};
+
+/**
+ * Infers grade level (7, 8, or 9) from an Arabic or Roman class name such as "7A", "Kelas 8 B", or "IX-C".
+ */
+export function inferGradeFromClassName(className: string): SchoolGrade | null {
+  const cleaned = className
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/^kelas\s+/i, "");
+  if (!cleaned) {
+    return null;
+  }
+
+  const arabicMatch = /^([789])(?:[^0-9]|$)/.exec(cleaned);
+  if (arabicMatch?.[1]) {
+    const grade = Number(arabicMatch[1]);
+    if (grade === 7 || grade === 8 || grade === 9) {
+      return grade;
+    }
+  }
+
+  const romanMatch = /^(VIII|VII|IX)(?:[^IVX]|$)/i.exec(cleaned);
+  if (romanMatch?.[1]) {
+    const token = romanMatch[1].toUpperCase();
+    if (token === "VII") {
+      return 7;
+    }
+    if (token === "VIII") {
+      return 8;
+    }
+    if (token === "IX") {
+      return 9;
+    }
+  }
+
+  return null;
+}
+
+export function normalizeClassGrade(rawGrade: unknown, className: string): SchoolGrade | null {
+  if (rawGrade === 7 || rawGrade === 8 || rawGrade === 9) {
+    return rawGrade;
+  }
+  if (typeof rawGrade === "string") {
+    const trimmed = rawGrade.trim();
+    if (trimmed === "7") {
+      return 7;
+    }
+    if (trimmed === "8") {
+      return 8;
+    }
+    if (trimmed === "9") {
+      return 9;
+    }
+  }
+  return inferGradeFromClassName(className);
+}
+
 export const BackupCountsSchema = z.object({
   staff: z.number().int().nonnegative(),
   students: z.number().int().nonnegative(),
@@ -307,6 +380,9 @@ export const BackupCountsSchema = z.object({
   classAssignments: z.number().int().nonnegative(),
   holidays: z.number().int().nonnegative(),
   schoolYears: z.number().int().nonnegative().optional(),
+  weeklySchedules: z.number().int().nonnegative().optional(),
+  specialSchedules: z.number().int().nonnegative().optional(),
+  todayScheduleOverrides: z.number().int().nonnegative().optional(),
   attendanceEntries: z.number().int().nonnegative(),
   attendanceChanges: z.number().int().nonnegative(),
   photos: z.number().int().nonnegative().optional(),

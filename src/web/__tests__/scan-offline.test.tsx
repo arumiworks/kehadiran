@@ -44,6 +44,15 @@ const BASE_ROSTER: AttendanceRosterResponse = {
   academicYear: "2026/2027",
   schoolName: "SMP Negeri 1 Dawe Kudus",
   lateThresholdTime: "07:00",
+  openScanTime: "06:00",
+  arrivalStartTime: "07:00",
+  lateToleranceMinutes: 0,
+  lateCutoff: "07:00",
+  closeScanTime: "08:00",
+  scheduleSource: "weekly",
+  scheduleName: "Pola normal",
+  hasTodayOverride: false,
+  scopedHolidays: [],
   isSchoolDay: true,
   closedReasonType: null,
   closedReasonMessage: null,
@@ -55,6 +64,7 @@ const BASE_ROSTER: AttendanceRosterResponse = {
       name: "Aisyah Putri Ramadhani",
       classId: "2026-2027_7a",
       className: "7A",
+      grade: 7,
       recordedStatus: null,
       recordedArrivalTime: null,
       recordedSource: null,
@@ -65,6 +75,7 @@ const BASE_ROSTER: AttendanceRosterResponse = {
       name: "Bima Adi Nugraha",
       classId: "2026-2027_7a",
       className: "7A",
+      grade: 7,
       recordedStatus: null,
       recordedArrivalTime: null,
       recordedSource: null,
@@ -558,5 +569,100 @@ describe("Local-first /scan queue and sync UI (ABS-28)", () => {
       reason: "Kartu tertinggal di tas",
       schoolDateKey: "2026-07-15",
     });
+  });
+
+  it("rejects Grade 9 student locally on scoped holiday while queueing Grade 7 normally", async () => {
+    const roster = structuredClone(BASE_ROSTER);
+    roster.scopedHolidays = [
+      {
+        id: "g9-ujian",
+        name: "Belajar di rumah",
+        kind: "school",
+        scope: "grade",
+        grades: [9],
+      },
+    ];
+    roster.students.push({
+      id: "student-9",
+      nisn: "0091234569",
+      name: "Citra Lestari",
+      classId: "2026-2027_9a",
+      className: "9A",
+      grade: 9,
+      recordedStatus: null,
+      recordedArrivalTime: null,
+      recordedSource: null,
+    });
+
+    await saveLocalRoster({
+      roster,
+      clockOffsetMs: 0,
+      savedAtIso: "2026-07-14T23:54:00.000Z",
+    });
+    todayHandler = async () => {
+      throw new TypeError("Offline");
+    };
+    rosterHandler = async () => {
+      throw new TypeError("Offline");
+    };
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+
+    await openScanPage();
+
+    fireEvent.change(screen.getByLabelText("NISN siswa"), { target: { value: "0091234569" } });
+    fireEvent.change(screen.getByLabelText("Alasan"), {
+      target: { value: "Kartu tertinggal di tas" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan kehadiran" }));
+    await screen.findByRole("heading", { name: "Belajar di rumah untuk kelas 9 hari ini." });
+    expect(await listQueueItems()).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText("NISN siswa"), { target: { value: "0091234562" } });
+    fireEvent.change(screen.getByLabelText("Alasan"), {
+      target: { value: "Kartu tertinggal di rumah" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan kehadiran" }));
+    await screen.findByRole("heading", { name: "Bima Adi Nugraha" });
+    const queued = await listQueueItems();
+    expect(queued).toHaveLength(1);
+    expect(queued[0]?.nisn).toBe("0091234562");
+  });
+
+  it("rejects offline QR scan outside scan window without queueing", async () => {
+    vi.setSystemTime(new Date("2026-07-14T22:50:00.000Z")); // 05:50 WIB (before 06:00)
+    const roster = structuredClone(BASE_ROSTER);
+    roster.serverNowIso = "2026-07-14T22:50:00.000Z";
+    roster.serverTimeHHmm = "05:50";
+
+    await saveLocalRoster({
+      roster,
+      clockOffsetMs: 0,
+      savedAtIso: "2026-07-14T22:50:00.000Z",
+    });
+    todayHandler = async () => {
+      throw new TypeError("Offline");
+    };
+    rosterHandler = async () => {
+      throw new TypeError("Offline");
+    };
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+
+    const stream = {
+      getTracks: () => [{ stop: vi.fn(), getSettings: () => ({ deviceId: "cam-1" }) }],
+      getVideoTracks: () => [{ stop: vi.fn(), getSettings: () => ({ deviceId: "cam-1" }) }],
+    } as unknown as MediaStream;
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockResolvedValue(stream),
+        enumerateDevices: vi.fn().mockResolvedValue([]),
+      },
+    });
+
+    await openScanPage();
+    await screen.findByText("Scan masuk dibuka pukul 06.00.");
+    expect(screen.getByRole("button", { name: "Mulai kamera" })).toHaveProperty("disabled", true);
+    expect(await listQueueItems()).toHaveLength(0);
+    expectCleanDom();
   });
 });

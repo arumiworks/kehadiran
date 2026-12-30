@@ -279,6 +279,7 @@ describe("scan-batch worker logic (ABS-28)", () => {
       name: "Aisyah Putri Ramadhani",
       classId: "2026-2027_7a",
       className: "7A",
+      grade: 7,
       recordedStatus: null,
       recordedArrivalTime: null,
       recordedSource: null,
@@ -739,6 +740,331 @@ describe("scan-batch worker logic (ABS-28)", () => {
       clientId: "retry-ok",
       ok: true,
       outcome: "recorded",
+    });
+  });
+
+  it("exposes arrival window, scopedHolidays, and stored class grade on roster (ADP-P2)", async () => {
+    const seededAt = "2026-07-15T01:00:00.000Z";
+    docs.set("classes/2026-2027_7a", {
+      id: "2026-2027_7a",
+      name: "7A",
+      grade: 8, // explicit stored grade takes precedence over inferred "7"
+      academicYear: "2026/2027",
+      createdAt: seededAt,
+      updatedAt: seededAt,
+    });
+    docs.set("weeklySchedules/w-2026-07", {
+      id: "w-2026-07",
+      effectiveFrom: "2026-07-13",
+      days: {
+        mon: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "06:45",
+          lateToleranceMinutes: 15,
+          closeScanTime: "08:00",
+        },
+        tue: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        wed: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        thu: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        fri: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        sat: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        sun: { isSchoolDay: false },
+      },
+      createdBy: "admin-1",
+      createdAt: seededAt,
+    });
+    docs.set("schoolDays/2026-08-17", {
+      date: "2026-08-17",
+      name: "Persiapan Ujian Kelas 9",
+      type: "holiday",
+      kind: "school",
+      source: "manual",
+      groupId: "grp-9",
+      scope: "grade",
+      grades: [9],
+      scopedHolidays: [
+        {
+          id: "h-9",
+          name: "Persiapan Ujian Kelas 9",
+          kind: "school",
+          scope: "grade",
+          grades: [9],
+        },
+      ],
+      updatedAt: seededAt,
+      updatedBy: "admin-1",
+    });
+
+    const roster = await getAttendanceRoster(firestore, serverNow);
+    expect(roster.scheduleSource).toBe("weekly");
+    expect(roster.openScanTime).toBe("06:00");
+    expect(roster.arrivalStartTime).toBe("06:45");
+    expect(roster.lateToleranceMinutes).toBe(15);
+    expect(roster.lateCutoff).toBe("07:00");
+    expect(roster.closeScanTime).toBe("08:00");
+    expect(roster.lateThresholdTime).toBe("07:00");
+    expect(roster.isSchoolDay).toBe(true);
+    expect(roster.scopedHolidays).toEqual([
+      {
+        id: "h-9",
+        name: "Persiapan Ujian Kelas 9",
+        kind: "school",
+        scope: "grade",
+        grades: [9],
+      },
+    ]);
+    expect(roster.students[0]?.grade).toBe(8);
+  });
+
+  it("evaluates offline batch window using device capture time and rejects Grade 9 holiday while allowing Grade 7 (ADP-P2)", async () => {
+    const seededAt = "2026-07-15T01:00:00.000Z";
+    seedStudent({
+      id: "stu-raka-9a",
+      nisn: "0071234569",
+      nis: "1009",
+      name: "Raka Pratama",
+      nameLower: "raka pratama",
+      gender: "L",
+      birthDate: "2011-04-02",
+      classId: "2026-2027_9a",
+      className: "9A",
+      academicYear: "2026/2027",
+      active: true,
+      lastAttendanceDate: null,
+      createdAt: seededAt,
+      updatedAt: seededAt,
+      createdBy: "tu-1",
+      updatedBy: "tu-1",
+    });
+    docs.set("classes/2026-2027_9a", {
+      id: "2026-2027_9a",
+      name: "9A",
+      grade: 9,
+      academicYear: "2026/2027",
+      createdAt: seededAt,
+      updatedAt: seededAt,
+    });
+    docs.set("weeklySchedules/w-2026-07", {
+      id: "w-2026-07",
+      effectiveFrom: "2026-07-13",
+      days: {
+        mon: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "06:45",
+          lateToleranceMinutes: 15,
+          closeScanTime: "08:00",
+        },
+        tue: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        wed: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        thu: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        fri: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        sat: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        sun: { isSchoolDay: false },
+      },
+      createdBy: "admin-1",
+      createdAt: seededAt,
+    });
+    docs.set("schoolDays/2026-08-17", {
+      date: "2026-08-17",
+      name: "Istirahat Kelas 9",
+      type: "holiday",
+      kind: "school",
+      source: "manual",
+      groupId: "grp-9",
+      scope: "grade",
+      grades: [9],
+      scopedHolidays: [
+        {
+          id: "h-9",
+          name: "Istirahat Kelas 9",
+          kind: "school",
+          scope: "grade",
+          grades: [9],
+        },
+      ],
+      updatedAt: seededAt,
+      updatedBy: "admin-1",
+    });
+
+    // Server syncs AFTER close at 09:00 WIB (02:00 UTC)
+    const afterCloseSyncNow = new Date("2026-08-17T02:00:00.000Z");
+    const out = await recordAttendanceBatch({
+      firestore,
+      actor,
+      now: afterCloseSyncNow,
+      items: [
+        {
+          clientId: "inside-window",
+          nisn: "0091234561",
+          source: "qr_scan",
+          reason: null,
+          // 06:55 WIB (inside [06:00, 08:00))
+          scannedAtIso: "2026-08-16T23:55:00.000Z",
+          schoolDateKey: "2026-08-17",
+        },
+        {
+          clientId: "before-open",
+          nisn: "0091234562",
+          source: "qr_scan",
+          reason: null,
+          // 05:50 WIB
+          scannedAtIso: "2026-08-16T22:50:00.000Z",
+          schoolDateKey: "2026-08-17",
+        },
+        {
+          clientId: "after-close",
+          nisn: "0091234562",
+          source: "qr_scan",
+          reason: null,
+          // 08:05 WIB
+          scannedAtIso: "2026-08-17T01:05:00.000Z",
+          schoolDateKey: "2026-08-17",
+        },
+        {
+          clientId: "grade-9-holiday",
+          nisn: "0071234569",
+          source: "qr_scan",
+          reason: null,
+          // 06:55 WIB
+          scannedAtIso: "2026-08-16T23:55:00.000Z",
+          schoolDateKey: "2026-08-17",
+        },
+      ],
+    });
+
+    expect(out.anyRecorded).toBe(true);
+    expect(out.response.results).toEqual([
+      expect.objectContaining({
+        clientId: "inside-window",
+        ok: true,
+        outcome: "recorded",
+        entry: expect.objectContaining({ status: "present", arrivalTime: "06:55" }),
+      }),
+      {
+        clientId: "before-open",
+        ok: false,
+        code: "SCAN_NOT_OPEN",
+        message: "Scan masuk dibuka pukul 06.00.",
+      },
+      {
+        clientId: "after-close",
+        ok: false,
+        code: "SCAN_CLOSED",
+        message: "Sesi masuk sudah ditutup. Catat lewat input manual jika siswa baru tiba.",
+      },
+      {
+        clientId: "grade-9-holiday",
+        ok: false,
+        code: "SCOPED_HOLIDAY",
+        message: "Istirahat Kelas 9 untuk kelas 9 hari ini.",
+      },
+    ]);
+  });
+
+  it("scores offline batch scans using authoritative server todayOverride cutoff (BR-JAM-07)", async () => {
+    // Device thought cutoff was 07:00 (making 07:10 late), but server has todayOverride cutoff 07:30.
+    docs.set("todayScheduleOverrides/2026-08-17", {
+      date: "2026-08-17",
+      openScanTime: "06:00",
+      arrivalStartTime: "07:15",
+      lateToleranceMinutes: 15,
+      closeScanTime: "09:00",
+      reason: "Penyesuaian jam masuk karena hujan lebat.",
+      actorUid: actor.uid,
+      actorName: actor.name,
+      actorRole: "duty_teacher",
+      updatedAt: "2026-08-16T23:00:00.000Z",
+    });
+
+    const out = await recordAttendanceBatch({
+      firestore,
+      actor,
+      now: serverNow,
+      items: [
+        {
+          clientId: "override-present",
+          nisn: "0091234561",
+          source: "qr_scan",
+          reason: null,
+          // 07:10 WIB -> present under server cutoff 07:30
+          scannedAtIso: "2026-08-17T00:10:00.000Z",
+          schoolDateKey: "2026-08-17",
+        },
+      ],
+    });
+
+    expect(out.anyRecorded).toBe(true);
+    expect(out.response.results[0]).toMatchObject({
+      clientId: "override-present",
+      ok: true,
+      outcome: "recorded",
+      entry: {
+        status: "present",
+        arrivalTime: "07:10",
+        lateThresholdTime: "07:30",
+      },
     });
   });
 });

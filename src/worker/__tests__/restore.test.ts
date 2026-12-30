@@ -1321,4 +1321,305 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
     expect(staffBody.staff.find((s) => s.uid === "staff-admin-rina")?.nip).toBeNull();
     expect(readDoc<StudentRecord>("students/stu-aisyah")?.name).toBe("Aisyah Putri Ramadhani");
   });
+
+  it("mencadangkan dan memulihkan jadwal mingguan, jadwal khusus, perubahan jam hari ini, libur berskala, dan classes.grade (ADP-P2)", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    // Seed legacy class without explicit grade -> backup snapshot should normalize grade: 7
+    putDoc("classes/2026-2027_7a", {
+      id: "2026-2027_7a",
+      name: "7A",
+      academicYear: "2026/2027",
+      createdAt: "2026-07-15T01:00:00.000Z",
+      updatedAt: "2026-07-15T01:00:00.000Z",
+    });
+
+    putDoc("weeklySchedules/weekly-2026-07-13-abc123", {
+      id: "weekly-2026-07-13-abc123",
+      effectiveFrom: "2026-07-13",
+      days: {
+        mon: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "06:45",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        tue: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        wed: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        thu: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        fri: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        sat: {
+          isSchoolDay: true,
+          openScanTime: "06:00",
+          arrivalStartTime: "07:00",
+          lateToleranceMinutes: 0,
+          closeScanTime: "08:00",
+        },
+        sun: { isSchoolDay: false },
+      },
+      note: "Pola semester ganjil",
+      createdBy: "staff-admin-rina",
+      createdAt: "2026-07-13T00:00:00.000Z",
+    });
+
+    putDoc("specialSchedules/special-2026-12-26-xyz789", {
+      id: "special-2026-12-26-xyz789",
+      name: "Pekan Evaluasi",
+      startDate: "2026-12-21",
+      endDate: "2026-12-26",
+      openScanTime: "06:30",
+      arrivalStartTime: "07:30",
+      lateToleranceMinutes: 10,
+      closeScanTime: "09:00",
+      opensNonSchoolDays: false,
+      createdBy: "staff-admin-rina",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+    });
+
+    putDoc("todayScheduleOverrides/2026-12-26", {
+      date: "2026-12-26",
+      openScanTime: "06:00",
+      arrivalStartTime: "07:15",
+      lateToleranceMinutes: 15,
+      closeScanTime: "09:00",
+      reason: "Hujan deras pagi ini di sekitar sekolah.",
+      actorUid: "staff-admin-rina",
+      actorName: "Rina Kusuma, S.Pd.",
+      actorRole: "admin",
+      updatedAt: "2026-12-26T00:10:00.000Z",
+    });
+
+    putDoc("schoolDays/2026-09-10", {
+      date: "2026-09-10",
+      name: "Study tour kelas 9",
+      type: "holiday",
+      kind: "school",
+      source: "manual",
+      groupId: null,
+      customized: true,
+      scope: "grade",
+      grades: [9],
+      scopedHolidays: [
+        {
+          id: "scoped-1",
+          name: "Study tour kelas 9",
+          kind: "school",
+          scope: "grade",
+          grades: [9],
+          source: "manual",
+        },
+        {
+          id: "scoped-2",
+          name: "Perbaikan ruang 7A",
+          kind: "school",
+          scope: "class",
+          classIds: ["2026-2027_7a"],
+          classNames: ["7A"],
+          source: "manual",
+        },
+      ],
+      updatedAt: "2026-09-01T00:00:00.000Z",
+      updatedBy: "staff-admin-rina",
+    });
+
+    const created = await createBackup(adminHeaders);
+    expect(created.backup.counts.weeklySchedules).toBe(1);
+    expect(created.backup.counts.specialSchedules).toBe(1);
+    expect(created.backup.counts.todayScheduleOverrides).toBe(1);
+
+    // Mutate live state
+    docs.delete("weeklySchedules/weekly-2026-07-13-abc123");
+    docs.delete("specialSchedules/special-2026-12-26-xyz789");
+    docs.delete("todayScheduleOverrides/2026-12-26");
+    docs.delete("schoolDays/2026-09-10");
+    putDoc("weeklySchedules/weekly-stale", {
+      id: "weekly-stale",
+      effectiveFrom: "2026-08-01",
+    });
+
+    vi.setSystemTime(new Date("2026-12-26T15:12:00.000Z"));
+    const restoreRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restoreRes.status).toBe(200);
+    const restoreBody = (await restoreRes.json()) as BackupRestoreResponse;
+    expect(restoreBody.counts.weeklySchedules).toBe(1);
+    expect(restoreBody.counts.specialSchedules).toBe(1);
+    expect(restoreBody.counts.todayScheduleOverrides).toBe(1);
+
+    expect(docs.has("weeklySchedules/weekly-stale")).toBe(false);
+    expect(docs.has("weeklySchedules/weekly-2026-07-13-abc123")).toBe(true);
+    expect(docs.has("specialSchedules/special-2026-12-26-xyz789")).toBe(true);
+    expect(readDoc<{ reason: string }>("todayScheduleOverrides/2026-12-26")?.reason).toBe(
+      "Hujan deras pagi ini di sekitar sekolah.",
+    );
+    expect(readDoc<ClassRecord>("classes/2026-2027_7a")?.grade).toBe(7);
+    expect(
+      readDoc<{ scopedHolidays?: unknown[] }>("schoolDays/2026-09-10")?.scopedHolidays,
+    ).toHaveLength(2);
+  });
+
+  it("memulihkan cadangan lama pra-P2 tanpa koleksi jadwal dan menghapus jadwal baru yang tidak ada di cadangan (ADP-P2)", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    // Seed newer P2 schedule docs in live DB
+    putDoc("weeklySchedules/weekly-newer", {
+      id: "weekly-newer",
+      effectiveFrom: "2026-08-01",
+    });
+    putDoc("specialSchedules/special-newer", {
+      id: "special-newer",
+      name: "Jadwal baru",
+    });
+    putDoc("todayScheduleOverrides/2026-12-26", {
+      date: "2026-12-26",
+      reason: "Override baru",
+    });
+
+    const legacyBackupId = "bulanan-2026-08";
+    const legacySnapshot = {
+      settings: {
+        school: {
+          ...DEFAULT_SCHOOL_SETTINGS,
+          schoolName: SCHOOL_NAME,
+        },
+        bootstrap: { completed: true },
+      },
+      schoolDays: [],
+      schoolYears: [],
+      staff: [
+        {
+          id: "staff-admin-rina",
+          uid: "staff-admin-rina",
+          name: "Rina Kusuma, S.Pd.",
+          username: "admin.rina",
+          allowedGoogleEmail: null,
+          hasPassword: true,
+          roles: ["admin"],
+          active: true,
+          createdAt: "2026-07-01T00:00:00.000Z",
+          updatedAt: "2026-07-01T00:00:00.000Z",
+        },
+      ],
+      staffUsernames: [{ id: "admin.rina", uid: "staff-admin-rina" }],
+      classes: [
+        {
+          id: "2026-2027_8b",
+          name: "8B",
+          academicYear: "2026/2027",
+          createdAt: "2026-07-15T01:00:00.000Z",
+          updatedAt: "2026-07-15T01:00:00.000Z",
+        },
+      ],
+      classAssignments: [],
+      students: [],
+      studentNisns: [],
+      staffGoogleEmails: [],
+      attendanceDays: [],
+    };
+    const legacyManifest = {
+      id: legacyBackupId,
+      createdAt: "2026-08-31T15:00:00.000Z",
+      schoolDate: "2026-08-31",
+      trigger: "scheduled",
+      actorUid: null,
+      actorName: null,
+      academicYear: "2026/2027",
+      schoolName: SCHOOL_NAME,
+      counts: {
+        staff: 1,
+        students: 0,
+        classes: 1,
+        classAssignments: 0,
+        holidays: 0,
+        schoolYears: 0,
+        attendanceEntries: 0,
+        attendanceChanges: 0,
+      },
+      files: [
+        { name: "manifest.json", contentType: "application/json; charset=utf-8", bytes: 100 },
+        { name: "snapshot.json", contentType: "application/json; charset=utf-8", bytes: 500 },
+      ],
+    };
+
+    r2Objects.set(`backups/${legacyBackupId}/manifest.json`, {
+      data: new TextEncoder().encode(JSON.stringify(legacyManifest)).buffer,
+      metadata: { contentType: "application/json; charset=utf-8" },
+    });
+    r2Objects.set(`backups/${legacyBackupId}/snapshot.json`, {
+      data: new TextEncoder().encode(JSON.stringify(legacySnapshot)).buffer,
+      metadata: { contentType: "application/json; charset=utf-8" },
+    });
+
+    const previewRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${legacyBackupId}/restore-preview`,
+      { method: "GET", headers: { Cookie: adminHeaders.Cookie ?? "" } },
+      env,
+    );
+    expect(previewRes.status).toBe(200);
+    const previewBody = (await previewRes.json()) as BackupRestorePreview;
+    expect(previewBody.backupCounts.weeklySchedules).toBe(0);
+    expect(previewBody.backupCounts.specialSchedules).toBe(0);
+    expect(previewBody.backupCounts.todayScheduleOverrides).toBe(0);
+    expect(previewBody.currentCounts.weeklySchedules).toBe(1);
+    expect(previewBody.currentCounts.specialSchedules).toBe(1);
+    expect(previewBody.currentCounts.todayScheduleOverrides).toBe(1);
+
+    vi.setSystemTime(new Date("2026-12-26T15:13:00.000Z"));
+    const restoreRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${legacyBackupId}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restoreRes.status).toBe(200);
+    expect(docs.has("weeklySchedules/weekly-newer")).toBe(false);
+    expect(docs.has("specialSchedules/special-newer")).toBe(false);
+    expect(docs.has("todayScheduleOverrides/2026-12-26")).toBe(false);
+    expect(readDoc<ClassRecord>("classes/2026-2027_8b")?.name).toBe("8B");
+  });
 });

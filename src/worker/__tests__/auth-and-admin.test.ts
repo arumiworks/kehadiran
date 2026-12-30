@@ -1531,4 +1531,137 @@ describe("Auth, RBAC, Admin API & R2 Assets integration", () => {
     expect(listBody.staff.find((s) => s.username === "dewi.bk")?.nip).toBe("19880512 201502 2 001");
     expect(listBody.staff.find((s) => s.username === "hendra.wakasek")?.nip).toBeNull();
   });
+
+  it("mengelola jadwal mingguan, jadwal khusus, dan libur berskala kelas/tingkat melalui /api/admin (ADP-P2)", async () => {
+    const admin = await bootstrapAdmin();
+    const adminCookie = formatCookieHeader(admin.cookies);
+    const adminHeaders = {
+      "Content-Type": "application/json",
+      Cookie: adminCookie,
+      "x-csrf-token": admin.body.csrfToken,
+      Origin: ORIGIN,
+    };
+
+    const weeklyRes = await app.request(
+      `${ORIGIN}/api/admin/schedules/weekly`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          effectiveFrom: "2026-07-13",
+          days: {
+            mon: {
+              isSchoolDay: true,
+              openScanTime: "06:00",
+              arrivalStartTime: "06:45",
+              lateToleranceMinutes: 5,
+              closeScanTime: "08:00",
+            },
+            tue: {
+              isSchoolDay: true,
+              openScanTime: "06:00",
+              arrivalStartTime: "07:00",
+              lateToleranceMinutes: 0,
+              closeScanTime: "08:00",
+            },
+            wed: {
+              isSchoolDay: true,
+              openScanTime: "06:00",
+              arrivalStartTime: "07:00",
+              lateToleranceMinutes: 0,
+              closeScanTime: "08:00",
+            },
+            thu: {
+              isSchoolDay: true,
+              openScanTime: "06:00",
+              arrivalStartTime: "07:00",
+              lateToleranceMinutes: 0,
+              closeScanTime: "08:00",
+            },
+            fri: {
+              isSchoolDay: true,
+              openScanTime: "06:00",
+              arrivalStartTime: "07:00",
+              lateToleranceMinutes: 0,
+              closeScanTime: "08:00",
+            },
+            sat: {
+              isSchoolDay: true,
+              openScanTime: "06:00",
+              arrivalStartTime: "07:00",
+              lateToleranceMinutes: 0,
+              closeScanTime: "08:00",
+            },
+            sun: { isSchoolDay: false },
+          },
+          note: "Pola awal tahun ajaran",
+        }),
+      },
+      env,
+    );
+    expect(weeklyRes.status).toBe(201);
+
+    const specialRes = await app.request(
+      `${ORIGIN}/api/admin/schedules/special`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          name: "Pekan MPLS",
+          startDate: "2026-07-13",
+          endDate: "2026-07-15",
+          openScanTime: "06:00",
+          arrivalStartTime: "07:15",
+          lateToleranceMinutes: 10,
+          closeScanTime: "08:30",
+          opensNonSchoolDays: false,
+        }),
+      },
+      env,
+    );
+    expect(specialRes.status).toBe(201);
+    const specialId = ((await specialRes.json()) as { specialSchedule: { id: string } })
+      .specialSchedule.id;
+
+    const listSpecial = await app.request(
+      `${ORIGIN}/api/admin/schedules/special`,
+      { headers: { Cookie: adminCookie } },
+      env,
+    );
+    expect(listSpecial.status).toBe(200);
+    expect((await listSpecial.json()) as { specialSchedules: Array<{ id: string }> }).toMatchObject(
+      {
+        specialSchedules: [{ id: specialId }],
+      },
+    );
+
+    const scopedRes = await app.request(
+      `${ORIGIN}/api/admin/holidays`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          startDate: "2026-09-10",
+          endDate: "2026-09-10",
+          name: "Outbound kelas 8",
+          type: "holiday",
+          kind: "school",
+          scope: "grade",
+          grades: [8],
+        }),
+      },
+      env,
+    );
+    expect(scopedRes.status).toBe(201);
+
+    const gradeHolidays = await app.request(
+      `${ORIGIN}/api/admin/holidays?scope=grade`,
+      { headers: { Cookie: adminCookie } },
+      env,
+    );
+    expect(gradeHolidays.status).toBe(200);
+    expect(await gradeHolidays.json()).toMatchObject({
+      holidays: [{ date: "2026-09-10", scope: "grade", grades: [8] }],
+    });
+  });
 });

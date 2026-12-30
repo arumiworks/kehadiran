@@ -35,6 +35,9 @@ const STUDENT_PHOTO_PREFIX = "students/";
 const RESTORE_COLLECTIONS = [
   "schoolDays",
   "schoolYears",
+  "weeklySchedules",
+  "specialSchedules",
+  "todayScheduleOverrides",
   "staff",
   "staffUsernames",
   "staffGoogleEmails",
@@ -115,6 +118,9 @@ function parseSnapshot(raw: Partial<SchoolBackupSnapshot> | null): SchoolBackupS
     },
     schoolDays: asDocArray(raw.schoolDays),
     schoolYears: asDocArray(raw.schoolYears),
+    weeklySchedules: asDocArray(raw.weeklySchedules),
+    specialSchedules: asDocArray(raw.specialSchedules),
+    todayScheduleOverrides: asDocArray(raw.todayScheduleOverrides),
     staff: asDocArray(raw.staff),
     staffUsernames: asDocArray(raw.staffUsernames),
     classes: asDocArray(raw.classes),
@@ -143,6 +149,9 @@ function countsFromSnapshot(snapshot: SchoolBackupSnapshot, photos = 0): BackupC
     classAssignments: snapshot.classAssignments.length,
     holidays: snapshot.schoolDays.filter((day) => day.type === "holiday").length,
     schoolYears: snapshot.schoolYears.length,
+    weeklySchedules: snapshot.weeklySchedules.length,
+    specialSchedules: snapshot.specialSchedules.length,
+    todayScheduleOverrides: snapshot.todayScheduleOverrides.length,
     attendanceEntries,
     attendanceChanges,
     photos,
@@ -263,6 +272,21 @@ function collectSnapshotWrites(
       ...stripSnapshotMeta(schoolYear),
       id: schoolYear.id,
     });
+  }
+  for (const weekly of snapshot.weeklySchedules) {
+    remember(`weeklySchedules/${weekly.id}`, {
+      ...stripSnapshotMeta(weekly),
+      id: weekly.id,
+    });
+  }
+  for (const special of snapshot.specialSchedules) {
+    remember(`specialSchedules/${special.id}`, {
+      ...stripSnapshotMeta(special),
+      id: special.id,
+    });
+  }
+  for (const override of snapshot.todayScheduleOverrides) {
+    remember(`todayScheduleOverrides/${override.id}`, stripSnapshotMeta(override));
   }
   for (const person of snapshot.staff) {
     remember(`staff/${person.id}`, stripSnapshotMeta(person));

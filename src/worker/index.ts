@@ -14,6 +14,7 @@ import { dashboardRoutes } from "./routes/dashboard.ts";
 import { exportsRoutes } from "./routes/exports.ts";
 import { meRoutes } from "./routes/me.ts";
 import { reportsRoutes } from "./routes/reports.ts";
+import { scheduleRoutes } from "./routes/schedule.ts";
 import { studentsRoutes } from "./routes/students.ts";
 
 const app = new Hono<WorkerAppEnv>()
@@ -32,6 +33,7 @@ const app = new Hono<WorkerAppEnv>()
   .route("/auth", authRoutes)
   .route("/me", meRoutes)
   .route("/dashboard", dashboardRoutes)
+  .route("/schedule", scheduleRoutes)
   .route("/admin/backups", backupsRoutes)
   .route("/admin", adminRoutes)
   .route("/assets", assetsRoutes)

@@ -5,12 +5,15 @@ import {
   AttendanceEntryRecordSchema,
   AttendanceRecordOutcomeSchema,
 } from "./attendance.ts";
+import { ScopedHolidayItemSchema } from "./calendar.ts";
 import {
   AttendanceSourceSchema,
   AttendanceStatusSchema,
   NisnSchema,
+  SchoolGradeSchema,
   WeekdaySchema,
 } from "./domain.ts";
+import { MAX_LATE_TOLERANCE_MINUTES, ScheduleSourceSchema } from "./schedule.ts";
 import { AcademicYearSchema, DateKeySchema, TimeHHmmSchema } from "./schemas.ts";
 
 export const ATTENDANCE_BATCH_MAX_ITEMS = 25;
@@ -22,6 +25,7 @@ export const AttendanceRosterStudentSchema = z.object({
   name: z.string().min(1),
   classId: z.string().min(1),
   className: z.string().min(1),
+  grade: SchoolGradeSchema.nullable().optional(),
   recordedStatus: AttendanceStatusSchema.nullable(),
   recordedArrivalTime: TimeHHmmSchema.nullable(),
   recordedSource: AttendanceSourceSchema.nullable(),
@@ -58,6 +62,15 @@ export const AttendanceRosterResponseSchema = z.object({
   academicYear: AcademicYearSchema,
   schoolName: z.string().min(1),
   lateThresholdTime: TimeHHmmSchema,
+  openScanTime: TimeHHmmSchema.optional(),
+  arrivalStartTime: TimeHHmmSchema.optional(),
+  lateToleranceMinutes: z.number().int().min(0).max(MAX_LATE_TOLERANCE_MINUTES).optional(),
+  lateCutoff: TimeHHmmSchema.optional(),
+  closeScanTime: TimeHHmmSchema.optional(),
+  scheduleSource: ScheduleSourceSchema.optional(),
+  scheduleName: z.string().nullable().optional(),
+  hasTodayOverride: z.boolean().optional(),
+  scopedHolidays: z.array(ScopedHolidayItemSchema).optional(),
   isSchoolDay: z.boolean(),
   closedReasonType: AttendanceClosedReasonTypeSchema.nullable(),
   closedReasonMessage: z.string().nullable(),

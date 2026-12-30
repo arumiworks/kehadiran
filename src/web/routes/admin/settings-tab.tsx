@@ -52,10 +52,7 @@ const RETENTION_POLICY_NOTE =
 const EMPTY_SCHOOL_YEARS: SchoolYearRecord[] = [];
 
 async function fetchSchoolYears(): Promise<SchoolYearRecord[]> {
-  const response = await fetch("/api/admin/school-years", {
-    method: "GET",
-    credentials: "include",
-  });
+  const response = await apiClient.api.admin["school-years"].$get();
   if (!response.ok) {
     throw new Error(
       await readApiErrorMessage(response, "Daftar tahun ajaran gagal dimuat. Coba lagi."),
@@ -66,16 +63,7 @@ async function fetchSchoolYears(): Promise<SchoolYearRecord[]> {
 }
 
 async function createSchoolYearRequest(input: CreateSchoolYearInput): Promise<SchoolYearRecord> {
-  const csrf = readCsrfToken();
-  const response = await fetch("/api/admin/school-years", {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(csrf ? { "x-csrf-token": csrf } : {}),
-    },
-    body: JSON.stringify(input),
-  });
+  const response = await apiClient.api.admin["school-years"].$post({ json: input });
   if (!response.ok) {
     throw new Error(
       await readApiErrorMessage(response, "Tahun ajaran belum ditambahkan. Coba lagi."),
@@ -89,15 +77,9 @@ async function updateSchoolYearRequest(
   id: string,
   input: UpdateSchoolYearInput,
 ): Promise<SchoolYearRecord> {
-  const csrf = readCsrfToken();
-  const response = await fetch(`/api/admin/school-years/${encodeURIComponent(id)}`, {
-    method: "PATCH",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(csrf ? { "x-csrf-token": csrf } : {}),
-    },
-    body: JSON.stringify(input),
+  const response = await apiClient.api.admin["school-years"][":id"].$patch({
+    param: { id },
+    json: input,
   });
   if (!response.ok) {
     throw new Error(

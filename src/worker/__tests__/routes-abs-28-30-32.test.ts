@@ -407,4 +407,130 @@ describe("Mounted routes integration for ABS-28, ABS-30, and ABS-32", () => {
     expect(bulkBody.recorded).toHaveLength(0);
     expect(bulkBody.skippedAlreadyRecorded).toEqual(["stu-1"]);
   });
+
+  it("excludes Grade 9 from /api/attendance, /api/dashboard, /api/reports/attendance and rejects POST /absence on a Grade 9 holiday (ADP-P2)", async () => {
+    const adminHeaders = await authHeaders("admin-p2", ["admin"]);
+    const seededAt = "2026-07-15T00:00:00.000Z";
+    putDoc("classes/2026-2027_9a", {
+      id: "2026-2027_9a",
+      name: "9A",
+      grade: 9,
+      academicYear: "2026/2027",
+      createdAt: seededAt,
+      updatedAt: seededAt,
+    });
+    const grade9Student: StudentRecord = {
+      id: "stu-9a",
+      nisn: "0071234569",
+      nis: "1009",
+      name: "Raka Pratama",
+      nameLower: "raka pratama",
+      gender: "L",
+      birthDate: "2011-03-10",
+      classId: "2026-2027_9a",
+      className: "9A",
+      academicYear: "2026/2027",
+      active: true,
+      lastAttendanceDate: null,
+      createdAt: seededAt,
+      updatedAt: seededAt,
+      createdBy: "admin-1",
+      updatedBy: "admin-1",
+    };
+    putDoc(`students/${grade9Student.id}`, grade9Student as unknown as Record<string, unknown>);
+    putDoc("schoolDays/2026-08-17", {
+      date: "2026-08-17",
+      name: "Libur Persiapan Ujian",
+      type: "holiday",
+      kind: "school",
+      source: "manual",
+      groupId: "grp-9",
+      scope: "grade",
+      grades: [9],
+      scopedHolidays: [
+        {
+          id: "h-9",
+          name: "Libur Persiapan Ujian",
+          kind: "school",
+          scope: "grade",
+          grades: [9],
+        },
+      ],
+      updatedAt: seededAt,
+      updatedBy: "admin-1",
+    });
+
+    // /api/attendance omits Grade 9 unrecorded row while keeping Grade 7
+    const listRes = await app.request(
+      `${ORIGIN}/api/attendance?dateKey=2026-08-17`,
+      { headers: adminHeaders },
+      env,
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as {
+      rows: Array<{ studentId: string }>;
+      unrecordedCount: number;
+      dayStatus?: { isSchoolDay: boolean };
+    };
+    expect(listBody.dayStatus?.isSchoolDay).toBe(true);
+    expect(listBody.rows.map((row) => row.studentId)).toEqual(["stu-1"]);
+    expect(listBody.unrecordedCount).toBe(1);
+
+    // /api/dashboard excludes Grade 9 from denominators
+    const dashRes = await app.request(`${ORIGIN}/api/dashboard`, { headers: adminHeaders }, env);
+    expect(dashRes.status).toBe(200);
+    const dashBody = (await dashRes.json()) as {
+      isSchoolDay: boolean;
+      today: { activeStudents: number; unrecorded: number };
+      classesToday: Array<{ classId: string }>;
+    };
+    expect(dashBody.isSchoolDay).toBe(true);
+    expect(dashBody.today.activeStudents).toBe(1);
+    expect(dashBody.today.unrecorded).toBe(1);
+    expect(dashBody.classesToday.map((item) => item.classId)).toEqual(["2026-2027_7a"]);
+
+    // /api/reports/attendance omits Grade 9 while keeping Grade 7
+    const reportRes = await app.request(
+      `${ORIGIN}/api/reports/attendance?dateKey=2026-08-17`,
+      { headers: adminHeaders },
+      env,
+    );
+    expect(reportRes.status).toBe(200);
+    const reportBody = (await reportRes.json()) as {
+      rows: Array<{ classId: string; unrecorded: number }>;
+      totals: { unrecorded: number };
+      closedDays: unknown[];
+    };
+    expect(reportBody.closedDays).toEqual([]);
+    expect(reportBody.rows.map((row) => row.classId)).toEqual(["2026-2027_7a"]);
+    expect(reportBody.totals.unrecorded).toBe(1);
+
+    // POST /absence rejects Grade 9 with 422 SCOPED_HOLIDAY
+    const grade9AbsRes = await app.request(
+      `${ORIGIN}/api/attendance/2026-08-17/stu-9a/absence`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ status: "sick", reason: "Sakit demam sejak pagi" }),
+      },
+      env,
+    );
+    expect(grade9AbsRes.status).toBe(422);
+    expect(await grade9AbsRes.json()).toEqual({
+      code: "SCOPED_HOLIDAY",
+      message: "Libur Persiapan Ujian untuk kelas 9 hari ini.",
+    });
+
+    // POST /absence still works normally for Grade 7
+    const grade7AbsRes = await app.request(
+      `${ORIGIN}/api/attendance/2026-08-17/stu-1/absence`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ status: "sick", reason: "Surat sakit dari orang tua" }),
+      },
+      env,
+    );
+    expect(grade7AbsRes.status).toBe(201);
+  });
 });

@@ -7,12 +7,18 @@ import type {
   ManualAttendanceInput,
 } from "@shared/attendance";
 import { ATTENDANCE_REJECTION_CODES } from "@shared/attendance";
-import { evaluateArrivalStatus } from "@shared/domain";
+import { formatHolidayScopeTargetLabel } from "@shared/calendar";
+import {
+  canOverrideTodayScheduleByRole,
+  evaluateArrivalStatus,
+  inferGradeFromClassName,
+} from "@shared/domain";
 import {
   type BatchScanItemResult,
   computeCorrectedDate,
   rosterArrivalIsAlreadyFinal,
 } from "@shared/scan-offline";
+import { evaluateScanWindow, formatTimeDot } from "@shared/schedule";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Volume2, VolumeX } from "lucide-react";
@@ -49,6 +55,7 @@ import { ManualAttendanceForm } from "./scan/manual-attendance-form";
 import { type ColleaguePendingSummary, QueueStatusPanel } from "./scan/queue-status-panel";
 import { RecentScansList } from "./scan/recent-scans-list";
 import { ScanResultCard } from "./scan/scan-result-card";
+import { TodayOverrideModal } from "./scan/today-override-modal";
 import {
   formatSchoolDateLong,
   type PendingAttendanceSubmission,
@@ -230,6 +237,8 @@ export function ScanPage({ session }: { session: MePayload }) {
   const [queueItems, setQueueItems] = useState<LocalScanQueueItem[]>([]);
   const [syncStatus, setSyncStatus] = useState<ScanSyncStatus>("idle");
   const [offlineRecentEntries, setOfflineRecentEntries] = useState<AttendanceEntryRecord[]>([]);
+  const [todayOverrideOpen, setTodayOverrideOpen] = useState(false);
+  const [clockNowMs, setClockNowMs] = useState<number>(() => Date.now());
 
   const soundEnabledRef = useRef(soundEnabled);
   soundEnabledRef.current = soundEnabled;
@@ -305,13 +314,24 @@ export function ScanPage({ session }: { session: MePayload }) {
     if (todayQuery.data) {
       return cachedRoster.roster.dateKey === todayQuery.data.dateKey ? cachedRoster : null;
     }
-    const correctedNow = computeCorrectedDate(Date.now(), cachedRoster.clockOffsetMs);
+    const correctedNow = computeCorrectedDate(clockNowMs, cachedRoster.clockOffsetMs);
     const localDateKey = format(
       new TZDate(correctedNow, cachedRoster.roster.timezone),
       "yyyy-MM-dd",
     );
     return cachedRoster.roster.dateKey === localDateKey ? cachedRoster : null;
-  }, [cachedRoster, todayQuery.data]);
+  }, [cachedRoster, clockNowMs, todayQuery.data]);
+
+  useEffect(() => {
+    if (!activeRoster) {
+      return;
+    }
+    setClockNowMs(Date.now());
+    const intervalId = setInterval(() => {
+      setClockNowMs(Date.now());
+    }, 30_000);
+    return () => clearInterval(intervalId);
+  }, [activeRoster]);
 
   const effectiveDateKey = todayQuery.data?.dateKey ?? activeRoster?.roster.dateKey ?? null;
   const effectiveDateKeyRef = useRef(effectiveDateKey);
@@ -474,14 +494,7 @@ export function ScanPage({ session }: { session: MePayload }) {
         ) {
           return {
             kind: "rejected",
-            code:
-              result.code === "STUDENT_NOT_FOUND" ||
-              result.code === "STUDENT_INACTIVE" ||
-              result.code === "NOT_SCHOOL_DAY" ||
-              result.code === "INVALID_NISN" ||
-              result.code === "FORBIDDEN"
-                ? result.code
-                : "INVALID_NISN",
+            code: isKnownRejectionCode(result.code) ? result.code : "INVALID_NISN",
             rawValue: queueItem.nisn,
             message: result.message,
             source: queueItem.source,
@@ -570,6 +583,41 @@ export function ScanPage({ session }: { session: MePayload }) {
       if (activeRoster) {
         const student = activeRoster.roster.students.find((item) => item.nisn === submission.nisn);
         if (student) {
+          const correctedDate = computeCorrectedDate(Date.now(), activeRoster.clockOffsetMs);
+          const tzDate = new TZDate(correctedDate, activeRoster.roster.timezone);
+          const localArrivalTime = format(tzDate, "HH:mm");
+          const localDateKey = format(tzDate, "yyyy-MM-dd");
+          const localCutoff =
+            activeRoster.roster.lateCutoff ?? activeRoster.roster.lateThresholdTime;
+
+          const evalResult = evaluateScanWindow({
+            timeHHmm: localArrivalTime,
+            source: submission.source,
+            schedule: {
+              isSchoolDay: activeRoster.roster.isSchoolDay,
+              scheduleSource: activeRoster.roster.scheduleSource ?? "legacy",
+              openScanTime: activeRoster.roster.openScanTime ?? "00:00",
+              closeScanTime: activeRoster.roster.closeScanTime ?? "23:59",
+              scopedHolidays: activeRoster.roster.scopedHolidays ?? [],
+            },
+            student: {
+              classId: student.classId,
+              className: student.className,
+              grade: student.grade ?? inferGradeFromClassName(student.className),
+            },
+          });
+          if (!evalResult.ok) {
+            playScanTone("rejected", soundEnabledRef.current);
+            setFeedback({
+              kind: "rejected",
+              code: evalResult.code,
+              rawValue: submission.nisn,
+              message: evalResult.message,
+              source: submission.source,
+            });
+            return false;
+          }
+
           if (rosterArrivalIsAlreadyFinal(student)) {
             const existingEntry: AttendanceEntryRecord = {
               id: student.id,
@@ -582,7 +630,7 @@ export function ScanPage({ session }: { session: MePayload }) {
               academicYear: activeRoster.roster.academicYear,
               status: student.recordedStatus,
               arrivalTime: student.recordedArrivalTime,
-              lateThresholdTime: activeRoster.roster.lateThresholdTime,
+              lateThresholdTime: localCutoff,
               source: student.recordedSource ?? "qr_scan",
               reason: null,
               recordedAt: new Date().toISOString(),
@@ -596,14 +644,7 @@ export function ScanPage({ session }: { session: MePayload }) {
             return true;
           }
 
-          const correctedDate = computeCorrectedDate(Date.now(), activeRoster.clockOffsetMs);
-          const tzDate = new TZDate(correctedDate, activeRoster.roster.timezone);
-          const localArrivalTime = format(tzDate, "HH:mm");
-          const localDateKey = format(tzDate, "yyyy-MM-dd");
-          const localStatus = evaluateArrivalStatus(
-            localArrivalTime,
-            activeRoster.roster.lateThresholdTime,
-          );
+          const localStatus = evaluateArrivalStatus(localArrivalTime, localCutoff);
           const scannedAtIso = correctedDate.toISOString();
           const trimmedReason = submission.source === "manual" ? submission.reason.trim() : null;
 
@@ -670,7 +711,7 @@ export function ScanPage({ session }: { session: MePayload }) {
             academicYear: activeRoster.roster.academicYear,
             status: localStatus,
             arrivalTime: localArrivalTime,
-            lateThresholdTime: activeRoster.roster.lateThresholdTime,
+            lateThresholdTime: localCutoff,
             source: submission.source,
             reason: trimmedReason,
             recordedAt: scannedAtIso,
@@ -920,6 +961,21 @@ export function ScanPage({ session }: { session: MePayload }) {
       academicYear: roster.academicYear,
       schoolName: roster.schoolName,
       lateThresholdTime: roster.lateThresholdTime,
+      ...(roster.openScanTime !== undefined ? { openScanTime: roster.openScanTime } : {}),
+      ...(roster.arrivalStartTime !== undefined
+        ? { arrivalStartTime: roster.arrivalStartTime }
+        : {}),
+      ...(roster.lateToleranceMinutes !== undefined
+        ? { lateToleranceMinutes: roster.lateToleranceMinutes }
+        : {}),
+      ...(roster.lateCutoff !== undefined ? { lateCutoff: roster.lateCutoff } : {}),
+      ...(roster.closeScanTime !== undefined ? { closeScanTime: roster.closeScanTime } : {}),
+      ...(roster.scheduleSource !== undefined ? { scheduleSource: roster.scheduleSource } : {}),
+      ...(roster.scheduleName !== undefined ? { scheduleName: roster.scheduleName } : {}),
+      ...(roster.hasTodayOverride !== undefined
+        ? { hasTodayOverride: roster.hasTodayOverride }
+        : {}),
+      ...(roster.scopedHolidays !== undefined ? { scopedHolidays: roster.scopedHolidays } : {}),
       isSchoolDay: roster.isSchoolDay,
       closedReasonType: roster.closedReasonType,
       closedReasonMessage: roster.closedReasonMessage,
@@ -932,6 +988,43 @@ export function ScanPage({ session }: { session: MePayload }) {
       recentEntries: offlineRecentEntries,
     };
   }, [activeRoster, offlineRecentEntries, todayQuery.data]);
+
+  const currentSchoolTimeHHmm = useMemo(() => {
+    if (activeRoster) {
+      return format(
+        new TZDate(
+          computeCorrectedDate(clockNowMs, activeRoster.clockOffsetMs),
+          activeRoster.roster.timezone,
+        ),
+        "HH:mm",
+      );
+    }
+    return today?.serverTimeHHmm ?? null;
+  }, [activeRoster, clockNowMs, today?.serverTimeHHmm]);
+
+  const windowEvaluation = useMemo(() => {
+    if (
+      !today?.isSchoolDay ||
+      !today.scheduleSource ||
+      today.scheduleSource === "legacy" ||
+      !today.openScanTime ||
+      !today.closeScanTime ||
+      !currentSchoolTimeHHmm
+    ) {
+      return null;
+    }
+    return evaluateScanWindow({
+      timeHHmm: currentSchoolTimeHHmm,
+      source: "qr_scan",
+      schedule: {
+        isSchoolDay: today.isSchoolDay,
+        scheduleSource: today.scheduleSource,
+        openScanTime: today.openScanTime,
+        closeScanTime: today.closeScanTime,
+        scopedHolidays: today.scopedHolidays ?? [],
+      },
+    });
+  }, [currentSchoolTimeHHmm, today]);
 
   if (!today && (todayQuery.isPending || !rosterLoaded)) {
     return (
@@ -960,24 +1053,45 @@ export function ScanPage({ session }: { session: MePayload }) {
     );
   }
 
-  const recordingDisabled = !today.isSchoolDay;
+  const canOverrideToday = canOverrideTodayScheduleByRole(session.user.roles);
+  const effectiveCutoff = today.lateCutoff ?? today.lateThresholdTime;
+  const hasScheduleWindow =
+    Boolean(today.scheduleSource && today.scheduleSource !== "legacy") &&
+    Boolean(today.openScanTime && today.closeScanTime);
+  const isBeforeOpen =
+    windowEvaluation !== null && !windowEvaluation.ok && windowEvaluation.code === "SCAN_NOT_OPEN";
+  const isAfterClose =
+    windowEvaluation !== null && !windowEvaluation.ok && windowEvaluation.code === "SCAN_CLOSED";
+  const cameraDisabled = !today.isSchoolDay || isBeforeOpen || isAfterClose;
+  const manualDisabled = !today.isSchoolDay;
+  const scopedHolidaysToday = today.scopedHolidays ?? [];
 
   return (
     <>
       <PageHeader
         title="Pindai QR"
         actions={
-          <Button variant="ghost" aria-pressed={soundEnabled} onClick={handleToggleSound}>
-            {soundEnabled ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
-            {soundEnabled ? "Suara aktif" : "Suara mati"}
-          </Button>
+          <>
+            {canOverrideToday ? (
+              <Button variant="outline" onClick={() => setTodayOverrideOpen(true)}>
+                Ubah jam hari ini
+              </Button>
+            ) : null}
+            <Button variant="ghost" aria-pressed={soundEnabled} onClick={handleToggleSound}>
+              {soundEnabled ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
+              {soundEnabled ? "Suara aktif" : "Suara mati"}
+            </Button>
+          </>
         }
       >
         {formatSchoolDateLong(today.dateKey, today.weekday)}. Batas tepat waktu pukul{" "}
-        {today.lateThresholdTime.replace(":", ".")}.
+        {formatTimeDot(effectiveCutoff)}.
+        {hasScheduleWindow && today.openScanTime && today.closeScanTime
+          ? ` Sesi scan pukul ${formatTimeDot(today.openScanTime)} sampai ${formatTimeDot(today.closeScanTime)}.`
+          : ""}
       </PageHeader>
 
-      {recordingDisabled ? (
+      {!today.isSchoolDay ? (
         <div className="space-y-4">
           <Notice
             kind="warning"
@@ -995,6 +1109,46 @@ export function ScanPage({ session }: { session: MePayload }) {
             className="h-40 w-full rounded-lg object-cover lg:h-56"
           />
         </div>
+      ) : null}
+
+      {today.isSchoolDay && isBeforeOpen && today.openScanTime ? (
+        <Notice
+          kind="warning"
+          title={`Scan masuk dibuka pukul ${formatTimeDot(today.openScanTime)}.`}
+        />
+      ) : null}
+
+      {today.isSchoolDay && isAfterClose ? (
+        <Notice
+          kind="warning"
+          title="Sesi masuk sudah ditutup. Catat lewat input manual jika siswa baru tiba."
+        />
+      ) : null}
+
+      {today.hasTodayOverride ? (
+        <Notice
+          kind="info"
+          title={`Jam hari ini sedang diubah. Batas tepat waktu pukul ${formatTimeDot(effectiveCutoff)}.`}
+        />
+      ) : null}
+
+      {scopedHolidaysToday.length > 0 ? (
+        <Notice kind="info" title="Ada hari libur sebagian kelas hari ini">
+          <ul className="space-y-1">
+            {scopedHolidaysToday.map((item) => (
+              <li key={item.id}>
+                {item.name} untuk{" "}
+                {formatHolidayScopeTargetLabel({
+                  scope: item.scope,
+                  grades: item.grades,
+                  classIds: item.classIds,
+                  classNames: item.classNames,
+                })}{" "}
+                hari ini.
+              </li>
+            ))}
+          </ul>
+        </Notice>
       ) : null}
 
       {/* Ponsel: hasil, kamera, catat manual, lalu daftar. Laptop: kamera di kiri, sisanya di kanan. */}
@@ -1026,9 +1180,9 @@ export function ScanPage({ session }: { session: MePayload }) {
         </div>
 
         <div className="space-y-8 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-          <CameraScannerPanel disabled={recordingDisabled} onQrDetected={handleQrDetected} />
+          <CameraScannerPanel disabled={cameraDisabled} onQrDetected={handleQrDetected} />
           <ManualAttendanceForm
-            disabled={recordingDisabled}
+            disabled={manualDisabled}
             isSubmitting={isSubmitting}
             onSubmitManual={handleManualSubmit}
           />
@@ -1036,6 +1190,8 @@ export function ScanPage({ session }: { session: MePayload }) {
 
         <RecentScansList entries={today.recentEntries} className="lg:col-start-2" />
       </div>
+
+      <TodayOverrideModal open={todayOverrideOpen} onClose={() => setTodayOverrideOpen(false)} />
     </>
   );
 }

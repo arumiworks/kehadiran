@@ -71,6 +71,9 @@ export type SchoolBackupSnapshot = {
   };
   schoolDays: SnapshotDoc[];
   schoolYears: SnapshotDoc[];
+  weeklySchedules: SnapshotDoc[];
+  specialSchedules: SnapshotDoc[];
+  todayScheduleOverrides: SnapshotDoc[];
   staff: SnapshotDoc[];
   staffUsernames: SnapshotDoc[];
   classes: SnapshotDoc[];
@@ -253,6 +256,9 @@ export async function collectSchoolBackupSnapshot(
   const [
     schoolDayRows,
     schoolYearRows,
+    weeklyScheduleRows,
+    specialScheduleRows,
+    todayOverrideRows,
     staffRows,
     usernameRows,
     classRows,
@@ -264,6 +270,9 @@ export async function collectSchoolBackupSnapshot(
   ] = await Promise.all([
     queryCollection<Record<string, unknown>>(firestore, "schoolDays"),
     queryCollection<Record<string, unknown>>(firestore, "schoolYears"),
+    queryCollection<Record<string, unknown>>(firestore, "weeklySchedules"),
+    queryCollection<Record<string, unknown>>(firestore, "specialSchedules"),
+    queryCollection<Record<string, unknown>>(firestore, "todayScheduleOverrides"),
     queryCollection<StoredStaffDoc>(firestore, "staff"),
     queryCollection<Record<string, unknown>>(firestore, "staffUsernames"),
     queryCollection<Partial<ClassRecord>>(firestore, "classes"),
@@ -366,6 +375,9 @@ export async function collectSchoolBackupSnapshot(
 
   const schoolDays = schoolDayRows.map((row) => toSnapshotDoc(row.id, row.data));
   const schoolYears = schoolYearRows.map((row) => toSnapshotDoc(row.id, row.data));
+  const weeklySchedules = weeklyScheduleRows.map((row) => toSnapshotDoc(row.id, row.data));
+  const specialSchedules = specialScheduleRows.map((row) => toSnapshotDoc(row.id, row.data));
+  const todayScheduleOverrides = todayOverrideRows.map((row) => toSnapshotDoc(row.id, row.data));
   const staff = staffRows.map((row) =>
     toSnapshotDoc(row.id, {
       uid: row.data.uid ?? row.id,
@@ -432,6 +444,9 @@ export async function collectSchoolBackupSnapshot(
     },
     schoolDays,
     schoolYears,
+    weeklySchedules,
+    specialSchedules,
+    todayScheduleOverrides,
     staff,
     staffUsernames: usernameRows.map((row) => toSnapshotDoc(row.id, row.data)),
     classes,
@@ -461,6 +476,9 @@ export async function collectSchoolBackupSnapshot(
     classAssignments: snapshot.classAssignments.length,
     holidays,
     schoolYears: schoolYears.length,
+    weeklySchedules: weeklySchedules.length,
+    specialSchedules: specialSchedules.length,
+    todayScheduleOverrides: todayScheduleOverrides.length,
     attendanceEntries,
     attendanceChanges,
   };

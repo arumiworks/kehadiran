@@ -1,14 +1,23 @@
 import {
   addUtcDays,
-  inclusiveDayCount,
+  formatHolidayScopeTargetLabel,
+  getSchoolDayScope,
+  getScopedHolidays,
+  type HolidayScope,
   type KalenderImportPreview,
   type KalenderImportSaveResponse,
-  MAX_HOLIDAY_RANGE_DAYS,
   SCHOOL_DAY_KIND_LABELS,
   type SchoolDayEntry,
   type SchoolDayKind,
   type SchoolDayType,
+  UpsertSchoolDayInputSchema,
 } from "@shared/calendar";
+import {
+  canOverrideTodayScheduleByRole,
+  SCHOOL_GRADE_LABELS,
+  SCHOOL_GRADES,
+  type SchoolGrade,
+} from "@shared/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
@@ -19,9 +28,10 @@ import { CheckboxField, SelectField, TextField } from "@/components/form-fields"
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { toast } from "@/components/toast";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { TableSkeleton } from "@/components/ui/skeleton";
+import { FieldSkeleton, TableSkeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -30,9 +40,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { readApiErrorMessage, readCsrfToken } from "@/lib/api";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { MePayload } from "@/lib/auth";
 import { formatAttendanceDate } from "./attendance/format";
+import {
+  deleteSchoolDayRequest,
+  fetchClassesForCalendar,
+  fetchSchoolDays,
+  importHolidaysRequest,
+  saveSchoolDayRequest,
+} from "./calendar/schedule-api";
+import { SpecialSchedulesTab } from "./calendar/special-schedules-tab";
+import { WeeklySchedulesTab } from "./calendar/weekly-schedules-tab";
+import { TodayOverrideModal } from "./scan/today-override-modal";
 
 const INDONESIAN_MONTHS = [
   "Januari",
@@ -49,7 +69,9 @@ const INDONESIAN_MONTHS = [
   "Desember",
 ] as const;
 
+type CalendarTab = "holidays" | "weekly" | "special";
 type CalendarKindFilter = "all" | SchoolDayKind | "open";
+type CalendarScopeFilter = "all" | HolidayScope;
 
 const KIND_FILTER_OPTIONS: readonly { value: CalendarKindFilter; text: string }[] = [
   { value: "all", text: "Semua jenis" },
@@ -60,6 +82,29 @@ const KIND_FILTER_OPTIONS: readonly { value: CalendarKindFilter; text: string }[
   { value: "open", text: "Tetap masuk" },
 ];
 
+const SCOPE_FILTER_OPTIONS: readonly { value: CalendarScopeFilter; text: string }[] = [
+  { value: "all", text: "Semua cakupan" },
+  { value: "school", text: "Seluruh sekolah" },
+  { value: "grade", text: "Tingkat kelas" },
+  { value: "class", text: "Kelas tertentu" },
+];
+
+interface DisplayHolidayEntry {
+  key: string;
+  date: string;
+  name: string;
+  type: SchoolDayType;
+  kind: SchoolDayKind;
+  scope: HolidayScope;
+  grades: SchoolGrade[];
+  classIds: string[];
+  classNames: string[];
+  scopeBadgeText: string | null;
+  groupId: string | null;
+  scopedId?: string;
+  source: SchoolDayEntry["source"];
+}
+
 interface GroupedCalendarItem {
   id: string;
   startDate: string;
@@ -68,7 +113,13 @@ interface GroupedCalendarItem {
   name: string;
   type: SchoolDayType;
   kind: SchoolDayKind;
+  scope: HolidayScope;
+  grades: SchoolGrade[];
+  classIds: string[];
+  classNames: string[];
+  scopeBadgeText: string | null;
   groupId: string | null;
+  scopedId?: string;
   source: SchoolDayEntry["source"];
   totalGroupCount: number;
 }
@@ -77,6 +128,13 @@ interface MonthCalendarSection {
   monthKey: string;
   monthLabel: string;
   items: GroupedCalendarItem[];
+}
+
+function capitalizeFirst(value: string): string {
+  if (!value) {
+    return value;
+  }
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 function monthKeyOf(dateKey: string): string {
@@ -93,7 +151,7 @@ function formatMonthHeading(monthKey: string): string {
   return `${monthName} ${yearRaw}`;
 }
 
-function formatEntryKindLabel(entry: Pick<SchoolDayEntry, "type" | "kind">): string {
+function formatEntryKindLabel(entry: Pick<GroupedCalendarItem, "type" | "kind">): string {
   if (entry.type === "open") {
     return "Tetap masuk";
   }
@@ -107,12 +165,75 @@ function formatGroupedDate(startDate: string, endDate: string): string {
   return `${formatAttendanceDate(startDate)} sampai ${formatAttendanceDate(endDate)}`;
 }
 
-function buildMonthSections(entries: readonly SchoolDayEntry[]): MonthCalendarSection[] {
-  const sorted = [...entries].sort((a, b) => a.date.localeCompare(b.date));
-  const totalByGroupId = new Map<string, number>();
+function buildDisplayHolidayEntries(entries: readonly SchoolDayEntry[]): DisplayHolidayEntry[] {
+  const rows: DisplayHolidayEntry[] = [];
+  for (const entry of entries) {
+    const topScope = getSchoolDayScope(entry);
+    const hasTopLevelSchoolWide =
+      entry.type === "open" || (entry.type === "holiday" && topScope === "school");
+
+    if (hasTopLevelSchoolWide) {
+      rows.push({
+        key: `${entry.date}:school:${entry.groupId ?? "single"}`,
+        date: entry.date,
+        name: entry.name,
+        type: entry.type,
+        kind: entry.kind,
+        scope: "school",
+        grades: [],
+        classIds: [],
+        classNames: [],
+        scopeBadgeText: null,
+        groupId: entry.groupId,
+        source: entry.source,
+      });
+    }
+
+    const scopedItems = getScopedHolidays(entry);
+    for (const item of scopedItems) {
+      const targetLabel = formatHolidayScopeTargetLabel({
+        scope: item.scope,
+        grades: item.grades,
+        classIds: item.classIds,
+        classNames: item.classNames,
+      });
+      rows.push({
+        key: `${entry.date}:scoped:${item.id}`,
+        date: entry.date,
+        name: item.name,
+        type: "holiday",
+        kind: item.kind,
+        scope: item.scope,
+        grades: item.grades ?? [],
+        classIds: item.classIds ?? [],
+        classNames: item.classNames ?? [],
+        scopeBadgeText: capitalizeFirst(targetLabel),
+        groupId: item.groupId ?? null,
+        scopedId: item.id,
+        source: item.source ?? entry.source,
+      });
+    }
+  }
+  return rows;
+}
+
+function buildMonthSections(entries: readonly DisplayHolidayEntry[]): MonthCalendarSection[] {
+  const sorted = [...entries].sort((a, b) => {
+    const byDate = a.date.localeCompare(b.date);
+    if (byDate !== 0) {
+      return byDate;
+    }
+    if (a.scope === b.scope) {
+      return a.name.localeCompare(b.name);
+    }
+    return a.scope === "school" ? -1 : 1;
+  });
+
+  const totalByGroupKey = new Map<string, number>();
   for (const entry of sorted) {
     if (entry.groupId) {
-      totalByGroupId.set(entry.groupId, (totalByGroupId.get(entry.groupId) ?? 0) + 1);
+      const groupKey = `${entry.groupId}:${entry.scope}:${entry.scopeBadgeText ?? "school"}`;
+      totalByGroupKey.set(groupKey, (totalByGroupKey.get(groupKey) ?? 0) + 1);
     }
   }
 
@@ -128,23 +249,35 @@ function buildMonthSections(entries: readonly SchoolDayEntry[]): MonthCalendarSe
       prev.name === entry.name &&
       prev.type === entry.type &&
       prev.kind === entry.kind &&
+      prev.scope === entry.scope &&
+      prev.scopeBadgeText === entry.scopeBadgeText &&
       addUtcDays(prev.endDate, 1) === entry.date;
+
+    const groupKey = entry.groupId
+      ? `${entry.groupId}:${entry.scope}:${entry.scopeBadgeText ?? "school"}`
+      : null;
 
     if (canMerge) {
       prev.endDate = entry.date;
       prev.dates.push(entry.date);
     } else {
       items.push({
-        id: `${entry.date}:${entry.groupId ?? "single"}`,
+        id: entry.key,
         startDate: entry.date,
         endDate: entry.date,
         dates: [entry.date],
         name: entry.name,
         type: entry.type,
         kind: entry.kind,
+        scope: entry.scope,
+        grades: entry.grades,
+        classIds: entry.classIds,
+        classNames: entry.classNames,
+        scopeBadgeText: entry.scopeBadgeText,
         groupId: entry.groupId,
+        scopedId: entry.scopedId,
         source: entry.source,
-        totalGroupCount: entry.groupId ? (totalByGroupId.get(entry.groupId) ?? 1) : 1,
+        totalGroupCount: groupKey ? (totalByGroupKey.get(groupKey) ?? 1) : 1,
       });
     }
     sectionMap.set(key, items);
@@ -159,104 +292,21 @@ function buildMonthSections(entries: readonly SchoolDayEntry[]): MonthCalendarSe
     }));
 }
 
-async function fetchSchoolDays(): Promise<{ holidays: SchoolDayEntry[] }> {
-  const response = await fetch("/api/admin/holidays", {
-    method: "GET",
-    credentials: "include",
-  });
-  if (!response.ok) {
-    throw new Error(
-      await readApiErrorMessage(response, "Daftar hari libur gagal dimuat. Coba lagi."),
-    );
-  }
-  return (await response.json()) as { holidays: SchoolDayEntry[] };
-}
-
-async function saveSchoolDayRequest(payload: {
+interface SchoolDayDialogInitial {
   startDate: string;
   endDate: string;
   name: string;
   type: SchoolDayType;
   kind: SchoolDayKind;
-}): Promise<{
-  holiday: SchoolDayEntry;
-  holidays: SchoolDayEntry[];
-  existingAttendanceCount: number;
-  affectedAttendanceDates: string[];
-}> {
-  const csrf = readCsrfToken();
-  const response = await fetch("/api/admin/holidays", {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(csrf ? { "x-csrf-token": csrf } : {}),
-    },
-    body: JSON.stringify(payload),
-  });
-  if (!response.ok) {
-    throw new Error(await readApiErrorMessage(response, "Perubahan belum tersimpan. Coba lagi."));
-  }
-  return (await response.json()) as {
-    holiday: SchoolDayEntry;
-    holidays: SchoolDayEntry[];
-    existingAttendanceCount: number;
-    affectedAttendanceDates: string[];
-  };
-}
-
-async function deleteSchoolDayRequest(
-  date: string,
-  group: boolean,
-): Promise<{ deletedCount: number }> {
-  const csrf = readCsrfToken();
-  const suffix = group ? "?group=true" : "";
-  const response = await fetch(`/api/admin/holidays/${encodeURIComponent(date)}${suffix}`, {
-    method: "DELETE",
-    credentials: "include",
-    headers: {
-      ...(csrf ? { "x-csrf-token": csrf } : {}),
-    },
-  });
-  if (!response.ok) {
-    throw new Error(await readApiErrorMessage(response, "Hari libur belum terhapus. Coba lagi."));
-  }
-  return (await response.json()) as { deletedCount: number };
-}
-
-async function importHolidaysRequest(payload: {
-  academicYear: string;
-  preview: boolean;
-  includeDates?: string[];
-}): Promise<KalenderImportPreview | KalenderImportSaveResponse> {
-  const csrf = readCsrfToken();
-  const response = await fetch("/api/admin/holidays/import", {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      ...(csrf ? { "x-csrf-token": csrf } : {}),
-    },
-    body: JSON.stringify(payload),
-  });
-  if (!response.ok) {
-    throw new Error(
-      await readApiErrorMessage(response, "Daftar libur nasional gagal dimuat. Coba lagi."),
-    );
-  }
-  return (await response.json()) as KalenderImportPreview | KalenderImportSaveResponse;
+  scope: HolidayScope;
+  grades: SchoolGrade[];
+  classIds: string[];
+  editing: boolean;
 }
 
 interface SchoolDayDialogProps {
   open: boolean;
-  initial: {
-    startDate: string;
-    endDate: string;
-    name: string;
-    type: SchoolDayType;
-    kind: SchoolDayKind;
-    editing: boolean;
-  } | null;
+  initial: SchoolDayDialogInitial | null;
   onClose: () => void;
   onSaved: (existingAttendanceCount: number, isEdit: boolean) => void;
 }
@@ -269,7 +319,16 @@ function SchoolDayDialog({ open, initial, onClose, onSaved }: SchoolDayDialogPro
   const [name, setName] = useState(initial?.name ?? "");
   const [type, setType] = useState<SchoolDayType>(initial?.type ?? "holiday");
   const [kind, setKind] = useState<SchoolDayKind>(initial?.kind ?? "school");
+  const [scope, setScope] = useState<HolidayScope>(initial?.scope ?? "school");
+  const [selectedGrades, setSelectedGrades] = useState<SchoolGrade[]>(initial?.grades ?? []);
+  const [selectedClassIds, setSelectedClassIds] = useState<string[]>(initial?.classIds ?? []);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const classesQuery = useQuery({
+    queryKey: ["classes"],
+    queryFn: fetchClassesForCalendar,
+    enabled: open && type === "holiday" && scope === "class",
+  });
 
   const saveMutation = useMutation({
     mutationFn: saveSchoolDayRequest,
@@ -286,34 +345,58 @@ function SchoolDayDialog({ open, initial, onClose, onSaved }: SchoolDayDialogPro
     return null;
   }
 
+  function toggleGrade(grade: SchoolGrade, checked: boolean) {
+    setSelectedGrades((prev) =>
+      checked
+        ? Array.from(new Set([...prev, grade])).sort((a, b) => a - b)
+        : prev.filter((item) => item !== grade),
+    );
+  }
+
+  function toggleClassId(classId: string, checked: boolean) {
+    setSelectedClassIds((prev) =>
+      checked ? Array.from(new Set([...prev, classId])) : prev.filter((item) => item !== classId),
+    );
+  }
+
   function handleSubmit() {
     setFormError(null);
-    const trimmedName = name.trim();
     const resolvedEnd = endDate || startDate;
-    if (!startDate) {
+    const effectiveScope: HolidayScope = type === "open" ? "school" : scope;
+    const parsed = UpsertSchoolDayInputSchema.safeParse({
+      startDate: startDate || undefined,
+      endDate: resolvedEnd || undefined,
+      name,
+      type,
+      kind,
+      scope: effectiveScope,
+      ...(effectiveScope === "grade" ? { grades: selectedGrades } : {}),
+      ...(effectiveScope === "class" ? { classIds: selectedClassIds } : {}),
+    });
+    if (!parsed.success) {
+      setFormError(parsed.error.issues[0]?.message ?? "Periksa kembali isian hari libur.");
+      return;
+    }
+
+    const validatedStart = parsed.data.startDate;
+    if (!validatedStart) {
       setFormError("Pilih tanggal mulai.");
       return;
     }
-    if (resolvedEnd < startDate) {
-      setFormError("Tanggal akhir tidak boleh lebih awal dari tanggal mulai.");
-      return;
-    }
-    if (inclusiveDayCount(startDate, resolvedEnd) > MAX_HOLIDAY_RANGE_DAYS) {
-      setFormError(`Rentang hari libur paling lama ${MAX_HOLIDAY_RANGE_DAYS} hari.`);
-      return;
-    }
-    if (trimmedName.length < 2) {
-      setFormError("Nama hari minimal 2 karakter.");
-      return;
-    }
+
     saveMutation.mutate({
-      startDate,
-      endDate: resolvedEnd,
-      name: trimmedName,
-      type,
-      kind,
+      startDate: validatedStart,
+      endDate: parsed.data.endDate ?? validatedStart,
+      name: parsed.data.name,
+      type: parsed.data.type ?? "holiday",
+      kind: parsed.data.kind ?? "school",
+      scope: effectiveScope,
+      ...(effectiveScope === "grade" ? { grades: selectedGrades } : {}),
+      ...(effectiveScope === "class" ? { classIds: selectedClassIds } : {}),
     });
   }
+
+  const classList = classesQuery.data ?? [];
 
   return (
     <AppModal
@@ -379,23 +462,95 @@ function SchoolDayDialog({ open, initial, onClose, onSaved }: SchoolDayDialogPro
           id={`${baseId}-type`}
           label="Jenis hari"
           value={type}
-          onChange={(event) => setType(event.target.value as SchoolDayType)}
+          onChange={(event) => {
+            const nextType = event.target.value as SchoolDayType;
+            setType(nextType);
+            if (nextType === "open") {
+              setScope("school");
+            }
+          }}
         >
           <option value="holiday">Hari libur</option>
           <option value="open">Tetap masuk</option>
         </SelectField>
         {type === "holiday" ? (
-          <SelectField
-            id={`${baseId}-kind`}
-            label="Kategori"
-            value={kind}
-            onChange={(event) => setKind(event.target.value as SchoolDayKind)}
-          >
-            <option value="school">Libur sekolah</option>
-            <option value="national">Libur nasional</option>
-            <option value="joint_leave">Cuti bersama</option>
-            <option value="regional">Libur daerah</option>
-          </SelectField>
+          <>
+            <SelectField
+              id={`${baseId}-kind`}
+              label="Kategori"
+              value={kind}
+              onChange={(event) => setKind(event.target.value as SchoolDayKind)}
+            >
+              <option value="school">Libur sekolah</option>
+              <option value="national">Libur nasional</option>
+              <option value="joint_leave">Cuti bersama</option>
+              <option value="regional">Libur daerah</option>
+            </SelectField>
+
+            <SelectField
+              id={`${baseId}-scope`}
+              label="Cakupan libur"
+              value={scope}
+              onChange={(event) => setScope(event.target.value as HolidayScope)}
+            >
+              <option value="school">Seluruh sekolah</option>
+              <option value="grade">Tingkat kelas</option>
+              <option value="class">Kelas tertentu</option>
+            </SelectField>
+
+            {scope === "grade" ? (
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium leading-none text-foreground">
+                  Tingkat kelas
+                </legend>
+                <div className="grid grid-cols-3 gap-2 pt-1">
+                  {SCHOOL_GRADES.map((grade) => (
+                    <CheckboxField
+                      key={grade}
+                      id={`${baseId}-grade-${grade}`}
+                      label={SCHOOL_GRADE_LABELS[grade]}
+                      checked={selectedGrades.includes(grade)}
+                      onCheckedChange={(checked) => toggleGrade(grade, checked)}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
+
+            {scope === "class" ? (
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium leading-none text-foreground">Kelas</legend>
+                {classesQuery.isPending ? (
+                  <FieldSkeleton />
+                ) : classesQuery.isError ? (
+                  <Notice
+                    kind="error"
+                    title="Daftar kelas gagal dimuat"
+                    retry={{
+                      busy: classesQuery.isFetching,
+                      onClick: () => void classesQuery.refetch(),
+                    }}
+                  >
+                    {classesQuery.error.message}
+                  </Notice>
+                ) : classList.length === 0 ? (
+                  <p className="type-help text-muted-foreground">Belum ada kelas terdaftar.</p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1 pt-1 sm:grid-cols-3">
+                    {classList.map((classItem) => (
+                      <CheckboxField
+                        key={classItem.id}
+                        id={`${baseId}-class-${classItem.id}`}
+                        label={classItem.name}
+                        checked={selectedClassIds.includes(classItem.id)}
+                        onCheckedChange={(checked) => toggleClassId(classItem.id, checked)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </fieldset>
+            ) : null}
+          </>
         ) : null}
       </form>
     </AppModal>
@@ -693,18 +848,18 @@ function ImportNationalModal({ academicYear, onClose, onImported }: ImportNation
 export function CalendarPage({ session }: { session: MePayload }) {
   const queryClient = useQueryClient();
   const baseId = useId();
+  const [activeTab, setActiveTab] = useState<CalendarTab>("holidays");
   const [kindFilter, setKindFilter] = useState<CalendarKindFilter>("all");
+  const [scopeFilter, setScopeFilter] = useState<CalendarScopeFilter>("all");
   const [attendanceWarningCount, setAttendanceWarningCount] = useState<number>(0);
   const [importOpen, setImportOpen] = useState(false);
-  const [dialogInitial, setDialogInitial] = useState<{
-    startDate: string;
-    endDate: string;
-    name: string;
-    type: SchoolDayType;
-    kind: SchoolDayKind;
-    editing: boolean;
-  } | null>(null);
+  const [todayOverrideOpen, setTodayOverrideOpen] = useState(false);
+  const [weeklyCreateOpen, setWeeklyCreateOpen] = useState(false);
+  const [specialCreateOpen, setSpecialCreateOpen] = useState(false);
+  const [dialogInitial, setDialogInitial] = useState<SchoolDayDialogInitial | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<GroupedCalendarItem | null>(null);
+
+  const canOverrideToday = canOverrideTodayScheduleByRole(session.user.roles);
 
   const daysQuery = useQuery({
     queryKey: ["admin", "holidays"],
@@ -714,8 +869,10 @@ export function CalendarPage({ session }: { session: MePayload }) {
   const invalidateCalendar = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["admin", "holidays"] }),
+      queryClient.invalidateQueries({ queryKey: ["schedule"] }),
       queryClient.invalidateQueries({ queryKey: ["attendance"] }),
       queryClient.invalidateQueries({ queryKey: ["reports"] }),
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
     ]);
   };
 
@@ -727,6 +884,7 @@ export function CalendarPage({ session }: { session: MePayload }) {
         name: entry.name,
         type: "open",
         kind: entry.kind,
+        scope: "school",
       }),
     onSuccess: async () => {
       await invalidateCalendar();
@@ -738,8 +896,8 @@ export function CalendarPage({ session }: { session: MePayload }) {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: ({ date, group }: { date: string; group: boolean }) =>
-      deleteSchoolDayRequest(date, group),
+    mutationFn: ({ date, group, scopedId }: { date: string; group: boolean; scopedId?: string }) =>
+      deleteSchoolDayRequest(date, group, scopedId),
     onSuccess: async (result) => {
       setConfirmDelete(null);
       await invalidateCalendar();
@@ -755,16 +913,21 @@ export function CalendarPage({ session }: { session: MePayload }) {
   });
 
   const allEntries = daysQuery.data?.holidays ?? [];
-  const holidayTotalCount = allEntries.filter((entry) => entry.type === "holiday").length;
+  const expandedEntries = useMemo(() => buildDisplayHolidayEntries(allEntries), [allEntries]);
+  const holidayTotalCount = expandedEntries.filter((entry) => entry.type === "holiday").length;
+
   const filteredEntries = useMemo(() => {
-    if (kindFilter === "all") {
-      return allEntries;
-    }
-    if (kindFilter === "open") {
-      return allEntries.filter((entry) => entry.type === "open");
-    }
-    return allEntries.filter((entry) => entry.type === "holiday" && entry.kind === kindFilter);
-  }, [allEntries, kindFilter]);
+    return expandedEntries.filter((entry) => {
+      const kindMatch =
+        kindFilter === "all"
+          ? true
+          : kindFilter === "open"
+            ? entry.type === "open"
+            : entry.type === "holiday" && entry.kind === kindFilter;
+      const scopeMatch = scopeFilter === "all" ? true : entry.scope === scopeFilter;
+      return kindMatch && scopeMatch;
+    });
+  }, [expandedEntries, kindFilter, scopeFilter]);
 
   const monthSections = useMemo(() => buildMonthSections(filteredEntries), [filteredEntries]);
 
@@ -774,180 +937,268 @@ export function CalendarPage({ session }: { session: MePayload }) {
         title="Kalender sekolah"
         actions={
           <>
-            <Button variant="outline" onClick={() => setImportOpen(true)}>
-              Ambil libur nasional
-            </Button>
-            <Button
-              onClick={() =>
-                setDialogInitial({
-                  startDate: "",
-                  endDate: "",
-                  name: "",
-                  type: "holiday",
-                  kind: "school",
-                  editing: false,
-                })
-              }
-            >
-              <Plus aria-hidden="true" />
-              Tambah hari libur
-            </Button>
+            {canOverrideToday ? (
+              <Button variant="outline" onClick={() => setTodayOverrideOpen(true)}>
+                Ubah jam hari ini
+              </Button>
+            ) : null}
+            {activeTab === "holidays" ? (
+              <>
+                <Button variant="outline" onClick={() => setImportOpen(true)}>
+                  Ambil libur nasional
+                </Button>
+                <Button
+                  onClick={() =>
+                    setDialogInitial({
+                      startDate: "",
+                      endDate: "",
+                      name: "",
+                      type: "holiday",
+                      kind: "school",
+                      scope: "school",
+                      grades: [],
+                      classIds: [],
+                      editing: false,
+                    })
+                  }
+                >
+                  <Plus aria-hidden="true" />
+                  Tambah hari libur
+                </Button>
+              </>
+            ) : null}
+            {activeTab === "weekly" ? (
+              <Button onClick={() => setWeeklyCreateOpen(true)}>
+                <Plus aria-hidden="true" />
+                Tambah pola mingguan
+              </Button>
+            ) : null}
+            {activeTab === "special" ? (
+              <Button onClick={() => setSpecialCreateOpen(true)}>
+                <Plus aria-hidden="true" />
+                Tambah jadwal khusus
+              </Button>
+            ) : null}
           </>
         }
       >
         Tahun ajaran {session.school.academicYear}, {holidayTotalCount} hari libur tercatat
       </PageHeader>
 
-      {attendanceWarningCount > 0 ? (
-        <Notice
-          kind="warning"
-          title={`Ada ${attendanceWarningCount} catatan kehadiran pada tanggal yang diubah`}
-        >
-          Catatan kehadiran yang sudah tersimpan tetap aman dan tidak dihapus.
-        </Notice>
-      ) : null}
+      <Tabs
+        defaultValue="holidays"
+        value={activeTab}
+        onValueChange={(value) => setActiveTab(value as CalendarTab)}
+      >
+        <TabsList aria-label="Bagian kalender sekolah">
+          <TabsTrigger value="holidays">Hari libur</TabsTrigger>
+          <TabsTrigger value="weekly">Pola jam mingguan</TabsTrigger>
+          <TabsTrigger value="special">Jadwal khusus</TabsTrigger>
+        </TabsList>
 
-      <search aria-label="Filter kalender sekolah" className="grid max-w-xs gap-4">
-        <SelectField
-          id={`${baseId}-kind-filter`}
-          label="Jenis"
-          value={kindFilter}
-          onChange={(event) => setKindFilter(event.target.value as CalendarKindFilter)}
-        >
-          {KIND_FILTER_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.text}
-            </option>
-          ))}
-        </SelectField>
-      </search>
-
-      {daysQuery.isPending ? (
-        <TableSkeleton columnCount={5} rowCount={6} aria-label="Memuat kalender sekolah" />
-      ) : null}
-
-      {daysQuery.isError ? (
-        <Notice
-          kind="error"
-          title="Kalender sekolah gagal dimuat"
-          retry={{ busy: daysQuery.isFetching, onClick: () => void daysQuery.refetch() }}
-        >
-          {daysQuery.error.message}
-        </Notice>
-      ) : null}
-
-      {daysQuery.isSuccess && monthSections.length === 0 ? (
-        kindFilter !== "all" ? (
-          <p className="type-body text-muted-foreground">
-            Tidak ada hari yang cocok dengan filter ini. Ubah filter jenis untuk melihat daftar
-            lainnya.
-          </p>
-        ) : (
-          <EmptyState title="Belum ada hari libur di kalender">
-            Ambil daftar libur nasional untuk tahun ajaran ini, atau tambah hari libur sekolah
-            secara manual.
-          </EmptyState>
-        )
-      ) : null}
-
-      {daysQuery.isSuccess && monthSections.length > 0 ? (
-        <div className="space-y-8">
-          {monthSections.map((section) => (
-            <section
-              key={section.monthKey}
-              aria-labelledby={`${baseId}-month-${section.monthKey}`}
-              className="space-y-3"
+        <TabsContent value="holidays" className="space-y-6 pt-2">
+          {attendanceWarningCount > 0 ? (
+            <Notice
+              kind="warning"
+              title={`Ada ${attendanceWarningCount} catatan kehadiran pada tanggal yang diubah`}
             >
-              <h2 id={`${baseId}-month-${section.monthKey}`} className="type-section">
-                {section.monthLabel}
-              </h2>
-              <Table aria-label={`Kalender ${section.monthLabel}`}>
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="w-12 text-right">No.</TableHead>
-                    <TableHead>Tanggal</TableHead>
-                    <TableHead>Keterangan</TableHead>
-                    <TableHead>Jenis</TableHead>
-                    <TableHead>Tindakan</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {section.items.map((item, index) => (
-                    <TableRow key={item.id}>
-                      <TableCell className="w-12 text-right tabular-nums">{index + 1}</TableCell>
-                      <TableCell className="tabular-nums">
-                        {formatGroupedDate(item.startDate, item.endDate)}
-                      </TableCell>
-                      <TableCell>
-                        {item.name}
-                        {item.dates.length > 1 ? (
-                          <span className="type-help block text-muted-foreground">
-                            {item.dates.length} hari
-                          </span>
-                        ) : null}
-                      </TableCell>
-                      <TableCell>{formatEntryKindLabel(item)}</TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        <div className="flex flex-nowrap items-center gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`Ubah ${item.name}`}
-                            onClick={() =>
-                              setDialogInitial({
-                                startDate: item.startDate,
-                                endDate: item.endDate,
-                                name: item.name,
-                                type: item.type,
-                                kind: item.kind,
-                                editing: true,
-                              })
-                            }
-                          >
-                            Ubah
-                          </Button>
-                          {item.type === "holiday" ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`Tandai ${item.name} tetap masuk`}
-                              disabled={quickOpenMutation.isPending}
-                              onClick={() => quickOpenMutation.mutate(item)}
-                            >
-                              Tetap masuk
-                            </Button>
-                          ) : null}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-status-reject hover:bg-status-reject-tint hover:text-status-reject"
-                            aria-label={`Hapus ${item.name}`}
-                            disabled={deleteMutation.isPending}
-                            onClick={() => {
-                              if (item.groupId && item.totalGroupCount > 1) {
-                                setConfirmDelete(item);
-                              } else {
-                                deleteMutation.mutate({ date: item.startDate, group: false });
-                              }
-                            }}
-                          >
-                            Hapus
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </section>
-          ))}
-        </div>
-      ) : null}
+              Catatan kehadiran yang sudah tersimpan tetap aman dan tidak dihapus.
+            </Notice>
+          ) : null}
+
+          <search
+            aria-label="Filter kalender sekolah"
+            className="grid max-w-xl gap-4 sm:grid-cols-2"
+          >
+            <SelectField
+              id={`${baseId}-kind-filter`}
+              label="Jenis"
+              value={kindFilter}
+              onChange={(event) => setKindFilter(event.target.value as CalendarKindFilter)}
+            >
+              {KIND_FILTER_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.text}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              id={`${baseId}-scope-filter`}
+              label="Cakupan libur"
+              value={scopeFilter}
+              onChange={(event) => setScopeFilter(event.target.value as CalendarScopeFilter)}
+            >
+              {SCOPE_FILTER_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.text}
+                </option>
+              ))}
+            </SelectField>
+          </search>
+
+          {daysQuery.isPending ? (
+            <TableSkeleton columnCount={6} rowCount={6} aria-label="Memuat kalender sekolah" />
+          ) : null}
+
+          {daysQuery.isError ? (
+            <Notice
+              kind="error"
+              title="Kalender sekolah gagal dimuat"
+              retry={{ busy: daysQuery.isFetching, onClick: () => void daysQuery.refetch() }}
+            >
+              {daysQuery.error.message}
+            </Notice>
+          ) : null}
+
+          {daysQuery.isSuccess && monthSections.length === 0 ? (
+            kindFilter !== "all" || scopeFilter !== "all" ? (
+              <p className="type-body text-muted-foreground">
+                Tidak ada hari yang cocok dengan filter ini. Ubah filter jenis atau cakupan untuk
+                melihat daftar lainnya.
+              </p>
+            ) : (
+              <EmptyState title="Belum ada hari libur di kalender">
+                Ambil daftar libur nasional untuk tahun ajaran ini, atau tambah hari libur sekolah
+                secara manual.
+              </EmptyState>
+            )
+          ) : null}
+
+          {daysQuery.isSuccess && monthSections.length > 0 ? (
+            <div className="space-y-8">
+              {monthSections.map((section) => (
+                <section
+                  key={section.monthKey}
+                  aria-labelledby={`${baseId}-month-${section.monthKey}`}
+                  className="space-y-3"
+                >
+                  <h2 id={`${baseId}-month-${section.monthKey}`} className="type-section">
+                    {section.monthLabel}
+                  </h2>
+                  <Table aria-label={`Kalender ${section.monthLabel}`}>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="w-12 text-right">No.</TableHead>
+                        <TableHead>Tanggal</TableHead>
+                        <TableHead>Keterangan</TableHead>
+                        <TableHead>Jenis</TableHead>
+                        <TableHead>Cakupan</TableHead>
+                        <TableHead>Tindakan</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {section.items.map((item, index) => (
+                        <TableRow key={item.id}>
+                          <TableCell className="w-12 text-right tabular-nums">
+                            {index + 1}
+                          </TableCell>
+                          <TableCell className="tabular-nums">
+                            {formatGroupedDate(item.startDate, item.endDate)}
+                          </TableCell>
+                          <TableCell>
+                            {item.name}
+                            {item.dates.length > 1 ? (
+                              <span className="type-help block text-muted-foreground">
+                                {item.dates.length} hari
+                              </span>
+                            ) : null}
+                          </TableCell>
+                          <TableCell>{formatEntryKindLabel(item)}</TableCell>
+                          <TableCell>
+                            {item.scope === "school" ? (
+                              "Seluruh sekolah"
+                            ) : (
+                              <Badge variant="secondary">{item.scopeBadgeText}</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <div className="flex flex-nowrap items-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`Ubah ${item.name}`}
+                                onClick={() =>
+                                  setDialogInitial({
+                                    startDate: item.startDate,
+                                    endDate: item.endDate,
+                                    name: item.name,
+                                    type: item.type,
+                                    kind: item.kind,
+                                    scope: item.scope,
+                                    grades: item.grades,
+                                    classIds: item.classIds,
+                                    editing: true,
+                                  })
+                                }
+                              >
+                                Ubah
+                              </Button>
+                              {item.type === "holiday" && item.scope === "school" ? (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  aria-label={`Tandai ${item.name} tetap masuk`}
+                                  disabled={quickOpenMutation.isPending}
+                                  onClick={() => quickOpenMutation.mutate(item)}
+                                >
+                                  Tetap masuk
+                                </Button>
+                              ) : null}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-status-reject hover:bg-status-reject-tint hover:text-status-reject"
+                                aria-label={`Hapus ${item.name}`}
+                                disabled={deleteMutation.isPending}
+                                onClick={() => {
+                                  if (item.groupId && item.totalGroupCount > 1) {
+                                    setConfirmDelete(item);
+                                  } else {
+                                    deleteMutation.mutate({
+                                      date: item.startDate,
+                                      group: false,
+                                      scopedId: item.scopedId,
+                                    });
+                                  }
+                                }}
+                              >
+                                Hapus
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </section>
+              ))}
+            </div>
+          ) : null}
+        </TabsContent>
+
+        <TabsContent value="weekly" className="pt-2">
+          {activeTab === "weekly" ? (
+            <WeeklySchedulesTab
+              createOpen={weeklyCreateOpen}
+              onCloseCreate={() => setWeeklyCreateOpen(false)}
+            />
+          ) : null}
+        </TabsContent>
+
+        <TabsContent value="special" className="pt-2">
+          {activeTab === "special" ? (
+            <SpecialSchedulesTab
+              createOpen={specialCreateOpen}
+              onCloseCreate={() => setSpecialCreateOpen(false)}
+            />
+          ) : null}
+        </TabsContent>
+      </Tabs>
 
       <SchoolDayDialog
         key={
           dialogInitial
-            ? `${dialogInitial.editing}-${dialogInitial.startDate}-${dialogInitial.name}`
+            ? `${dialogInitial.editing}-${dialogInitial.startDate}-${dialogInitial.scope}-${dialogInitial.name}`
             : "closed"
         }
         open={dialogInitial !== null}
@@ -974,6 +1225,8 @@ export function CalendarPage({ session }: { session: MePayload }) {
         />
       ) : null}
 
+      <TodayOverrideModal open={todayOverrideOpen} onClose={() => setTodayOverrideOpen(false)} />
+
       <AppModal
         open={confirmDelete !== null}
         title={
@@ -996,7 +1249,11 @@ export function CalendarPage({ session }: { session: MePayload }) {
               disabled={deleteMutation.isPending || !confirmDelete}
               onClick={() => {
                 if (confirmDelete) {
-                  deleteMutation.mutate({ date: confirmDelete.startDate, group: true });
+                  deleteMutation.mutate({
+                    date: confirmDelete.startDate,
+                    group: true,
+                    scopedId: confirmDelete.scopedId,
+                  });
                 }
               }}
             >
@@ -1009,8 +1266,9 @@ export function CalendarPage({ session }: { session: MePayload }) {
       >
         {confirmDelete ? (
           <p className="type-body">
-            Semua {confirmDelete.totalGroupCount} hari dalam kelompok {confirmDelete.name} akan
-            dihapus dari kalender sekolah.
+            Semua {confirmDelete.totalGroupCount} hari dalam kelompok {confirmDelete.name}
+            {confirmDelete.scopeBadgeText ? ` (${confirmDelete.scopeBadgeText})` : ""} akan dihapus
+            dari kalender sekolah.
           </p>
         ) : null}
       </AppModal>

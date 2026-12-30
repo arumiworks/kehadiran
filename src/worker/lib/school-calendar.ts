@@ -1,4 +1,5 @@
 import {
+  getScopedHolidays,
   hydrateSchoolDayEntry,
   KALENDER_DATA,
   type KalenderBreakSuggestion,
@@ -130,7 +131,12 @@ function classifyAgainstExisting(
     };
   }
 
+  const hasScopedHoliday =
+    getScopedHolidays(existing).length > 0 ||
+    (existing.scope !== undefined && existing.scope !== "school");
+
   const unchangedKalenderImport =
+    !hasScopedHoliday &&
     existing.source === "kalender" &&
     existing.type === "holiday" &&
     existing.customized !== true &&

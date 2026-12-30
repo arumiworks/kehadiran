@@ -5,19 +5,32 @@ import type {
   AttendanceCorrectionResult,
   AttendanceEntryRecord,
 } from "../../shared/attendance.ts";
-import { hydrateSchoolDayEntry, resolveSchoolDayState } from "../../shared/calendar.ts";
+import { resolveStudentHolidayForDate } from "../../shared/calendar.ts";
+import { normalizeClassGrade, type SchoolGrade } from "../../shared/domain.ts";
+import type { EffectiveArrivalSchedule } from "../../shared/schedule.ts";
 import type { HomeroomAssignment, SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
 import type { StudentRecord } from "../../shared/students.ts";
 import { canCorrectAttendanceClass } from "./attendance-access.ts";
-import { resolveSchoolClock, type SchoolClockSnapshot } from "./attendance-store.ts";
+import {
+  loadScheduleSources,
+  resolveScheduleForDateFromSources,
+  resolveSchoolClock,
+  type SchoolClockSnapshot,
+} from "./attendance-store.ts";
 import { type FirestoreClient, FirestoreConflictError } from "./firestore.ts";
 import { loadSchoolSettings, loadStaffHomeroomAssignments } from "./school-data.ts";
+import { loadClassesForAcademicYear } from "./student-store.ts";
 import { hydrateStudentRecord } from "./students.ts";
 
 const MAX_ABSENCE_TX_ATTEMPTS = 4;
 
 export type AbsenceRejectionCode =
-  "FORBIDDEN" | "NOT_FOUND" | "ALREADY_RECORDED" | "NOT_SCHOOL_DAY" | "FUTURE_DATE";
+  | "FORBIDDEN"
+  | "NOT_FOUND"
+  | "ALREADY_RECORDED"
+  | "NOT_SCHOOL_DAY"
+  | "SCOPED_HOLIDAY"
+  | "FUTURE_DATE";
 
 export interface AbsenceRejection {
   kind: "rejected";
@@ -73,6 +86,9 @@ interface AbsenceWriteContext {
   settings: SchoolSettings;
   clock: SchoolClockSnapshot;
   assignments: HomeroomAssignment[];
+  effectiveSchedule: EffectiveArrivalSchedule;
+  hasGradeScopedHoliday: boolean;
+  classGradeById: Map<string, SchoolGrade | null>;
 }
 
 async function prepareAbsenceWriteContext(params: {
@@ -99,20 +115,21 @@ async function prepareAbsenceWriteContext(params: {
     };
   }
 
-  const schoolDaySnap = await firestore.getDocument<Record<string, unknown>>(
-    `schoolDays/${dateKey}`,
-  );
-  const hydratedDay =
-    schoolDaySnap.exists && schoolDaySnap.data
-      ? hydrateSchoolDayEntry(dateKey, schoolDaySnap.data)
-      : null;
-  const dayStatus = resolveSchoolDayState({
+  const [schoolDaySnap, scheduleSources] = await Promise.all([
+    firestore.getDocument<Record<string, unknown>>(`schoolDays/${dateKey}`),
+    loadScheduleSources(firestore, {
+      todayOverrideDateKey: dateKey === clock.dateKey ? clock.dateKey : undefined,
+    }),
+  ]);
+  const effectiveSchedule = resolveScheduleForDateFromSources({
     dateKey,
-    effectiveDays: settings.effectiveDays,
-    schoolDay: hydratedDay,
+    todayDateKey: clock.dateKey,
+    settings,
+    schoolDaySnap,
+    sources: scheduleSources,
   });
 
-  if (!dayStatus.isSchoolDay) {
+  if (!effectiveSchedule.isSchoolDay) {
     return {
       kind: "rejected",
       httpStatus: 422,
@@ -124,9 +141,20 @@ async function prepareAbsenceWriteContext(params: {
     };
   }
 
-  const assignments = actor.roles.includes("admin")
-    ? []
-    : await loadStaffHomeroomAssignments(firestore, settings.academicYear, actor.uid);
+  const hasGradeScopedHoliday = effectiveSchedule.scopedHolidays.some(
+    (item) => item.scope === "grade",
+  );
+  const [assignments, classes] = await Promise.all([
+    actor.roles.includes("admin")
+      ? Promise.resolve([] as HomeroomAssignment[])
+      : loadStaffHomeroomAssignments(firestore, settings.academicYear, actor.uid),
+    hasGradeScopedHoliday
+      ? loadClassesForAcademicYear(firestore, settings.academicYear)
+      : Promise.resolve([]),
+  ]);
+  const classGradeById = new Map<string, SchoolGrade | null>(
+    classes.map((cls) => [cls.id, cls.grade ?? null]),
+  );
 
   return {
     firestore,
@@ -137,6 +165,9 @@ async function prepareAbsenceWriteContext(params: {
     settings,
     clock,
     assignments,
+    effectiveSchedule,
+    hasGradeScopedHoliday,
+    classGradeById,
   };
 }
 
@@ -145,6 +176,7 @@ function validateStudentForAbsence(
   studentId: string,
   studentData: Partial<StudentRecord> | null,
   exists: boolean,
+  explicitClassGrade?: SchoolGrade | null,
 ): { ok: true; student: StudentRecord } | { ok: false; rejection: AbsenceRejection } {
   if (!exists || !studentData) {
     return {
@@ -198,6 +230,31 @@ function validateStudentForAbsence(
     };
   }
 
+  if (ctx.effectiveSchedule.scopedHolidays.length > 0) {
+    const storedGrade =
+      explicitClassGrade !== undefined
+        ? explicitClassGrade
+        : ctx.classGradeById.get(student.classId);
+    const matchedHoliday = resolveStudentHolidayForDate(ctx.effectiveSchedule.scopedHolidays, {
+      classId: student.classId,
+      className: student.className,
+      grade: normalizeClassGrade(storedGrade, student.className),
+    });
+    if (matchedHoliday) {
+      return {
+        ok: false,
+        rejection: {
+          kind: "rejected",
+          httpStatus: 422,
+          error: {
+            code: "SCOPED_HOLIDAY",
+            message: `${matchedHoliday.name} untuk ${matchedHoliday.scopeLabel} hari ini.`,
+          },
+        },
+      };
+    }
+  }
+
   return { ok: true, student };
 }
 
@@ -215,11 +272,28 @@ async function writeAbsenceForStudent(
           tx.get<Partial<AttendanceEntryRecord>>(entryPath),
         ]);
 
+        let explicitClassGrade: SchoolGrade | null | undefined;
+        if (
+          ctx.hasGradeScopedHoliday &&
+          studentSnap.exists &&
+          studentSnap.data?.classId &&
+          !ctx.classGradeById.has(studentSnap.data.classId)
+        ) {
+          const classSnap = await tx.get<Record<string, unknown>>(
+            `classes/${studentSnap.data.classId}`,
+          );
+          explicitClassGrade = normalizeClassGrade(
+            classSnap.data?.grade,
+            String(studentSnap.data.className ?? ""),
+          );
+        }
+
         const validation = validateStudentForAbsence(
           ctx,
           studentId,
           studentSnap.data,
           studentSnap.exists,
+          explicitClassGrade,
         );
         if (!validation.ok) {
           return validation.rejection;
@@ -249,7 +323,7 @@ async function writeAbsenceForStudent(
           academicYear: student.academicYear || ctx.settings.academicYear,
           status: ctx.status,
           arrivalTime: null,
-          lateThresholdTime: ctx.settings.lateThresholdTime,
+          lateThresholdTime: ctx.effectiveSchedule.lateCutoff,
           source: "correction",
           reason: ctx.trimmedReason,
           recordedAt: ctx.clock.nowIso,
@@ -334,13 +408,40 @@ export async function recordBulkAbsenceForUnrecordedStudents(
 
   const uniqueStudentIds = [...new Set(params.studentIds.map((id) => id.trim()).filter(Boolean))];
 
-  // Check every student upfront so no document is written if any target is outside scope (D-48).
+  // Check every student upfront so no document is written if any target is outside scope or on a scoped holiday (D-48, D-111).
   const studentSnaps = await Promise.all(
     uniqueStudentIds.map(async (studentId) => ({
       studentId,
       snap: await ctx.firestore.getDocument<Partial<StudentRecord>>(`students/${studentId}`),
     })),
   );
+  if (ctx.hasGradeScopedHoliday) {
+    const missingClassIds = [
+      ...new Set(
+        studentSnaps
+          .map((item) => (item.snap.exists ? item.snap.data?.classId : undefined))
+          .filter((classId): classId is string =>
+            Boolean(classId && !ctx.classGradeById.has(classId)),
+          ),
+      ),
+    ];
+    if (missingClassIds.length > 0) {
+      const classSnaps = await Promise.all(
+        missingClassIds.map(async (classId) => ({
+          classId,
+          snap: await ctx.firestore.getDocument<Record<string, unknown>>(`classes/${classId}`),
+        })),
+      );
+      for (const { classId, snap } of classSnaps) {
+        ctx.classGradeById.set(
+          classId,
+          snap.exists && snap.data
+            ? normalizeClassGrade(snap.data.grade, String(snap.data.name ?? ""))
+            : null,
+        );
+      }
+    }
+  }
   for (const { studentId, snap } of studentSnaps) {
     const validation = validateStudentForAbsence(ctx, studentId, snap.data, snap.exists);
     if (!validation.ok) {

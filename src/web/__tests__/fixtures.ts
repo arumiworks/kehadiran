@@ -13,6 +13,12 @@ import {
 import type { AttendanceReportResponse } from "@shared/reports";
 import type { AttendanceRosterResponse } from "@shared/scan-offline";
 import {
+  DEFAULT_WEEKLY_SCHEDULE_DAYS,
+  type EffectiveArrivalSchedule,
+  type SpecialScheduleRecord,
+  type WeeklyScheduleVersion,
+} from "@shared/schedule";
+import {
   DEFAULT_PRIVACY_NOTICE_TEXT,
   DEFAULT_SCHOOL_SETTINGS,
   type HolidayEntry,
@@ -125,6 +131,15 @@ const today: AttendanceTodayContext = {
   academicYear: ACADEMIC_YEAR,
   schoolName: DEFAULT_SCHOOL_SETTINGS.schoolName,
   lateThresholdTime: "07:00",
+  openScanTime: "06:00",
+  arrivalStartTime: "07:00",
+  lateToleranceMinutes: 0,
+  lateCutoff: "07:00",
+  closeScanTime: "08:00",
+  scheduleSource: "weekly",
+  scheduleName: "Pola normal",
+  hasTodayOverride: false,
+  scopedHolidays: [],
   isSchoolDay: true,
   closedReasonType: null,
   closedReasonMessage: null,
@@ -144,6 +159,15 @@ const roster: AttendanceRosterResponse = {
   academicYear: ACADEMIC_YEAR,
   schoolName: DEFAULT_SCHOOL_SETTINGS.schoolName,
   lateThresholdTime: "07:00",
+  openScanTime: "06:00",
+  arrivalStartTime: "07:00",
+  lateToleranceMinutes: 0,
+  lateCutoff: "07:00",
+  closeScanTime: "08:00",
+  scheduleSource: "weekly",
+  scheduleName: "Pola normal",
+  hasTodayOverride: false,
+  scopedHolidays: [],
   isSchoolDay: true,
   closedReasonType: null,
   closedReasonMessage: null,
@@ -154,6 +178,7 @@ const roster: AttendanceRosterResponse = {
     name: item.name,
     classId: item.classId,
     className: item.className,
+    grade: 7,
     recordedStatus: item.id === "student-1" ? "late" : null,
     recordedArrivalTime: item.id === "student-1" ? "07:12" : null,
     recordedSource: item.id === "student-1" ? "qr_scan" : null,
@@ -326,6 +351,54 @@ const schoolYears: SchoolYearRecord[] = [
   },
 ];
 
+const weeklySchedules: WeeklyScheduleVersion[] = [
+  {
+    id: "weekly-2026-07-13",
+    effectiveFrom: "2026-07-13",
+    days: DEFAULT_WEEKLY_SCHEDULE_DAYS,
+    note: "Pola normal tahun ajaran baru",
+    createdBy: "staff-admin",
+    createdAt: STAMP,
+  },
+];
+
+const specialSchedules: SpecialScheduleRecord[] = [
+  {
+    id: "special-ramadan-2027",
+    name: "Jam masuk Ramadan",
+    startDate: "2027-02-08",
+    endDate: "2027-03-09",
+    openScanTime: "06:30",
+    arrivalStartTime: "07:30",
+    lateToleranceMinutes: 0,
+    closeScanTime: "08:30",
+    opensNonSchoolDays: false,
+    createdBy: "staff-admin",
+    updatedAt: STAMP,
+  },
+];
+
+const effectiveSchedule: EffectiveArrivalSchedule = {
+  dateKey: TODAY,
+  weekday: "wed",
+  isSchoolDay: true,
+  isForcedOpen: false,
+  closedReasonType: null,
+  closedReasonMessage: null,
+  holidayName: null,
+  holidayKind: null,
+  scopedHolidays: [],
+  scheduleSource: "weekly",
+  scheduleName: "Pola normal tahun ajaran baru",
+  hasTodayOverride: false,
+  todayOverride: null,
+  openScanTime: "06:00",
+  arrivalStartTime: "07:00",
+  lateToleranceMinutes: 0,
+  lateCutoff: "07:00",
+  closeScanTime: "08:00",
+};
+
 export const API_RESPONSES: Record<string, unknown> = {
   "/api/auth/setup-status": {
     configured: true,
@@ -350,6 +423,14 @@ export const API_RESPONSES: Record<string, unknown> = {
   "/api/admin/settings": { settings: DEFAULT_SCHOOL_SETTINGS },
   "/api/admin/school-years": { schoolYears },
   "/api/admin/holidays": { holidays },
+  "/api/admin/schedules/weekly": { weeklySchedules },
+  "/api/admin/schedules/special": { specialSchedules },
+  "/api/schedule/effective": { schedule: effectiveSchedule, todayDateKey: TODAY },
+  "/api/schedule/today-override": {
+    dateKey: TODAY,
+    override: null,
+    effectiveSchedule,
+  },
   "/api/admin/staff": {
     staff: [
       staff(["admin"], "Rina Kusuma, S.Pd.", "198705142010012003"),

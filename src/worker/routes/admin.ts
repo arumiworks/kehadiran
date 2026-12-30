@@ -1,13 +1,25 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import { z } from "zod";
 import {
+  getSchoolDayScope,
+  getScopedHolidays,
   hydrateSchoolDayEntry,
   ImportHolidaysInputSchema,
   listDateKeysInclusive,
   resolveAcademicYearDateRange,
   type SchoolDayEntry,
+  type ScopedHolidayItem,
 } from "../../shared/calendar.ts";
 import { normalizeClassId, normalizeEmail, normalizeUsername } from "../../shared/domain.ts";
+import {
+  CreateSpecialScheduleInputSchema,
+  CreateWeeklyScheduleInputSchema,
+  hydrateSpecialScheduleRecord,
+  type SpecialScheduleRecord,
+  UpdateSpecialScheduleInputSchema,
+  type WeeklyScheduleVersion,
+} from "../../shared/schedule.ts";
 import {
   CreateSchoolYearInputSchema,
   CreateStaffInputSchema,
@@ -55,6 +67,16 @@ import {
   loadSchoolSettings,
   loadSchoolYears,
 } from "../lib/school-data.ts";
+import {
+  invalidateSummariesUpToToday,
+  listDatesUpToTodayBounded,
+  loadEffectiveScheduleForDate,
+  loadSpecialSchedules,
+  loadWeeklySchedules,
+  recalculateArrivalStatusesForDate,
+  writeScheduleActivityLog,
+} from "../lib/school-schedule.ts";
+import { loadClassesForAcademicYear } from "../lib/student-store.ts";
 
 const ALLOWED_SCHOOL_ASSET_TYPES = new Set([
   "image/png",
@@ -357,6 +379,307 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
       return context.json({ schoolYear: updated }, 200);
     },
   )
+  .get("/schedules/weekly", async (context) => {
+    const firestore = createWorkerFirestore(context.env);
+    if (!firestore) {
+      return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+    }
+
+    const weeklySchedules = await loadWeeklySchedules(firestore);
+    return context.json({ weeklySchedules }, 200);
+  })
+  .post(
+    "/schedules/weekly",
+    zValidator("json", CreateWeeklyScheduleInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
+
+      const authStaff = context.get("authStaff");
+      const input = context.req.valid("json");
+      const nowIso = new Date().toISOString();
+      const id = `weekly-${input.effectiveFrom}-${crypto.randomUUID().slice(0, 6)}`;
+      const weeklySchedule: WeeklyScheduleVersion = {
+        id,
+        effectiveFrom: input.effectiveFrom,
+        days: input.days,
+        note: input.note && input.note.length > 0 ? input.note : null,
+        createdBy: authStaff.uid,
+        createdAt: nowIso,
+      };
+
+      await firestore.setDocument(
+        `weeklySchedules/${id}`,
+        weeklySchedule as unknown as Record<string, unknown>,
+      );
+
+      const settings = await loadSchoolSettings(firestore);
+      const todayDateKey = formatSchoolDateKey(new Date(), settings.timezone);
+      if (input.effectiveFrom <= todayDateKey) {
+        const affectedDates = listDatesUpToTodayBounded(
+          input.effectiveFrom,
+          todayDateKey,
+          todayDateKey,
+        );
+        await invalidateSummariesUpToToday(firestore, affectedDates, todayDateKey);
+        const effectiveToday = await loadEffectiveScheduleForDate(firestore, {
+          dateKey: todayDateKey,
+          todayDateKey,
+          settings,
+        });
+        if (effectiveToday.scheduleSource === "weekly") {
+          await recalculateArrivalStatusesForDate(firestore, todayDateKey, effectiveToday);
+        }
+      }
+
+      await writeScheduleActivityLog(firestore, {
+        action: "weekly_schedule_created",
+        actorUid: authStaff.uid,
+        targetType: "weeklySchedule",
+        targetId: id,
+        metadata: {
+          effectiveFrom: weeklySchedule.effectiveFrom,
+          note: weeklySchedule.note,
+        },
+      });
+
+      return context.json({ weeklySchedule }, 201);
+    },
+  )
+  .get("/schedules/special", async (context) => {
+    const firestore = createWorkerFirestore(context.env);
+    if (!firestore) {
+      return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+    }
+
+    const specialSchedules = await loadSpecialSchedules(firestore);
+    return context.json({ specialSchedules }, 200);
+  })
+  .post(
+    "/schedules/special",
+    zValidator("json", CreateSpecialScheduleInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
+
+      const authStaff = context.get("authStaff");
+      const input = context.req.valid("json");
+      const nowIso = new Date().toISOString();
+      const id = `special-${input.startDate}-${crypto.randomUUID().slice(0, 6)}`;
+      const specialSchedule: SpecialScheduleRecord = {
+        id,
+        name: input.name,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        openScanTime: input.openScanTime,
+        arrivalStartTime: input.arrivalStartTime,
+        lateToleranceMinutes: input.lateToleranceMinutes,
+        closeScanTime: input.closeScanTime,
+        opensNonSchoolDays: Boolean(input.opensNonSchoolDays),
+        createdBy: authStaff.uid,
+        updatedAt: nowIso,
+      };
+
+      await firestore.setDocument(
+        `specialSchedules/${id}`,
+        specialSchedule as unknown as Record<string, unknown>,
+      );
+
+      const settings = await loadSchoolSettings(firestore);
+      const todayDateKey = formatSchoolDateKey(new Date(), settings.timezone);
+      const affectedDates = listDatesUpToTodayBounded(input.startDate, input.endDate, todayDateKey);
+      await invalidateSummariesUpToToday(firestore, affectedDates, todayDateKey);
+
+      if (input.startDate <= todayDateKey && todayDateKey <= input.endDate) {
+        const effectiveToday = await loadEffectiveScheduleForDate(firestore, {
+          dateKey: todayDateKey,
+          todayDateKey,
+          settings,
+        });
+        if (effectiveToday.scheduleSource === "special") {
+          await recalculateArrivalStatusesForDate(firestore, todayDateKey, effectiveToday);
+        }
+      }
+
+      await writeScheduleActivityLog(firestore, {
+        action: "special_schedule_created",
+        actorUid: authStaff.uid,
+        targetType: "specialSchedule",
+        targetId: id,
+        metadata: {
+          name: specialSchedule.name,
+          startDate: specialSchedule.startDate,
+          endDate: specialSchedule.endDate,
+          opensNonSchoolDays: specialSchedule.opensNonSchoolDays,
+        },
+      });
+
+      return context.json({ specialSchedule }, 201);
+    },
+  )
+  .patch(
+    "/schedules/special/:id",
+    zValidator("json", UpdateSpecialScheduleInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
+
+      const id = context.req.param("id").trim();
+      const existingSnap = await firestore.getDocument<Record<string, unknown>>(
+        `specialSchedules/${id}`,
+      );
+      if (!existingSnap.exists || !existingSnap.data) {
+        return context.json({ message: "Jadwal khusus tidak ditemukan." }, 404);
+      }
+      const existing = hydrateSpecialScheduleRecord(id, existingSnap.data);
+      if (!existing) {
+        return context.json({ message: "Jadwal khusus tidak ditemukan." }, 404);
+      }
+
+      const input = context.req.valid("json");
+      const mergedCandidate = {
+        name: input.name ?? existing.name,
+        startDate: input.startDate ?? existing.startDate,
+        endDate: input.endDate ?? existing.endDate,
+        openScanTime: input.openScanTime ?? existing.openScanTime,
+        arrivalStartTime: input.arrivalStartTime ?? existing.arrivalStartTime,
+        lateToleranceMinutes: input.lateToleranceMinutes ?? existing.lateToleranceMinutes,
+        closeScanTime: input.closeScanTime ?? existing.closeScanTime,
+        opensNonSchoolDays:
+          input.opensNonSchoolDays !== undefined
+            ? input.opensNonSchoolDays
+            : existing.opensNonSchoolDays,
+      };
+
+      const parsed = CreateSpecialScheduleInputSchema.safeParse(mergedCandidate);
+      if (!parsed.success) {
+        return context.json({ message: formatValidationMessage(parsed.error.issues) }, 400);
+      }
+
+      const authStaff = context.get("authStaff");
+      const specialSchedule: SpecialScheduleRecord = {
+        id: existing.id,
+        ...parsed.data,
+        createdBy: existing.createdBy,
+        updatedAt: new Date().toISOString(),
+      };
+
+      await firestore.setDocument(
+        `specialSchedules/${id}`,
+        specialSchedule as unknown as Record<string, unknown>,
+      );
+
+      const settings = await loadSchoolSettings(firestore);
+      const todayDateKey = formatSchoolDateKey(new Date(), settings.timezone);
+      const affectedDates = [
+        ...listDatesUpToTodayBounded(existing.startDate, existing.endDate, todayDateKey),
+        ...listDatesUpToTodayBounded(
+          specialSchedule.startDate,
+          specialSchedule.endDate,
+          todayDateKey,
+        ),
+      ];
+      await invalidateSummariesUpToToday(firestore, affectedDates, todayDateKey);
+
+      const coversToday =
+        (existing.startDate <= todayDateKey && todayDateKey <= existing.endDate) ||
+        (specialSchedule.startDate <= todayDateKey && todayDateKey <= specialSchedule.endDate);
+      if (coversToday) {
+        const effectiveToday = await loadEffectiveScheduleForDate(firestore, {
+          dateKey: todayDateKey,
+          todayDateKey,
+          settings,
+        });
+        await recalculateArrivalStatusesForDate(firestore, todayDateKey, effectiveToday);
+      }
+
+      await writeScheduleActivityLog(firestore, {
+        action: "special_schedule_updated",
+        actorUid: authStaff.uid,
+        targetType: "specialSchedule",
+        targetId: id,
+        metadata: {
+          name: specialSchedule.name,
+          startDate: specialSchedule.startDate,
+          endDate: specialSchedule.endDate,
+          opensNonSchoolDays: specialSchedule.opensNonSchoolDays,
+        },
+      });
+
+      return context.json({ specialSchedule }, 200);
+    },
+  )
+  .delete("/schedules/special/:id", async (context) => {
+    const firestore = createWorkerFirestore(context.env);
+    if (!firestore) {
+      return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+    }
+
+    const id = context.req.param("id").trim();
+    const existingSnap = await firestore.getDocument<Record<string, unknown>>(
+      `specialSchedules/${id}`,
+    );
+    if (!existingSnap.exists || !existingSnap.data) {
+      return context.json({ message: "Jadwal khusus tidak ditemukan." }, 404);
+    }
+    const existing = hydrateSpecialScheduleRecord(id, existingSnap.data);
+    if (!existing) {
+      return context.json({ message: "Jadwal khusus tidak ditemukan." }, 404);
+    }
+
+    await firestore.deleteDocument(`specialSchedules/${id}`);
+
+    const authStaff = context.get("authStaff");
+    const settings = await loadSchoolSettings(firestore);
+    const todayDateKey = formatSchoolDateKey(new Date(), settings.timezone);
+    const affectedDates = listDatesUpToTodayBounded(
+      existing.startDate,
+      existing.endDate,
+      todayDateKey,
+    );
+    await invalidateSummariesUpToToday(firestore, affectedDates, todayDateKey);
+
+    if (existing.startDate <= todayDateKey && todayDateKey <= existing.endDate) {
+      const effectiveToday = await loadEffectiveScheduleForDate(firestore, {
+        dateKey: todayDateKey,
+        todayDateKey,
+        settings,
+      });
+      await recalculateArrivalStatusesForDate(firestore, todayDateKey, effectiveToday);
+    }
+
+    await writeScheduleActivityLog(firestore, {
+      action: "special_schedule_deleted",
+      actorUid: authStaff.uid,
+      targetType: "specialSchedule",
+      targetId: id,
+      metadata: {
+        name: existing.name,
+        startDate: existing.startDate,
+        endDate: existing.endDate,
+      },
+    });
+
+    return context.json({ ok: true as const, id }, 200);
+  })
   .get("/holidays", async (context) => {
     const firestore = createWorkerFirestore(context.env);
     if (!firestore) {
@@ -365,6 +688,7 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
 
     const academicYearParam = context.req.query("academicYear")?.trim();
     const kindParam = context.req.query("kind")?.trim();
+    const scopeParam = context.req.query("scope")?.trim();
     const settings = await loadSchoolSettings(firestore);
     const activeAcademicYear = academicYearParam || settings.academicYear;
     const range = resolveAcademicYearDateRange(activeAcademicYear);
@@ -375,6 +699,25 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
 
     const holidays = rows
       .filter((entry) => {
+        if (scopeParam === "school") {
+          if (!(entry.type === "holiday" && getSchoolDayScope(entry) === "school")) {
+            return false;
+          }
+        } else if (scopeParam === "grade" || scopeParam === "class") {
+          const matchingScoped = getScopedHolidays(entry).filter(
+            (item) => item.scope === scopeParam,
+          );
+          if (matchingScoped.length === 0) {
+            return false;
+          }
+          if (kindParam && kindParam !== "all") {
+            return kindParam === "open"
+              ? false
+              : matchingScoped.some((item) => item.kind === kindParam);
+          }
+          return true;
+        }
+
         if (!kindParam || kindParam === "all") {
           return true;
         }
@@ -415,23 +758,151 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
       const dates = listDateKeysInclusive(startDate, endDate);
       const entryType = input.type ?? "holiday";
       const entryKind = input.kind ?? "school";
+      const entryScope = entryType === "open" ? "school" : (input.scope ?? "school");
       const groupId = dates.length > 1 ? `manual-${crypto.randomUUID().slice(0, 8)}` : null;
       const nowIso = new Date().toISOString();
 
+      const grades =
+        entryType === "holiday" && entryScope === "grade"
+          ? Array.from(new Set(input.grades ?? [])).sort((a, b) => a - b)
+          : [];
+
+      const resolvedClassIds: string[] = [];
+      const resolvedClassNames: string[] = [];
+      if (entryType === "holiday" && entryScope === "class") {
+        const settings = await loadSchoolSettings(firestore);
+        const classes = await loadClassesForAcademicYear(firestore, settings.academicYear);
+        const classById = new Map(classes.map((cls) => [cls.id, cls]));
+        const classByNormalizedName = new Map(
+          classes.map((cls) => [normalizeClassId(cls.name), cls]),
+        );
+        const seenIds = new Set<string>();
+        const seenNames = new Set<string>();
+        for (const rawId of input.classIds ?? []) {
+          const trimmed = rawId.trim();
+          if (!trimmed) {
+            continue;
+          }
+          const matched =
+            classById.get(trimmed) ?? classByNormalizedName.get(normalizeClassId(trimmed)) ?? null;
+          const canonicalId = matched ? matched.id : trimmed;
+          if (!seenIds.has(canonicalId)) {
+            seenIds.add(canonicalId);
+            resolvedClassIds.push(canonicalId);
+          }
+          if (matched && !seenNames.has(matched.name)) {
+            seenNames.add(matched.name);
+            resolvedClassNames.push(matched.name);
+          }
+        }
+      }
+
+      const existingSnaps = await Promise.all(
+        dates.map((date) => firestore.getDocument<Record<string, unknown>>(`schoolDays/${date}`)),
+      );
+
       const saved: SchoolDayEntry[] = [];
-      for (const date of dates) {
-        const holiday: SchoolDayEntry = {
-          date,
+      for (let index = 0; index < dates.length; index += 1) {
+        const date = dates[index];
+        if (!date) {
+          continue;
+        }
+        const snap = existingSnaps[index];
+        const existing = snap?.exists && snap.data ? hydrateSchoolDayEntry(date, snap.data) : null;
+        const existingScoped = existing ? getScopedHolidays(existing) : [];
+
+        if (entryType === "open") {
+          saved.push({
+            date,
+            name: input.name,
+            type: "open",
+            kind: entryKind,
+            source: "manual",
+            groupId,
+            customized: true,
+            scope: "school",
+            ...(existingScoped.length > 0 ? { scopedHolidays: existingScoped } : {}),
+            updatedAt: nowIso,
+            updatedBy: authStaff.uid,
+          });
+          continue;
+        }
+
+        if (entryScope === "school") {
+          saved.push({
+            date,
+            name: input.name,
+            type: "holiday",
+            kind: entryKind,
+            source: "manual",
+            groupId,
+            customized: true,
+            scope: "school",
+            updatedAt: nowIso,
+            updatedBy: authStaff.uid,
+          });
+          continue;
+        }
+
+        const scopedItem: ScopedHolidayItem = {
+          id: `scoped-${crypto.randomUUID().slice(0, 8)}`,
           name: input.name,
-          type: entryType,
           kind: entryKind,
-          source: "manual",
+          scope: entryScope,
+          ...(entryScope === "grade" && grades.length > 0 ? { grades } : {}),
+          ...(entryScope === "class" && resolvedClassIds.length > 0
+            ? { classIds: resolvedClassIds }
+            : {}),
+          ...(entryScope === "class" && resolvedClassNames.length > 0
+            ? { classNames: resolvedClassNames }
+            : {}),
           groupId,
-          customized: true,
+          source: "manual",
           updatedAt: nowIso,
           updatedBy: authStaff.uid,
         };
-        saved.push(holiday);
+        const nextScoped = [...existingScoped, scopedItem];
+        const existingIsSchoolWide =
+          existing !== null &&
+          (existing.type === "open" ||
+            (existing.type === "holiday" && getSchoolDayScope(existing) === "school"));
+
+        if (existingIsSchoolWide && existing) {
+          saved.push({
+            date,
+            name: existing.name,
+            type: existing.type,
+            kind: existing.kind,
+            source: existing.source,
+            groupId: existing.groupId,
+            customized: true,
+            scope: "school",
+            scopedHolidays: nextScoped,
+            updatedAt: nowIso,
+            updatedBy: authStaff.uid,
+          });
+        } else {
+          saved.push({
+            date,
+            name: input.name,
+            type: "holiday",
+            kind: entryKind,
+            source: "manual",
+            groupId,
+            customized: true,
+            scope: entryScope,
+            ...(entryScope === "grade" && grades.length > 0 ? { grades } : {}),
+            ...(entryScope === "class" && resolvedClassIds.length > 0
+              ? { classIds: resolvedClassIds }
+              : {}),
+            ...(entryScope === "class" && resolvedClassNames.length > 0
+              ? { classNames: resolvedClassNames }
+              : {}),
+            scopedHolidays: nextScoped,
+            updatedAt: nowIso,
+            updatedBy: authStaff.uid,
+          });
+        }
       }
 
       await Promise.all(
@@ -443,6 +914,23 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
         ),
       );
       await Promise.all(dates.map((date) => invalidateAttendanceSummary(firestore, date)));
+
+      await writeScheduleActivityLog(firestore, {
+        action: entryType === "open" ? "school_day_forced_open" : "holiday_created",
+        actorUid: authStaff.uid,
+        targetType: "schoolDay",
+        targetId: startDate,
+        metadata: {
+          startDate,
+          endDate,
+          name: input.name,
+          type: entryType,
+          kind: entryKind,
+          scope: entryScope,
+          ...(grades.length > 0 ? { grades } : {}),
+          ...(resolvedClassIds.length > 0 ? { classIds: resolvedClassIds } : {}),
+        },
+      });
 
       let existingAttendanceCount = 0;
       let affectedAttendanceDates: string[] = [];
@@ -529,6 +1017,7 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
           name: candidate.name,
           type: "holiday",
           kind: candidate.kind,
+          scope: "school",
           source: "kalender",
           groupId: candidate.groupKey,
           updatedAt: nowIso,
@@ -571,45 +1060,179 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
       );
     },
   )
-  .delete("/holidays/:date", async (context) => {
-    const rawDate = context.req.param("date");
-    const parsedDate = DateKeySchema.safeParse(rawDate);
-    if (!parsedDate.success) {
-      return context.json({ message: "Format tanggal hari libur tidak valid." }, 400);
-    }
+  .delete(
+    "/holidays/:date",
+    zValidator(
+      "query",
+      z.object({
+        group: z.string().optional(),
+        scopedId: z.string().optional(),
+      }),
+    ),
+    async (context) => {
+      const rawDate = context.req.param("date");
+      const parsedDate = DateKeySchema.safeParse(rawDate);
+      if (!parsedDate.success) {
+        return context.json({ message: "Format tanggal hari libur tidak valid." }, 400);
+      }
 
-    const firestore = createWorkerFirestore(context.env);
-    if (!firestore) {
-      return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
-    }
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
 
-    const deleteGroup = context.req.query("group") === "true";
-    let deletedDates: string[] = [parsedDate.data];
+      const authStaff = context.get("authStaff");
+      const query = context.req.valid("query");
+      const deleteGroup = query.group === "true";
+      const scopedId = query.scopedId?.trim() || "";
 
-    if (deleteGroup) {
-      const targetSnap = await firestore.getDocument<Record<string, unknown>>(
-        `schoolDays/${parsedDate.data}`,
-      );
-      if (targetSnap.exists && targetSnap.data) {
+      if (scopedId) {
+        const targetSnap = await firestore.getDocument<Record<string, unknown>>(
+          `schoolDays/${parsedDate.data}`,
+        );
+        if (!targetSnap.exists || !targetSnap.data) {
+          return context.json({ message: "Data hari libur tidak ditemukan." }, 404);
+        }
         const hydrated = hydrateSchoolDayEntry(parsedDate.data, targetSnap.data);
-        if (hydrated.groupId) {
-          const groupEntries = await loadSchoolDaysByGroupId(firestore, hydrated.groupId);
-          if (groupEntries.length > 0) {
-            deletedDates = groupEntries.map((item) => item.date);
+        const targetItem = getScopedHolidays(hydrated).find((item) => item.id === scopedId);
+        if (!targetItem) {
+          return context.json({ message: "Libur khusus yang dipilih tidak ditemukan." }, 404);
+        }
+
+        const removeByGroup = deleteGroup && Boolean(targetItem.groupId);
+        const targetEntries = removeByGroup
+          ? (await loadAllSchoolDays(firestore)).filter((entry) =>
+              getScopedHolidays(entry).some((item) => item.groupId === targetItem.groupId),
+            )
+          : [hydrated];
+        const nowIso = new Date().toISOString();
+        const affectedDates: string[] = [];
+
+        await Promise.all(
+          targetEntries.map(async (entry) => {
+            affectedDates.push(entry.date);
+            const remaining = getScopedHolidays(entry).filter((item) =>
+              removeByGroup ? item.groupId !== targetItem.groupId : item.id !== scopedId,
+            );
+            const isSchoolWide =
+              entry.type === "open" ||
+              (entry.type === "holiday" && getSchoolDayScope(entry) === "school");
+
+            if (isSchoolWide) {
+              const nextDoc: SchoolDayEntry = {
+                date: entry.date,
+                name: entry.name,
+                type: entry.type,
+                kind: entry.kind,
+                source: entry.source,
+                groupId: entry.groupId,
+                ...(entry.customized ? { customized: true } : {}),
+                scope: "school",
+                ...(remaining.length > 0 ? { scopedHolidays: remaining } : {}),
+                updatedAt: nowIso,
+                updatedBy: authStaff.uid,
+              };
+              await firestore.setDocument(
+                `schoolDays/${entry.date}`,
+                nextDoc as unknown as Record<string, unknown>,
+              );
+              return;
+            }
+
+            const first = remaining[0];
+            if (first) {
+              const nextDoc: SchoolDayEntry = {
+                date: entry.date,
+                name: first.name,
+                type: "holiday",
+                kind: first.kind,
+                source: first.source ?? entry.source,
+                groupId: first.groupId ?? null,
+                customized: true,
+                scope: first.scope,
+                ...(first.scope === "grade" && first.grades && first.grades.length > 0
+                  ? { grades: first.grades }
+                  : {}),
+                ...(first.scope === "class" && first.classIds && first.classIds.length > 0
+                  ? { classIds: first.classIds }
+                  : {}),
+                ...(first.scope === "class" && first.classNames && first.classNames.length > 0
+                  ? { classNames: first.classNames }
+                  : {}),
+                scopedHolidays: remaining,
+                updatedAt: nowIso,
+                updatedBy: authStaff.uid,
+              };
+              await firestore.setDocument(
+                `schoolDays/${entry.date}`,
+                nextDoc as unknown as Record<string, unknown>,
+              );
+              return;
+            }
+
+            await firestore.deleteDocument(`schoolDays/${entry.date}`);
+          }),
+        );
+
+        affectedDates.sort();
+        await Promise.all(
+          affectedDates.map((date) => invalidateAttendanceSummary(firestore, date)),
+        );
+        await writeScheduleActivityLog(firestore, {
+          action: "scoped_holiday_deleted",
+          actorUid: authStaff.uid,
+          targetType: "schoolDay",
+          targetId: parsedDate.data,
+          metadata: {
+            scopedId,
+            deletedDates: affectedDates,
+            group: removeByGroup,
+          },
+        });
+
+        return context.json({
+          ok: true as const,
+          date: parsedDate.data,
+          deletedDates: affectedDates,
+          deletedCount: affectedDates.length,
+        });
+      }
+
+      let deletedDates: string[] = [parsedDate.data];
+
+      if (deleteGroup) {
+        const targetSnap = await firestore.getDocument<Record<string, unknown>>(
+          `schoolDays/${parsedDate.data}`,
+        );
+        if (targetSnap.exists && targetSnap.data) {
+          const hydrated = hydrateSchoolDayEntry(parsedDate.data, targetSnap.data);
+          if (hydrated.groupId) {
+            const groupEntries = await loadSchoolDaysByGroupId(firestore, hydrated.groupId);
+            if (groupEntries.length > 0) {
+              deletedDates = groupEntries.map((item) => item.date);
+            }
           }
         }
       }
-    }
 
-    await Promise.all(deletedDates.map((date) => firestore.deleteDocument(`schoolDays/${date}`)));
-    await Promise.all(deletedDates.map((date) => invalidateAttendanceSummary(firestore, date)));
-    return context.json({
-      ok: true as const,
-      date: parsedDate.data,
-      deletedDates,
-      deletedCount: deletedDates.length,
-    });
-  })
+      await Promise.all(deletedDates.map((date) => firestore.deleteDocument(`schoolDays/${date}`)));
+      await Promise.all(deletedDates.map((date) => invalidateAttendanceSummary(firestore, date)));
+      await writeScheduleActivityLog(firestore, {
+        action: "holiday_deleted",
+        actorUid: authStaff.uid,
+        targetType: "schoolDay",
+        targetId: parsedDate.data,
+        metadata: { deletedDates, group: deleteGroup },
+      });
+
+      return context.json({
+        ok: true as const,
+        date: parsedDate.data,
+        deletedDates,
+        deletedCount: deletedDates.length,
+      });
+    },
+  )
   .get("/staff", async (context) => {
     const firestore = createWorkerFirestore(context.env);
     if (!firestore) {
