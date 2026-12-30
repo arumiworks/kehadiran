@@ -1,3 +1,4 @@
+import { applyQuotePrefixSafety } from "@shared/exports";
 import {
   type RawStudentImportRow,
   STUDENT_IMPORT_COLUMNS,
@@ -5,6 +6,8 @@ import {
   STUDENT_IMPORT_MAX_ROWS,
   type StudentImportColumnKey,
 } from "@shared/students";
+
+export { applyQuotePrefixSafety };
 
 export interface StudentImportSampleRow {
   nisn: string;
@@ -92,15 +95,6 @@ const HEADER_ALIASES: Record<string, StudentImportColumnKey> = {
 };
 
 const ROW_NUMBER_HEADERS = new Set(["no", "no.", "nomor"]);
-
-const FORMULA_INJECTION_PREFIX_PATTERN = /^[=+\-@\t\r]/;
-
-export function applyQuotePrefixSafety(value: string): string {
-  if (FORMULA_INJECTION_PREFIX_PATTERN.test(value)) {
-    return `'${value}`;
-  }
-  return value;
-}
 
 async function loadExcelJs() {
   const mod = await import("exceljs");

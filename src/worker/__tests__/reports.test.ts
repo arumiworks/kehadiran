@@ -694,8 +694,13 @@ describe("Reports API (/api/reports/attendance) rekap kehadiran", () => {
       late: 1,
       excused: 1,
       sick: 0,
+      dispensasi: 0,
       absent: 0,
       unrecorded: 0,
+      belumHadir: 0,
+      effectiveSchoolStudents: 3,
+      absences: 1,
+      attendancePercent: 67,
       recordedCount: 3,
       totalArrivals: 2,
     });

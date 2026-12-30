@@ -1,9 +1,23 @@
-import type { AttendanceReportQuery, AttendanceReportResponse } from "@shared/reports";
+import type {
+  AttendanceReportQuery,
+  AttendanceReportResponse,
+  SemesterRecapResponse,
+  StudentHistoryResponse,
+} from "@shared/reports";
 import type { MePayload } from "@/lib/auth";
 import { slugifyExportPart } from "@/lib/export-download";
 import { buildFlyerJpegBlob } from "@/lib/report-flyer";
-import { buildRecapPdfBlob, loadLandscapeLogoDataUrl } from "@/lib/report-pdf";
-import { buildRecapXlsxBlob } from "@/lib/report-xlsx";
+import {
+  buildRecapPdfBlob,
+  buildSemesterRecapPdfBlob,
+  buildStudentHistoryPdfBlob,
+  loadLandscapeLogoDataUrl,
+} from "@/lib/report-pdf";
+import {
+  buildRecapXlsxBlob,
+  buildSemesterRecapXlsxBlob,
+  buildStudentHistoryXlsxBlob,
+} from "@/lib/report-xlsx";
 import { completeStaffDownload } from "./complete-staff-download";
 import { fetchAttendanceReportAll } from "./fetch-attendance-report";
 import {
@@ -99,6 +113,8 @@ export async function downloadRecapXlsx(options: {
     totals: report.totals,
     rows: report.rows,
     closedDays: report.closedDays,
+    isFinal: report.isFinal,
+    todayNotFinalNotice: report.todayNotFinalNotice,
   });
   const filename = recapFilename(report, options.filters, "xlsx");
   await completeStaffDownload({
@@ -109,6 +125,7 @@ export async function downloadRecapXlsx(options: {
       filename,
       fromDate: report.fromDate,
       toDate: report.toDate,
+      rowCount: report.rows.length,
       ...(options.filters.classId ? { classId: options.filters.classId } : {}),
     },
     successMessage: "Excel rekap sudah diunduh.",
@@ -134,6 +151,10 @@ export async function downloadRecapPdf(options: {
     totals: report.totals,
     rows: report.rows,
     closedDays: report.closedDays,
+    isFinal: report.isFinal,
+    todayNotFinalNotice: report.todayNotFinalNotice,
+    schoolCity: report.schoolCity,
+    homeroomSigner: report.homeroomSigner,
   });
   const filename = recapFilename(report, options.filters, "pdf");
   await completeStaffDownload({
@@ -144,6 +165,7 @@ export async function downloadRecapPdf(options: {
       filename,
       fromDate: report.fromDate,
       toDate: report.toDate,
+      rowCount: report.rows.length,
       ...(options.filters.classId ? { classId: options.filters.classId } : {}),
     },
     successMessage: "PDF rekap sudah diunduh.",
@@ -162,6 +184,9 @@ export async function downloadFlyerJpg(options: {
     loadReportForExport(options.filters),
     loadLandscapeLogoDataUrl(options.session.school.logoLandscapeKey),
   ]);
+  if (report.scopedClosedReason) {
+    throw new Error(report.scopedClosedReason);
+  }
   const closedDay = report.closedDays?.[0];
   if (closedDay) {
     throw new Error(formatClosedDayFlyerReason(closedDay));
@@ -175,6 +200,8 @@ export async function downloadFlyerJpg(options: {
     logoDataUrl,
     totals: report.totals,
     classRows: report.rows,
+    isFinal: report.isFinal,
+    todayNotFinalNotice: report.todayNotFinalNotice,
   });
   const filename = flyerFilename(report.fromDate, options.filters);
   await completeStaffDownload({
@@ -184,8 +211,165 @@ export async function downloadFlyerJpg(options: {
       kind: "flyer_jpg",
       filename,
       dateKey: report.fromDate,
+      rowCount: report.rows.length,
       ...(options.filters.classId ? { classId: options.filters.classId } : {}),
     },
     successMessage: "Flyer JPG sudah diunduh.",
+  });
+}
+
+function semesterFilename(data: SemesterRecapResponse, extension: "xlsx" | "pdf"): string {
+  const yearSlug = slugifyExportPart(data.academicYear) || "tahun-ajaran";
+  const semesterSlug = data.semester === "odd" ? "ganjil" : "genap";
+  const classNameSlug = slugifyExportPart(data.selectedClassName ?? "kelas") || "kelas";
+  return `rekap-rapor-${yearSlug}-${semesterSlug}-${classNameSlug}.${extension}`;
+}
+
+export async function downloadSemesterRecapXlsx(options: {
+  session: MePayload;
+  data: SemesterRecapResponse;
+}): Promise<void> {
+  const { data, session } = options;
+  const blob = await buildSemesterRecapXlsxBlob({
+    schoolName: session.school.schoolName,
+    academicYear: data.academicYear,
+    semesterLabel: data.semesterLabel,
+    className: data.selectedClassName ?? "Semua kelas",
+    fromDate: data.fromDate,
+    toDate: data.toDate,
+    generatedAtLabel: formatGeneratedAtLabel(session.school.timezone),
+    ongoingNotice: data.ongoingNotice,
+    todayNotFinalNotice: data.todayNotFinalNotice,
+    rows: data.rows,
+    totals: data.totals,
+  });
+  const filename = semesterFilename(data, "xlsx");
+  await completeStaffDownload({
+    blob,
+    filename,
+    archive: {
+      kind: "semester_recap_xlsx",
+      filename,
+      fromDate: data.fromDate,
+      toDate: data.toDate,
+      rowCount: data.rows.length,
+      ...(data.selectedClassId ? { classId: data.selectedClassId } : {}),
+    },
+    successMessage: "Excel rekap rapor semester sudah diunduh.",
+  });
+}
+
+export async function downloadSemesterRecapPdf(options: {
+  session: MePayload;
+  data: SemesterRecapResponse;
+}): Promise<void> {
+  const { data, session } = options;
+  const logoDataUrl = await loadLandscapeLogoDataUrl(session.school.logoLandscapeKey);
+  const blob = await buildSemesterRecapPdfBlob({
+    schoolName: session.school.schoolName,
+    academicYear: data.academicYear,
+    semesterLabel: data.semesterLabel,
+    className: data.selectedClassName ?? "Semua kelas",
+    fromDate: data.fromDate,
+    toDate: data.toDate,
+    generatedAtLabel: formatGeneratedAtLabel(session.school.timezone),
+    logoDataUrl,
+    ongoingNotice: data.ongoingNotice,
+    todayNotFinalNotice: data.todayNotFinalNotice,
+    schoolCity: data.schoolCity,
+    homeroomSigner: data.homeroomSigner,
+    rows: data.rows,
+    totals: data.totals,
+  });
+  const filename = semesterFilename(data, "pdf");
+  await completeStaffDownload({
+    blob,
+    filename,
+    archive: {
+      kind: "semester_recap_pdf",
+      filename,
+      fromDate: data.fromDate,
+      toDate: data.toDate,
+      rowCount: data.rows.length,
+      ...(data.selectedClassId ? { classId: data.selectedClassId } : {}),
+    },
+    successMessage: "PDF rekap rapor semester sudah diunduh.",
+  });
+}
+
+function studentHistoryFilename(data: StudentHistoryResponse, extension: "xlsx" | "pdf"): string {
+  const nameSlug = slugifyExportPart(data.student.name) || "siswa";
+  return `riwayat-${nameSlug}-${data.fromDate}-sampai-${data.toDate}.${extension}`;
+}
+
+export async function downloadStudentHistoryXlsx(options: {
+  session: MePayload;
+  data: StudentHistoryResponse;
+}): Promise<void> {
+  const { data, session } = options;
+  const blob = await buildStudentHistoryXlsxBlob({
+    schoolName: session.school.schoolName,
+    studentName: data.student.name,
+    nisn: data.student.nisn,
+    className: data.student.className,
+    fromDate: data.fromDate,
+    toDate: data.toDate,
+    generatedAtLabel: formatGeneratedAtLabel(session.school.timezone),
+    todayNotFinalNotice: data.todayNotFinalNotice,
+    totals: data.totals,
+    rows: data.rows,
+  });
+  const filename = studentHistoryFilename(data, "xlsx");
+  await completeStaffDownload({
+    blob,
+    filename,
+    archive: {
+      kind: "student_history_xlsx",
+      filename,
+      fromDate: data.fromDate,
+      toDate: data.toDate,
+      classId: data.student.classId,
+      studentId: data.student.id,
+      rowCount: data.rows.length,
+    },
+    successMessage: "Excel riwayat siswa sudah diunduh.",
+  });
+}
+
+export async function downloadStudentHistoryPdf(options: {
+  session: MePayload;
+  data: StudentHistoryResponse;
+}): Promise<void> {
+  const { data, session } = options;
+  const logoDataUrl = await loadLandscapeLogoDataUrl(session.school.logoLandscapeKey);
+  const blob = await buildStudentHistoryPdfBlob({
+    schoolName: session.school.schoolName,
+    studentName: data.student.name,
+    nisn: data.student.nisn,
+    className: data.student.className,
+    fromDate: data.fromDate,
+    toDate: data.toDate,
+    generatedAtLabel: formatGeneratedAtLabel(session.school.timezone),
+    logoDataUrl,
+    todayNotFinalNotice: data.todayNotFinalNotice,
+    schoolCity: data.schoolCity,
+    homeroomSigner: data.homeroomSigner,
+    totals: data.totals,
+    rows: data.rows,
+  });
+  const filename = studentHistoryFilename(data, "pdf");
+  await completeStaffDownload({
+    blob,
+    filename,
+    archive: {
+      kind: "student_history_pdf",
+      filename,
+      fromDate: data.fromDate,
+      toDate: data.toDate,
+      classId: data.student.classId,
+      studentId: data.student.id,
+      rowCount: data.rows.length,
+    },
+    successMessage: "PDF riwayat siswa sudah diunduh.",
   });
 }

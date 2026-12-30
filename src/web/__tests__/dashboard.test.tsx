@@ -196,13 +196,15 @@ describe("Beranda dashboard section (ABS-30)", () => {
     expect(
       await screen.findByRole("heading", { name: "Sudah berapa yang datang hari ini?" }),
     ).toBeTruthy();
-    expect(screen.getByText("19 dari 20 siswa datang")).toBeTruthy();
+    expect(screen.getByText("19 dari 20 siswa hadir")).toBeTruthy();
     expect(screen.getByText("95,0% hadir atau terlambat")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Bagaimana tiap kelas hari ini?" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Apakah kehadiran membaik?" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Kapan siswa datang?" })).toBeTruthy();
     expect(
-      screen.getByText(/Persentase datang = \(Hadir \+ Terlambat\) dibagi siswa aktif/),
+      screen.getByText(
+        /Persentase kehadiran = \(Hadir \+ Terlambat \+ Dispensasi\) dibagi siswa pada hari sekolah efektif/,
+      ),
     ).toBeTruthy();
     expect(screen.getByLabelText("Filter kelas")).toBeTruthy();
     expect(await screen.findByTestId("mock-class-chart")).toBeTruthy();
@@ -215,12 +217,43 @@ describe("Beranda dashboard section (ABS-30)", () => {
       name: "Ringkasan kehadiran per kelas hari ini",
     });
     expect(within(classTable).getByRole("columnheader", { name: "No." })).toBeTruthy();
-    expect(
-      within(classTable).getByRole("columnheader", { name: "Belum ada catatan" }),
-    ).toBeTruthy();
+    expect(within(classTable).getByRole("columnheader", { name: "Dispensasi" })).toBeTruthy();
+    expect(within(classTable).getByRole("columnheader", { name: "Belum hadir" })).toBeTruthy();
     const link7a = within(classTable).getByRole("link", { name: "7A" });
     expect(link7a.getAttribute("href")).toBe("/attendance?dateKey=2026-08-18&classId=2026-2027_7a");
 
+    expectCleanCopy();
+  });
+
+  it("menampilkan pemberitahuan data belum final dan hitungan Dispensasi", async () => {
+    dashboardPayload = makeDashboardData({
+      isFinal: false,
+      closeScanTime: "08:00",
+      todayNotFinalNotice: "Data hari ini belum final (pukul 08.00 WIB)",
+      today: {
+        activeStudents: 20,
+        present: 15,
+        late: 2,
+        dispensasi: 2,
+        excused: 0,
+        sick: 0,
+        absent: 0,
+        unrecorded: 1,
+        belumHadir: 1,
+        effectiveSchoolStudents: 19,
+        attendanceCount: 19,
+        attendancePercent: 100,
+        arrivedCount: 17,
+        arrivedPercent: 85,
+      },
+    });
+
+    await renderHome();
+
+    expect(await screen.findByText("Data hari ini belum final (pukul 08.00 WIB)")).toBeTruthy();
+    expect(screen.getByText("19 dari 19 siswa hadir")).toBeTruthy();
+    expect(screen.getByText("100% hadir, terlambat, atau dispensasi")).toBeTruthy();
+    expect(screen.getByText("Dispensasi")).toBeTruthy();
     expectCleanCopy();
   });
 

@@ -12,6 +12,7 @@ import {
   type ScopedHolidayItem,
 } from "../../shared/calendar.ts";
 import { normalizeClassId, normalizeEmail, normalizeUsername } from "../../shared/domain.ts";
+import { ActivityLogQuerySchema, AttachmentAccessLogQuerySchema } from "../../shared/logs.ts";
 import {
   CreateSpecialScheduleInputSchema,
   CreateWeeklyScheduleInputSchema,
@@ -35,6 +36,7 @@ import {
   UpdateStaffInputSchema,
   UpsertHolidayInputSchema,
 } from "../../shared/schemas.ts";
+import { listActivityLogs, listAttachmentAccessLogs } from "../lib/admin-logs.ts";
 import {
   clearDashboardSummaryCache,
   invalidateAttendanceSummary,
@@ -1654,4 +1656,54 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
       contentType: contentTypeHeader,
       size: bodyBuffer.byteLength,
     });
-  });
+  })
+  .get(
+    "/logs/activity",
+    zValidator("query", ActivityLogQuerySchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
+
+      const outcome = await listActivityLogs({
+        firestore,
+        query: context.req.valid("query"),
+      });
+
+      if (!outcome.ok) {
+        return context.json({ message: outcome.message }, outcome.status);
+      }
+
+      return context.json(outcome.response, 200);
+    },
+  )
+  .get(
+    "/logs/attachments",
+    zValidator("query", AttachmentAccessLogQuerySchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
+
+      const outcome = await listAttachmentAccessLogs({
+        firestore,
+        query: context.req.valid("query"),
+      });
+
+      if (!outcome.ok) {
+        return context.json({ message: outcome.message }, outcome.status);
+      }
+
+      return context.json(outcome.response, 200);
+    },
+  );

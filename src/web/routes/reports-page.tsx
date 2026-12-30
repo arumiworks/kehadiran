@@ -13,16 +13,19 @@ import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { TableSkeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { MePayload } from "@/lib/auth";
 import { ReportExportPanel } from "./reports/export-panel";
 import { fetchAttendanceReport } from "./reports/fetch-attendance-report";
 import { formatReportPeriod, inclusiveDayCount, isDateKey, todayDateKey } from "./reports/format";
 import { REPORT_SORT_LABELS, ReportResults } from "./reports/report-results";
+import { SemesterRecapTab } from "./reports/semester-recap-tab";
 
 const EMPTY_CLASSES: AttendanceVisibleClass[] = [];
 const PAGE_SIZES = ["25", "50", "100"] as const;
 type PageSize = (typeof PAGE_SIZES)[number];
 type PeriodMode = "single" | "range";
+type ReportsTab = "daily" | "semester";
 
 function periodError(
   mode: PeriodMode,
@@ -52,6 +55,7 @@ export function ReportsPage({ session }: { session: MePayload }) {
   const baseId = useId();
   const defaultDate = todayDateKey(session.school.timezone);
 
+  const [activeTab, setActiveTab] = useState<ReportsTab>("daily");
   const [periodMode, setPeriodMode] = useState<PeriodMode>("single");
   const [dateKey, setDateKey] = useState(defaultDate);
   const [fromDate, setFromDate] = useState(defaultDate);
@@ -103,7 +107,7 @@ export function ReportsPage({ session }: { session: MePayload }) {
 
   const reportQuery = useQuery({
     queryKey: ["reports", "attendance", queryInput],
-    enabled: queryInput !== null,
+    enabled: activeTab === "daily" && queryInput !== null,
     queryFn: async () => {
       if (!queryInput) {
         throw new Error("Filter tanggal belum lengkap.");
@@ -187,176 +191,195 @@ export function ReportsPage({ session }: { session: MePayload }) {
   return (
     <>
       <PageHeader title="Rekap kehadiran">
-        {classLabel}, {periodLabel}
+        {activeTab === "daily" ? `${classLabel}, ${periodLabel}` : "Rekap rapor per semester"}
       </PageHeader>
 
-      <search
-        aria-label="Filter rekap kehadiran"
-        className={
-          periodMode === "range"
-            ? "grid grid-cols-2 items-end gap-4 lg:grid-cols-6"
-            : "grid grid-cols-2 items-end gap-4 lg:grid-cols-5"
-        }
-      >
-        <SelectField
-          id={`${baseId}-period`}
-          name="period"
-          label="Periode"
-          value={periodMode}
-          onChange={(event) => {
-            const nextMode = event.target.value as PeriodMode;
-            setPeriodMode(nextMode);
-            if (nextMode === "range") {
-              setFromDate(dateKey);
-              setToDate(dateKey);
-            } else {
-              setDateKey(fromDate);
+      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as ReportsTab)}>
+        <TabsList aria-label="Jenis rekap kehadiran">
+          <TabsTrigger value="daily">Rekap harian dan rentang</TabsTrigger>
+          <TabsTrigger value="semester">Rekap rapor semester</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="daily" className="space-y-6 pt-2">
+          <search
+            aria-label="Filter rekap kehadiran"
+            className={
+              periodMode === "range"
+                ? "grid grid-cols-2 items-end gap-4 lg:grid-cols-6"
+                : "grid grid-cols-2 items-end gap-4 lg:grid-cols-5"
             }
-            resetPaging();
-          }}
-        >
-          <option value="single">Satu tanggal</option>
-          <option value="range">Rentang tanggal</option>
-        </SelectField>
-
-        {periodMode === "single" ? (
-          dateField("dateKey", "Tanggal", dateKey, setDateKey)
-        ) : (
-          <>
-            {dateField("fromDate", "Tanggal mulai", fromDate, setFromDate)}
-            {dateField("toDate", "Tanggal akhir", toDate, setToDate)}
-          </>
-        )}
-
-        <SelectField
-          id={`${baseId}-class`}
-          name="classId"
-          label="Kelas"
-          value={classFilter}
-          onChange={(event) => {
-            setClassFilter(event.target.value);
-            resetPaging();
-          }}
-        >
-          <option value="all">Semua kelas</option>
-          {classOptions.map((item) => (
-            <option key={item.classId} value={item.classId}>
-              {item.className}
-            </option>
-          ))}
-        </SelectField>
-
-        <SelectField
-          id={`${baseId}-limit`}
-          name="limit"
-          label="Baris per halaman"
-          value={pageSize}
-          onChange={(event) => {
-            setPageSize(event.target.value as PageSize);
-            resetPaging();
-          }}
-        >
-          {PAGE_SIZES.map((size) => (
-            <option key={size} value={size}>
-              {size}
-            </option>
-          ))}
-        </SelectField>
-
-        {hasActiveFilters ? (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setPeriodMode("single");
-              setDateKey(defaultDate);
-              setFromDate(defaultDate);
-              setToDate(defaultDate);
-              setClassFilter("all");
-              resetPaging();
-            }}
           >
-            Hapus filter
-          </Button>
-        ) : null}
-      </search>
+            <SelectField
+              id={`${baseId}-period`}
+              name="period"
+              label="Periode"
+              value={periodMode}
+              onChange={(event) => {
+                const nextMode = event.target.value as PeriodMode;
+                setPeriodMode(nextMode);
+                if (nextMode === "range") {
+                  setFromDate(dateKey);
+                  setToDate(dateKey);
+                } else {
+                  setDateKey(fromDate);
+                }
+                resetPaging();
+              }}
+            >
+              <option value="single">Satu tanggal</option>
+              <option value="range">Rentang tanggal</option>
+            </SelectField>
 
-      {filterError ? <Notice kind="error" title={filterError} /> : null}
+            {periodMode === "single" ? (
+              dateField("dateKey", "Tanggal", dateKey, setDateKey)
+            ) : (
+              <>
+                {dateField("fromDate", "Tanggal mulai", fromDate, setFromDate)}
+                {dateField("toDate", "Tanggal akhir", toDate, setToDate)}
+              </>
+            )}
 
-      <ReportExportPanel
-        session={session}
-        periodMode={periodMode}
-        dateKey={dateKey}
-        fromDate={fromDate}
-        toDate={toDate}
-        classFilter={classFilter}
-        classLabel={classLabel}
-        sortField={sortField}
-        sortDir={sortDir}
-        filterError={filterError}
-        exportReady={exportReady}
-        closedDay={singleClosedDay}
-      />
+            <SelectField
+              id={`${baseId}-class`}
+              name="classId"
+              label="Kelas"
+              value={classFilter}
+              onChange={(event) => {
+                setClassFilter(event.target.value);
+                resetPaging();
+              }}
+            >
+              <option value="all">Semua kelas</option>
+              {classOptions.map((item) => (
+                <option key={item.classId} value={item.classId}>
+                  {item.className}
+                </option>
+              ))}
+            </SelectField>
 
-      <p role="status" className="sr-only">
-        {sortAnnouncement}
-      </p>
+            <SelectField
+              id={`${baseId}-limit`}
+              name="limit"
+              label="Baris per halaman"
+              value={pageSize}
+              onChange={(event) => {
+                setPageSize(event.target.value as PageSize);
+                resetPaging();
+              }}
+            >
+              {PAGE_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </SelectField>
 
-      {reportQuery.isPending && queryInput !== null ? (
-        <TableSkeleton columnCount={9} rowCount={6} aria-label="Memuat rekap" />
-      ) : null}
+            {hasActiveFilters ? (
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setPeriodMode("single");
+                  setDateKey(defaultDate);
+                  setFromDate(defaultDate);
+                  setToDate(defaultDate);
+                  setClassFilter("all");
+                  resetPaging();
+                }}
+              >
+                Hapus filter
+              </Button>
+            ) : null}
+          </search>
 
-      {reportQuery.isError ? (
-        <Notice
-          kind="error"
-          title="Rekap gagal dimuat"
-          retry={{ busy: reportQuery.isFetching, onClick: () => void reportQuery.refetch() }}
-        >
-          {reportQuery.error.message}
-        </Notice>
-      ) : null}
+          {filterError ? <Notice kind="error" title={filterError} /> : null}
 
-      {reportQuery.isSuccess && (reportQuery.data.closedDays?.length ?? 0) > 0 ? (
-        <Notice
-          kind="info"
-          title={`${reportQuery.data.closedDays?.length ?? 0} hari libur tidak dihitung dalam rekap`}
-        >
-          {(reportQuery.data.closedDays ?? [])
-            .slice(0, 6)
-            .map((day) => `${formatReportPeriod(day.dateKey, day.dateKey)} (${day.name})`)
-            .join(", ")}
-          {(reportQuery.data.closedDays?.length ?? 0) > 6
-            ? `, dan ${(reportQuery.data.closedDays?.length ?? 0) - 6} hari lainnya.`
-            : "."}
-        </Notice>
-      ) : null}
-
-      {reportQuery.isSuccess && totals ? (
-        visibleClasses.length === 0 && rows.length === 0 && classFilter === "all" ? (
-          <EmptyState title="Belum ada kelas yang bisa Anda lihat">
-            Pilih tanggal lain, atau minta admin memeriksa penugasan kelas Anda.
-          </EmptyState>
-        ) : (
-          <ReportResults
-            baseId={baseId}
-            rows={rows}
-            totals={totals}
-            pageNumber={cursorStack.length + 1}
-            pageSize={Number(pageSize)}
+          <ReportExportPanel
+            session={session}
+            periodMode={periodMode}
+            dateKey={dateKey}
+            fromDate={fromDate}
+            toDate={toDate}
+            classFilter={classFilter}
+            classLabel={classLabel}
             sortField={sortField}
             sortDir={sortDir}
-            hasActiveFilters={hasActiveFilters}
-            isFetching={reportQuery.isFetching}
-            nextCursor={nextCursor}
-            onSort={applySort}
-            onPreviousPage={() => setCursorStack((prev) => prev.slice(0, -1))}
-            onNextPage={() => {
-              if (nextCursor) {
-                setCursorStack((prev) => [...prev, nextCursor]);
-              }
-            }}
+            filterError={filterError}
+            exportReady={exportReady}
+            closedDay={singleClosedDay}
+            scopedClosedReason={reportQuery.data?.scopedClosedReason ?? null}
           />
-        )
-      ) : null}
+
+          <p role="status" className="sr-only">
+            {sortAnnouncement}
+          </p>
+
+          {reportQuery.isPending && queryInput !== null ? (
+            <TableSkeleton columnCount={11} rowCount={6} aria-label="Memuat rekap" />
+          ) : null}
+
+          {reportQuery.isError ? (
+            <Notice
+              kind="error"
+              title="Rekap gagal dimuat"
+              retry={{ busy: reportQuery.isFetching, onClick: () => void reportQuery.refetch() }}
+            >
+              {reportQuery.error.message}
+            </Notice>
+          ) : null}
+
+          {reportQuery.isSuccess && reportQuery.data.todayNotFinalNotice ? (
+            <Notice kind="info" title={reportQuery.data.todayNotFinalNotice} />
+          ) : null}
+
+          {reportQuery.isSuccess && (reportQuery.data.closedDays?.length ?? 0) > 0 ? (
+            <Notice
+              kind="info"
+              title={`${reportQuery.data.closedDays?.length ?? 0} hari libur tidak dihitung dalam rekap`}
+            >
+              {(reportQuery.data.closedDays ?? [])
+                .slice(0, 6)
+                .map((day) => `${formatReportPeriod(day.dateKey, day.dateKey)} (${day.name})`)
+                .join(", ")}
+              {(reportQuery.data.closedDays?.length ?? 0) > 6
+                ? `, dan ${(reportQuery.data.closedDays?.length ?? 0) - 6} hari lainnya.`
+                : "."}
+            </Notice>
+          ) : null}
+
+          {reportQuery.isSuccess && totals ? (
+            visibleClasses.length === 0 && rows.length === 0 && classFilter === "all" ? (
+              <EmptyState title="Belum ada kelas yang bisa Anda lihat">
+                Pilih tanggal lain, atau minta admin memeriksa penugasan kelas Anda.
+              </EmptyState>
+            ) : (
+              <ReportResults
+                baseId={baseId}
+                rows={rows}
+                totals={totals}
+                isFinal={reportQuery.data.isFinal}
+                pageNumber={cursorStack.length + 1}
+                pageSize={Number(pageSize)}
+                sortField={sortField}
+                sortDir={sortDir}
+                hasActiveFilters={hasActiveFilters}
+                isFetching={reportQuery.isFetching}
+                nextCursor={nextCursor}
+                onSort={applySort}
+                onPreviousPage={() => setCursorStack((prev) => prev.slice(0, -1))}
+                onNextPage={() => {
+                  if (nextCursor) {
+                    setCursorStack((prev) => [...prev, nextCursor]);
+                  }
+                }}
+              />
+            )
+          ) : null}
+        </TabsContent>
+
+        <TabsContent value="semester" className="pt-2">
+          {activeTab === "semester" ? <SemesterRecapTab session={session} /> : null}
+        </TabsContent>
+      </Tabs>
     </>
   );
 }

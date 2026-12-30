@@ -1,11 +1,14 @@
-import type {
-  AttendanceReportRow,
-  AttendanceReportSortField,
-  AttendanceReportTotals,
+import {
+  type AttendanceReportRow,
+  type AttendanceReportSortField,
+  type AttendanceReportTotals,
+  computeAbsenceTotal,
+  computeAttendancePercent,
 } from "@shared/reports";
 import { rowNumberForIndex } from "@shared/row-numbers";
 import type { SortDirection } from "@shared/students";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
+import { useMemo } from "react";
 import { CursorPagination } from "@/components/cursor-pagination";
 import { SelectField } from "@/components/form-fields";
 import { SortHeader } from "@/components/sort-header";
@@ -30,48 +33,75 @@ export const REPORT_SORT_LABELS: Record<AttendanceReportSortField, string> = {
   late: "Terlambat",
   excused: "Izin",
   sick: "Sakit",
+  dispensasi: "Dispensasi",
   absent: "Alfa",
-  unrecorded: "Belum ada catatan",
+  unrecorded: "Belum hadir",
 };
 
 const SORT_FIELDS = Object.keys(REPORT_SORT_LABELS) as AttendanceReportSortField[];
-const COUNT_FIELDS = ["present", "late", "excused", "sick", "absent", "unrecorded"] as const;
+const BASE_COUNT_FIELDS = ["present", "late", "excused", "sick", "dispensasi", "absent"] as const;
 
-const columns = columnHelper.columns([
-  columnHelper.display({
-    id: "rowNo",
-    header: "No.",
-  }),
-  columnHelper.accessor("dateKey", {
-    id: "dateKey",
-    header: REPORT_SORT_LABELS.dateKey,
-    cell: ({ row }) => (
-      <span className="whitespace-nowrap">{formatReportDate(row.original.dateKey)}</span>
-    ),
-  }),
-  columnHelper.accessor("className", {
-    id: "className",
-    header: REPORT_SORT_LABELS.className,
-    cell: ({ row }) => row.original.className,
-  }),
-  ...COUNT_FIELDS.map((field) =>
-    columnHelper.accessor(field, {
-      id: field,
-      header: REPORT_SORT_LABELS[field],
-      cell: ({ row }) => formatCount(row.original[field]),
-    }),
-  ),
-]);
+type MetricCountField = (typeof BASE_COUNT_FIELDS)[number] | "unrecorded";
 
-function CountList({ counts }: { counts: AttendanceReportTotals }) {
+function getMetricValue(source: AttendanceReportTotals, field: MetricCountField): number {
+  if (field === "dispensasi") {
+    return source.dispensasi ?? 0;
+  }
+  if (field === "unrecorded") {
+    return source.belumHadir ?? source.unrecorded;
+  }
+  return source[field];
+}
+
+function getDerivedAbsences(source: AttendanceReportTotals): number {
+  return source.absences ?? computeAbsenceTotal(source);
+}
+
+function getDerivedPercent(source: AttendanceReportTotals): number | null {
+  if (source.attendancePercent !== undefined) {
+    return source.attendancePercent;
+  }
+  const dispensasi = source.dispensasi ?? 0;
+  const effective =
+    source.effectiveSchoolStudents ??
+    source.present + source.late + source.excused + source.sick + dispensasi + source.absent;
+  return computeAttendancePercent(
+    { present: source.present, late: source.late, dispensasi },
+    effective,
+  );
+}
+
+function formatPercent(value: number | null): string {
+  return value === null ? "-" : `${value}%`;
+}
+
+function CountList({
+  counts,
+  showBelumHadir,
+}: {
+  counts: AttendanceReportTotals;
+  showBelumHadir: boolean;
+}) {
+  const fields: MetricCountField[] = showBelumHadir
+    ? [...BASE_COUNT_FIELDS, "unrecorded"]
+    : [...BASE_COUNT_FIELDS];
+
   return (
     <dl className="type-body grid grid-cols-2 gap-x-8 gap-y-1">
-      {COUNT_FIELDS.map((field) => (
+      {fields.map((field) => (
         <div key={field} className="flex justify-between gap-4">
           <dt className="text-muted-foreground">{REPORT_SORT_LABELS[field]}</dt>
-          <dd className="tabular-nums">{formatCount(counts[field])}</dd>
+          <dd className="tabular-nums">{formatCount(getMetricValue(counts, field))}</dd>
         </div>
       ))}
+      <div className="flex justify-between gap-4">
+        <dt className="text-muted-foreground">Ketidakhadiran</dt>
+        <dd className="tabular-nums">{formatCount(getDerivedAbsences(counts))}</dd>
+      </div>
+      <div className="flex justify-between gap-4">
+        <dt className="text-muted-foreground">Kehadiran (%)</dt>
+        <dd className="tabular-nums">{formatPercent(getDerivedPercent(counts))}</dd>
+      </div>
     </dl>
   );
 }
@@ -80,6 +110,7 @@ interface ReportResultsProps {
   baseId: string;
   rows: AttendanceReportRow[];
   totals: AttendanceReportTotals;
+  isFinal?: boolean;
   pageNumber: number;
   pageSize: number;
   sortField: AttendanceReportSortField;
@@ -96,6 +127,7 @@ export function ReportResults({
   baseId,
   rows,
   totals,
+  isFinal,
   pageNumber,
   pageSize,
   sortField,
@@ -107,6 +139,61 @@ export function ReportResults({
   onPreviousPage,
   onNextPage,
 }: ReportResultsProps) {
+  const showBelumHadir =
+    isFinal === false ||
+    getMetricValue(totals, "unrecorded") > 0 ||
+    rows.some((row) => getMetricValue(row, "unrecorded") > 0);
+
+  const countFields: MetricCountField[] = useMemo(
+    () => (showBelumHadir ? [...BASE_COUNT_FIELDS, "unrecorded"] : [...BASE_COUNT_FIELDS]),
+    [showBelumHadir],
+  );
+
+  const mobileSortFields = useMemo(
+    () => (showBelumHadir ? SORT_FIELDS : SORT_FIELDS.filter((field) => field !== "unrecorded")),
+    [showBelumHadir],
+  );
+
+  const columns = useMemo(
+    () =>
+      columnHelper.columns([
+        columnHelper.display({
+          id: "rowNo",
+          header: "No.",
+        }),
+        columnHelper.accessor("dateKey", {
+          id: "dateKey",
+          header: REPORT_SORT_LABELS.dateKey,
+          cell: ({ row }) => (
+            <span className="whitespace-nowrap">{formatReportDate(row.original.dateKey)}</span>
+          ),
+        }),
+        columnHelper.accessor("className", {
+          id: "className",
+          header: REPORT_SORT_LABELS.className,
+          cell: ({ row }) => row.original.className,
+        }),
+        ...countFields.map((field) =>
+          columnHelper.display({
+            id: field,
+            header: REPORT_SORT_LABELS[field],
+            cell: ({ row }) => formatCount(getMetricValue(row.original, field)),
+          }),
+        ),
+        columnHelper.display({
+          id: "absences",
+          header: "Ketidakhadiran",
+          cell: ({ row }) => formatCount(getDerivedAbsences(row.original)),
+        }),
+        columnHelper.display({
+          id: "attendancePercent",
+          header: "Kehadiran (%)",
+          cell: ({ row }) => formatPercent(getDerivedPercent(row.original)),
+        }),
+      ]),
+    [countFields],
+  );
+
   const table = useTable({
     features: reportTableFeatures,
     columns,
@@ -133,7 +220,7 @@ export function ReportResults({
             value={sortField}
             onChange={(event) => onSort(event.target.value as AttendanceReportSortField, sortDir)}
           >
-            {SORT_FIELDS.map((field) => (
+            {mobileSortFields.map((field) => (
               <option key={field} value={field}>
                 {REPORT_SORT_LABELS[field]}
               </option>
@@ -156,12 +243,12 @@ export function ReportResults({
                 {rowNumberForIndex(index, pageNumber, pageSize)}. Kelas {row.className},{" "}
                 {formatReportDate(row.dateKey)}
               </p>
-              <CountList counts={row} />
+              <CountList counts={row} showBelumHadir={showBelumHadir} />
             </li>
           ))}
           <li className="space-y-2 py-4">
             <p className="type-item">Jumlah</p>
-            <CountList counts={totals} />
+            <CountList counts={totals} showBelumHadir={showBelumHadir} />
           </li>
         </ul>
       </div>
@@ -172,14 +259,22 @@ export function ReportResults({
             {table.getHeaderGroups().map((group) => (
               <TableRow key={group.id} className="hover:bg-transparent">
                 {group.headers.map((header) => {
-                  if (header.column.id === "rowNo") {
+                  const id = header.column.id;
+                  if (id === "rowNo") {
                     return (
                       <TableHead key={header.id} className="w-12 text-right">
                         <table.FlexRender header={header} />
                       </TableHead>
                     );
                   }
-                  const field = header.column.id as AttendanceReportSortField;
+                  if (id === "absences" || id === "attendancePercent") {
+                    return (
+                      <TableHead key={header.id} className="text-right whitespace-nowrap">
+                        <table.FlexRender header={header} />
+                      </TableHead>
+                    );
+                  }
+                  const field = id as AttendanceReportSortField;
                   const active = sortField === field;
                   return (
                     <SortHeader
@@ -199,17 +294,28 @@ export function ReportResults({
           <TableBody>
             {table.getRowModel().rows.map((row, visibleIndex) => (
               <TableRow key={row.id}>
-                {row.getAllCells().map((cell) =>
-                  cell.column.id === "rowNo" ? (
-                    <TableCell key={cell.id} className="w-12 text-right tabular-nums">
-                      {rowNumberForIndex(visibleIndex, pageNumber, pageSize)}
-                    </TableCell>
-                  ) : (
+                {row.getAllCells().map((cell) => {
+                  const id = cell.column.id;
+                  if (id === "rowNo") {
+                    return (
+                      <TableCell key={cell.id} className="w-12 text-right tabular-nums">
+                        {rowNumberForIndex(visibleIndex, pageNumber, pageSize)}
+                      </TableCell>
+                    );
+                  }
+                  if (id === "absences" || id === "attendancePercent") {
+                    return (
+                      <TableCell key={cell.id} className="text-right tabular-nums">
+                        <table.FlexRender cell={cell} />
+                      </TableCell>
+                    );
+                  }
+                  return (
                     <TableCell key={cell.id}>
                       <table.FlexRender cell={cell} />
                     </TableCell>
-                  ),
-                )}
+                  );
+                })}
               </TableRow>
             ))}
           </TableBody>
@@ -222,11 +328,17 @@ export function ReportResults({
               >
                 Jumlah
               </th>
-              {COUNT_FIELDS.map((field) => (
+              {countFields.map((field) => (
                 <TableCell key={field} className="font-semibold">
-                  {formatCount(totals[field])}
+                  {formatCount(getMetricValue(totals, field))}
                 </TableCell>
               ))}
+              <TableCell className="text-right font-semibold">
+                {formatCount(getDerivedAbsences(totals))}
+              </TableCell>
+              <TableCell className="text-right font-semibold">
+                {formatPercent(getDerivedPercent(totals))}
+              </TableCell>
             </TableRow>
           </TableFooter>
         </Table>

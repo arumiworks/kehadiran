@@ -39,6 +39,8 @@ export async function archiveExportFile(input: {
   fromDate?: string;
   toDate?: string;
   classId?: string;
+  studentId?: string;
+  rowCount?: number;
 }): Promise<ArchiveExportResult> {
   if (input.blob.size <= 0) {
     throw new Error("Berkas laporan kosong. Buat ulang laporan, lalu coba lagi.");
@@ -56,6 +58,8 @@ export async function archiveExportFile(input: {
     ...(input.fromDate ? { fromDate: input.fromDate } : {}),
     ...(input.toDate ? { toDate: input.toDate } : {}),
     ...(input.classId ? { classId: input.classId } : {}),
+    ...(input.studentId ? { studentId: input.studentId } : {}),
+    ...(input.rowCount !== undefined ? { rowCount: input.rowCount } : {}),
   });
   if (!parsedQuery.success) {
     throw new Error("Nama berkas arsip tidak valid. Buat ulang laporan, lalu coba lagi.");
@@ -75,6 +79,12 @@ export async function archiveExportFile(input: {
   }
   if (parsedQuery.data.classId) {
     params.set("classId", parsedQuery.data.classId);
+  }
+  if (parsedQuery.data.studentId) {
+    params.set("studentId", parsedQuery.data.studentId);
+  }
+  if (parsedQuery.data.rowCount !== undefined) {
+    params.set("rowCount", String(parsedQuery.data.rowCount));
   }
 
   const csrf = readCsrfToken();

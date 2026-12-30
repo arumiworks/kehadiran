@@ -1,4 +1,9 @@
-import type { AttendanceReportRow, AttendanceReportTotals } from "@shared/reports";
+import {
+  type AttendanceReportRow,
+  type AttendanceReportTotals,
+  computeAttendancePercent,
+  computeEffectiveAttendanceCount,
+} from "@shared/reports";
 
 export const FLYER_WIDTH = 1080;
 export const FLYER_BASE_HEIGHT = 1350;
@@ -21,13 +26,14 @@ const COLORS = {
   blue60: "#0f62fe",
   present: "#198038",
   late: "#ba4e00",
+  dispensasi: "#0f766e",
   excused: "#00539a",
   sick: "#8a3ffc",
   absent: "#da1e28",
   unrecorded: "#6f6f6f",
 } as const;
 
-type StatusKey = "present" | "late" | "excused" | "sick" | "absent" | "unrecorded";
+type StatusKey = "present" | "late" | "dispensasi" | "excused" | "sick" | "absent" | "unrecorded";
 
 interface StatusSpec {
   key: StatusKey;
@@ -35,14 +41,46 @@ interface StatusSpec {
   color: string;
 }
 
-const STATUS_SPECS: readonly StatusSpec[] = [
+const HERO_STATUS_SPECS: readonly StatusSpec[] = [
   { key: "present", label: "Hadir", color: COLORS.present },
   { key: "late", label: "Terlambat", color: COLORS.late },
+  { key: "dispensasi", label: "Dispensasi", color: COLORS.dispensasi },
   { key: "excused", label: "Izin", color: COLORS.excused },
   { key: "sick", label: "Sakit", color: COLORS.sick },
   { key: "absent", label: "Alfa", color: COLORS.absent },
-  { key: "unrecorded", label: "Belum ada catatan", color: COLORS.unrecorded },
 ];
+
+const UNRECORDED_SPEC: StatusSpec = {
+  key: "unrecorded",
+  label: "Belum hadir",
+  color: COLORS.unrecorded,
+};
+
+function getStatusValue(
+  source: Pick<
+    AttendanceReportTotals,
+    "present" | "late" | "excused" | "sick" | "absent" | "unrecorded"
+  > & { dispensasi?: number; belumHadir?: number },
+  key: StatusKey,
+): number {
+  if (key === "dispensasi") {
+    return source.dispensasi ?? 0;
+  }
+  if (key === "unrecorded") {
+    return source.belumHadir ?? source.unrecorded;
+  }
+  return source[key];
+}
+
+function shouldShowBelumHadir(input: FlyerJpegInput): boolean {
+  if (input.isFinal === false || input.todayNotFinalNotice) {
+    return true;
+  }
+  if (getStatusValue(input.totals, "unrecorded") > 0) {
+    return true;
+  }
+  return input.classRows.some((row) => getStatusValue(row, "unrecorded") > 0);
+}
 
 export interface FlyerJpegInput {
   schoolName: string;
@@ -53,6 +91,8 @@ export interface FlyerJpegInput {
   logoDataUrl: string;
   totals: AttendanceReportTotals;
   classRows: AttendanceReportRow[];
+  isFinal?: boolean;
+  todayNotFinalNotice?: string | null;
 }
 
 export interface FlyerCopy {
@@ -60,6 +100,7 @@ export interface FlyerCopy {
   title: string;
   dateLabel: string;
   scopeLabel: string;
+  notFinalNotice: string | null;
   arrivalPercentLabel: string;
   arrivalSummaryLine: string;
   arrivalFormulaNote: string;
@@ -185,10 +226,20 @@ function shouldShowClassSummary(scopeLabel: string, classRows: AttendanceReportR
   return uniqueClasses.size > 1;
 }
 
-function computeTotalStudents(totals: AttendanceReportTotals): number {
+function computeEffectiveStudents(totals: AttendanceReportTotals): number {
   return (
-    totals.present + totals.late + totals.excused + totals.sick + totals.absent + totals.unrecorded
+    totals.effectiveSchoolStudents ??
+    totals.present +
+      totals.late +
+      (totals.dispensasi ?? 0) +
+      totals.excused +
+      totals.sick +
+      totals.absent
   );
+}
+
+function computeTotalStudents(totals: AttendanceReportTotals): number {
+  return computeEffectiveStudents(totals) + getStatusValue(totals, "unrecorded");
 }
 
 function formatPercentageLabel(value: number, total: number): string {
@@ -214,24 +265,48 @@ function classGradePrefix(name: string): string {
  * Menyusun teks flyer dari angka rekap. Identitas pribadi tidak masuk ke masukan ini.
  */
 export function buildFlyerCopy(input: FlyerJpegInput): FlyerCopy {
-  const statusLines = STATUS_SPECS.map((spec) => ({
+  const showBelumHadir = shouldShowBelumHadir(input);
+  const specs = showBelumHadir ? [...HERO_STATUS_SPECS, UNRECORDED_SPEC] : HERO_STATUS_SPECS;
+  const statusLines = specs.map((spec) => ({
     label: spec.label,
-    value: String(input.totals[spec.key]),
+    value: String(getStatusValue(input.totals, spec.key)),
   }));
+  const dispensasi = getStatusValue(input.totals, "dispensasi");
+  const belumHadir = getStatusValue(input.totals, "unrecorded");
+  const effectiveStudents = computeEffectiveStudents(input.totals);
   const totalStudents = computeTotalStudents(input.totals);
+  const attendedCount = computeEffectiveAttendanceCount({
+    present: input.totals.present,
+    late: input.totals.late,
+    dispensasi,
+  });
   const totalArrivals = input.totals.present + input.totals.late;
-  const arrivalPercentLabel = formatPercentageLabel(totalArrivals, totalStudents);
-  const arrivalSummaryLine = `${totalArrivals} dari ${totalStudents} siswa datang`;
-  const arrivalFormulaNote = "Hadir dan Terlambat dihitung sebagai datang.";
-  const proportionCaption = `Proporsi dari ${totalStudents} siswa aktif`;
-  const unrecordedNote = "Belum ada catatan dibedakan dari Alfa.";
+  const attendancePct =
+    input.totals.attendancePercent !== undefined
+      ? input.totals.attendancePercent
+      : computeAttendancePercent(
+          { present: input.totals.present, late: input.totals.late, dispensasi },
+          effectiveStudents,
+        );
+  const arrivalPercentLabel = attendancePct !== null ? `${attendancePct}%` : "—";
+  const arrivalSummaryLine = `${attendedCount} dari ${effectiveStudents} siswa hadir`;
+  const arrivalFormulaNote = "Hadir, Terlambat, dan Dispensasi dihitung hadir.";
+  const proportionCaption = showBelumHadir
+    ? `Proporsi dari ${totalStudents} siswa aktif (Belum hadir ${belumHadir})`
+    : `Proporsi dari ${effectiveStudents} siswa efektif`;
+  const notFinalNotice = input.todayNotFinalNotice ?? null;
+  const unrecordedNote = showBelumHadir
+    ? "Belum hadir tidak dihitung sebagai Alfa."
+    : "Dispensasi tidak dihitung sebagai ketidakhadiran.";
   const generatedAtLine = input.generatedAtLabel ? `Dibuat ${input.generatedAtLabel}` : null;
   const showClasses = shouldShowClassSummary(input.scopeLabel, input.classRows);
   const classSummaryLines = showClasses
-    ? input.classRows.map(
-        (row) =>
-          `${row.className}: Hadir ${row.present}, Terlambat ${row.late}, Izin ${row.excused}, Sakit ${row.sick}, Alfa ${row.absent}, Belum ada catatan ${row.unrecorded}`,
-      )
+    ? input.classRows.map((row) => {
+        const rowDisp = getStatusValue(row, "dispensasi");
+        const rowBelum = getStatusValue(row, "unrecorded");
+        const base = `${row.className}: Hadir ${row.present}, Terlambat ${row.late}, Dispensasi ${rowDisp}, Izin ${row.excused}, Sakit ${row.sick}, Alfa ${row.absent}`;
+        return showBelumHadir ? `${base}, Belum hadir ${rowBelum}` : base;
+      })
     : [];
   const classCountLabel = showClasses ? `${input.classRows.length} kelas` : null;
 
@@ -240,6 +315,7 @@ export function buildFlyerCopy(input: FlyerJpegInput): FlyerCopy {
     "Rekap kehadiran harian",
     input.dateLabel,
     input.scopeLabel,
+    ...(notFinalNotice ? [notFinalNotice] : []),
     arrivalPercentLabel,
     arrivalSummaryLine,
     arrivalFormulaNote,
@@ -256,6 +332,7 @@ export function buildFlyerCopy(input: FlyerJpegInput): FlyerCopy {
     title: "Rekap kehadiran harian",
     dateLabel: input.dateLabel,
     scopeLabel: input.scopeLabel,
+    notFinalNotice,
     arrivalPercentLabel,
     arrivalSummaryLine,
     arrivalFormulaNote,
@@ -277,12 +354,18 @@ function buildBarSegments(
   y: number,
   width: number,
   height: number,
+  showBelumHadir: boolean,
 ): FlyerBarSegment[] {
-  const totalStudents = computeTotalStudents(totals);
-  const active = STATUS_SPECS.map((spec) => ({
-    ...spec,
-    value: totals[spec.key],
-  })).filter((item) => item.value > 0);
+  const specs = showBelumHadir ? [...HERO_STATUS_SPECS, UNRECORDED_SPEC] : HERO_STATUS_SPECS;
+  const totalStudents = showBelumHadir
+    ? computeTotalStudents(totals)
+    : computeEffectiveStudents(totals);
+  const active = specs
+    .map((spec) => ({
+      ...spec,
+      value: getStatusValue(totals, spec.key),
+    }))
+    .filter((item) => item.value > 0);
 
   if (totalStudents <= 0 || active.length === 0) {
     return [];
@@ -394,30 +477,57 @@ function buildBlockRows(
   });
 }
 
-const SINGLE_COLUMN_DEFS = [
-  { key: "className", lines: ["Kelas"], width: 182, align: "left" },
-  { key: "present", lines: ["Hadir"], width: 120, align: "right" },
-  { key: "late", lines: ["Terlambat"], width: 138, align: "right" },
-  { key: "excused", lines: ["Izin"], width: 112, align: "right" },
-  { key: "sick", lines: ["Sakit"], width: 116, align: "right" },
-  { key: "absent", lines: ["Alfa"], width: 112, align: "right" },
-  { key: "unrecorded", lines: ["Belum ada catatan"], width: 204, align: "right" },
+// Sum = 984
+const SINGLE_COLUMN_FINAL_DEFS = [
+  { key: "className", lines: ["Kelas"], width: 164, align: "left" },
+  { key: "present", lines: ["Hadir"], width: 136, align: "right" },
+  { key: "late", lines: ["Terlambat"], width: 148, align: "right" },
+  { key: "dispensasi", lines: ["Dispensasi"], width: 152, align: "right" },
+  { key: "excused", lines: ["Izin"], width: 128, align: "right" },
+  { key: "sick", lines: ["Sakit"], width: 128, align: "right" },
+  { key: "absent", lines: ["Alfa"], width: 128, align: "right" },
 ] as const;
 
-const TWO_COLUMN_DEFS = [
-  { key: "className", lines: ["Kelas"], width: 54, align: "left" },
-  { key: "present", lines: ["Hadir"], width: 64, align: "right" },
+// Sum = 984
+const SINGLE_COLUMN_PENDING_DEFS = [
+  { key: "className", lines: ["Kelas"], width: 120, align: "left" },
+  { key: "present", lines: ["Hadir"], width: 112, align: "right" },
+  { key: "late", lines: ["Terlambat"], width: 132, align: "right" },
+  { key: "dispensasi", lines: ["Dispensasi"], width: 136, align: "right" },
+  { key: "excused", lines: ["Izin"], width: 108, align: "right" },
+  { key: "sick", lines: ["Sakit"], width: 108, align: "right" },
+  { key: "absent", lines: ["Alfa"], width: 108, align: "right" },
+  { key: "unrecorded", lines: ["Belum hadir"], width: 160, align: "right" },
+] as const;
+
+// Sum = 466
+const TWO_COLUMN_FINAL_DEFS = [
+  { key: "className", lines: ["Kelas"], width: 56, align: "left" },
+  { key: "present", lines: ["Hadir"], width: 66, align: "right" },
   { key: "late", lines: ["Terlambat"], width: 84, align: "right" },
-  { key: "excused", lines: ["Izin"], width: 54, align: "right" },
-  { key: "sick", lines: ["Sakit"], width: 60, align: "right" },
-  { key: "absent", lines: ["Alfa"], width: 54, align: "right" },
-  { key: "unrecorded", lines: ["Belum ada", "catatan"], width: 96, align: "right" },
+  { key: "dispensasi", lines: ["Disp."], width: 66, align: "right" },
+  { key: "excused", lines: ["Izin"], width: 64, align: "right" },
+  { key: "sick", lines: ["Sakit"], width: 66, align: "right" },
+  { key: "absent", lines: ["Alfa"], width: 64, align: "right" },
+] as const;
+
+// Sum = 466
+const TWO_COLUMN_PENDING_DEFS = [
+  { key: "className", lines: ["Kelas"], width: 50, align: "left" },
+  { key: "present", lines: ["Hadir"], width: 58, align: "right" },
+  { key: "late", lines: ["Telat"], width: 64, align: "right" },
+  { key: "dispensasi", lines: ["Disp."], width: 60, align: "right" },
+  { key: "excused", lines: ["Izin"], width: 52, align: "right" },
+  { key: "sick", lines: ["Sakit"], width: 56, align: "right" },
+  { key: "absent", lines: ["Alfa"], width: 52, align: "right" },
+  { key: "unrecorded", lines: ["Belum", "hadir"], width: 74, align: "right" },
 ] as const;
 
 /**
  * Menghitung posisi deterministik seluruh elemen flyer Opsi C (Matriks Dua Zona).
  */
 export function computeFlyerLayout(input: FlyerJpegInput): FlyerLayout {
+  const showBelumHadir = shouldShowBelumHadir(input);
   const showClassTable = shouldShowClassSummary(input.scopeLabel, input.classRows);
   const splitX = FLYER_PAD_X + Math.round(FLYER_CONTENT_WIDTH * 0.45);
   const heroLeftWidth = splitX - 32 - FLYER_PAD_X;
@@ -428,13 +538,13 @@ export function computeFlyerLayout(input: FlyerJpegInput): FlyerLayout {
   const statRowHeight = 60;
   const statStartY = 155;
 
-  const stats: FlyerHeroStatCell[] = STATUS_SPECS.map((spec, index) => {
+  const stats: FlyerHeroStatCell[] = HERO_STATUS_SPECS.map((spec, index) => {
     const col = index % 2;
     const row = Math.floor(index / 2);
     return {
       key: spec.key,
       label: spec.label,
-      value: input.totals[spec.key],
+      value: getStatusValue(input.totals, spec.key),
       color: spec.color,
       x: heroRightX + col * (statColWidth + statColGap),
       y: statStartY + row * statRowHeight,
@@ -455,6 +565,7 @@ export function computeFlyerLayout(input: FlyerJpegInput): FlyerLayout {
     barY,
     FLYER_CONTENT_WIDTH,
     barHeight,
+    showBelumHadir,
   );
 
   const tableHeaderTop = 498;
@@ -478,42 +589,47 @@ export function computeFlyerLayout(input: FlyerJpegInput): FlyerLayout {
       const blockWidth = 466;
       const leftX = FLYER_PAD_X;
       const rightX = FLYER_PAD_X + blockWidth + 52;
+      const defs = showBelumHadir ? TWO_COLUMN_PENDING_DEFS : TWO_COLUMN_FINAL_DEFS;
       tableDividerX = FLYER_PAD_X + blockWidth + 26;
 
       tableBlocks.push({
         x: leftX,
         width: blockWidth,
-        columns: buildColumns(leftX, TWO_COLUMN_DEFS),
+        columns: buildColumns(leftX, defs),
         rows: buildBlockRows(leftRows, tableHeaderBottom, rowHeight),
       });
       tableBlocks.push({
         x: rightX,
         width: blockWidth,
-        columns: buildColumns(rightX, TWO_COLUMN_DEFS),
+        columns: buildColumns(rightX, defs),
         rows: buildBlockRows(rightRows, tableHeaderBottom, rowHeight),
       });
       tableBodyBottom = tableHeaderBottom + Math.max(leftRows.length, rightRows.length) * rowHeight;
     } else {
       tableColumns = 1;
       const rowHeight = 43;
+      const defs = showBelumHadir ? SINGLE_COLUMN_PENDING_DEFS : SINGLE_COLUMN_FINAL_DEFS;
       tableBlocks.push({
         x: FLYER_PAD_X,
         width: FLYER_CONTENT_WIDTH,
-        columns: buildColumns(FLYER_PAD_X, SINGLE_COLUMN_DEFS),
+        columns: buildColumns(FLYER_PAD_X, defs),
         rows: buildBlockRows(input.classRows, tableHeaderBottom, rowHeight),
       });
       tableBodyBottom = tableHeaderBottom + input.classRows.length * rowHeight;
     }
   } else {
-    const totalStudents = computeTotalStudents(input.totals);
+    const specs = showBelumHadir ? [...HERO_STATUS_SPECS, UNRECORDED_SPEC] : HERO_STATUS_SPECS;
+    const totalStudents = showBelumHadir
+      ? computeTotalStudents(input.totals)
+      : computeEffectiveStudents(input.totals);
     const startY = 520;
-    const rowHeight = 76;
-    for (let index = 0; index < STATUS_SPECS.length; index += 1) {
-      const spec = STATUS_SPECS[index];
+    const rowHeight = showBelumHadir ? 68 : 76;
+    for (let index = 0; index < specs.length; index += 1) {
+      const spec = specs[index];
       if (!spec) {
         continue;
       }
-      const value = input.totals[spec.key];
+      const value = getStatusValue(input.totals, spec.key);
       singleStatusRows.push({
         key: spec.key,
         label: spec.label,
@@ -525,7 +641,7 @@ export function computeFlyerLayout(input: FlyerJpegInput): FlyerLayout {
         height: rowHeight,
       });
     }
-    tableBodyBottom = startY + STATUS_SPECS.length * rowHeight;
+    tableBodyBottom = startY + specs.length * rowHeight;
   }
 
   const height = Math.max(
@@ -753,6 +869,12 @@ export async function buildFlyerJpegBlob(input: FlyerJpegInput): Promise<Blob> {
   ctx.font = `400 14.5px ${FONT_FAMILY}`;
   ctx.fillText(copy.arrivalFormulaNote, layout.hero.leftX, 319, layout.hero.leftWidth);
 
+  if (copy.notFinalNotice) {
+    ctx.fillStyle = COLORS.late;
+    ctx.font = `600 13.5px ${FONT_FAMILY}`;
+    ctx.fillText(copy.notFinalNotice, layout.hero.leftX, 342, layout.hero.leftWidth);
+  }
+
   for (const cell of layout.hero.stats) {
     const midY = cell.y + cell.height / 2;
     ctx.fillStyle = cell.color;
@@ -872,7 +994,7 @@ export async function buildFlyerJpegBlob(input: FlyerJpegInput): Promise<Blob> {
             ctx.font = `600 ${fontSize}px ${FONT_FAMILY}`;
             ctx.fillText(entry.row.className, col.x + 2, midY + 1, col.width - 6);
           } else {
-            const value = entry.row[col.key];
+            const value = getStatusValue(entry.row, col.key);
             const isAbsentAlert = col.key === "absent" && value > 0;
             const isMutedZero = col.key !== "present" && value === 0;
             ctx.textAlign = "right";

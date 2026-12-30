@@ -587,4 +587,42 @@ describe("dialogs", () => {
     expect(primaryButtons().length).toBeLessThanOrEqual(1);
     expectCleanScreen();
   });
+
+  it("opens Rekap rapor semester tab on /reports with Excel/PDF only and clean copy", async () => {
+    await openScreen("/reports", "Rekap kehadiran");
+    fireEvent.click(screen.getByRole("tab", { name: "Rekap rapor semester" }));
+    const table = await screen.findByRole("table", { name: "Rekap rapor semester" });
+    expect(within(table).getByRole("link", { name: "Aisyah Putri Ramadhani" })).toBeTruthy();
+    expect(within(table).getByText("Pindah dari 7B")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Unduh Excel" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Unduh PDF" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /CSV/i })).toBeNull();
+    expectCleanScreen();
+  });
+
+  it("opens student history route /reports/students/:id with summary, conflict notice, and no CSV", async () => {
+    await openScreen("/reports/students/student-1", "Aisyah Putri Ramadhani");
+    expect(screen.getByRole("region", { name: "Ringkasan periode" })).toBeTruthy();
+    const table = await screen.findByRole("table", { name: "Riwayat kehadiran siswa" });
+    expect(within(table).getByText("Perlu diperiksa: ada izin dan scan masuk.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Unduh Excel" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Unduh PDF" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /CSV/i })).toBeNull();
+    expectCleanScreen();
+  });
+
+  it("opens Log aktivitas and Log lampiran tabs on /admin with clean copy", async () => {
+    await openScreen("/admin", "Administrasi");
+    fireEvent.click(await screen.findByRole("tab", { name: "Log aktivitas" }));
+    const activityTable = await screen.findByRole("table", { name: "Log aktivitas" });
+    expect(within(activityTable).getByText("Ekspor laporan")).toBeTruthy();
+    expect(within(activityTable).getByText("Rina Kusuma, S.Pd.")).toBeTruthy();
+    expectCleanScreen();
+
+    fireEvent.click(screen.getByRole("tab", { name: "Log lampiran" }));
+    const attachmentTable = await screen.findByRole("table", { name: "Log akses lampiran" });
+    expect(within(attachmentTable).getByText("Pratinjau")).toBeTruthy();
+    expect(within(attachmentTable).getByText("Aisyah Putri Ramadhani")).toBeTruthy();
+    expectCleanScreen();
+  });
 });
