@@ -134,6 +134,7 @@ describe("staff screens", () => {
     ["/leaves", "Izin dan Dispensasi", "Aisyah Putri Ramadhani"],
     ["/students", "Data siswa", "Bima Adi Nugraha"],
     ["/reports", "Rekap kehadiran", "Jumlah"],
+    ["/schedules", "Jadwal kelas", "Matematika"],
     ["/calendar", "Kalender sekolah", "Hari Kemerdekaan"],
     ["/admin", "Administrasi", "Batas datang tepat waktu"],
   ])("%s shows its data, one primary button, and no English", async (path, heading, text) => {
@@ -148,6 +149,7 @@ describe("staff screens", () => {
     await openScreen("/login", "Masuk untuk mencatat kedatangan siswa");
     await screen.findByLabelText("Kata sandi");
     expect(screen.getByText(DEFAULT_PRIVACY_NOTICE_TEXT)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Lihat info sekolah dan jadwal" })).toBeTruthy();
     expect(primaryButtons()).toEqual(["Masuk"]);
     expectCleanScreen();
   });
@@ -160,7 +162,7 @@ describe("staff screens", () => {
       within(menu)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Beranda", "Pindai QR"]);
+    ).toEqual(["Beranda", "Pindai QR", "Jadwal kelas"]);
     expectCleanScreen();
   });
 
@@ -169,7 +171,7 @@ describe("staff screens", () => {
     ["vice_headmaster" as const, "/reports"],
     ["headmaster" as const, "/reports"],
   ])(
-    "shows Beranda, Absensi kelas, Izin dan Dispensasi, and Rekap only for %s and routes to %s by default",
+    "shows Beranda, Absensi kelas, Izin dan Dispensasi, Rekap, and Jadwal kelas only for %s and routes to %s by default",
     async (role, expectedDefaultRoute) => {
       expect(getDefaultRouteForRoles([role])).toBe(expectedDefaultRoute);
       roles = [role];
@@ -179,7 +181,7 @@ describe("staff screens", () => {
         within(menu)
           .getAllByRole("link")
           .map((link) => link.textContent),
-      ).toEqual(["Beranda", "Absensi kelas", "Izin dan Dispensasi", "Rekap"]);
+      ).toEqual(["Beranda", "Absensi kelas", "Izin dan Dispensasi", "Rekap", "Jadwal kelas"]);
       expect(primaryButtons()).toEqual(["Buka Absensi kelas"]);
       expectCleanScreen();
     },

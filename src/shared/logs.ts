@@ -28,6 +28,13 @@ export const ACTIVITY_ACTION_LABELS: Record<string, string> = {
   correction_deleted: "Hapus koreksi kehadiran",
   wa_hold_released: "Lepas tahanan notifikasi",
   wa_hold_cancelled: "Batalkan tahanan notifikasi",
+  announcement_created: "Tambah pengumuman",
+  announcement_updated: "Perbarui pengumuman",
+  announcement_deleted: "Hapus pengumuman",
+  subject_created: "Tambah mata pelajaran",
+  subject_updated: "Perbarui mata pelajaran",
+  subject_deleted: "Hapus mata pelajaran",
+  class_schedule_updated: "Perbarui jadwal kelas",
 };
 
 export function getActivityActionLabel(action: string): string {

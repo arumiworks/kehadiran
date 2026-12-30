@@ -311,6 +311,7 @@ export function SettingsTab() {
       activeSchoolYearId: null,
       privacyNoticeText: DEFAULT_PRIVACY_NOTICE_TEXT,
       retentionPolicyStatus: "hold_until_policy",
+      publicRecapEnabled: true,
     },
   });
 
@@ -329,6 +330,7 @@ export function SettingsTab() {
         activeSchoolYearId: settingsQuery.data.activeSchoolYearId ?? null,
         privacyNoticeText: settingsQuery.data.privacyNoticeText ?? DEFAULT_PRIVACY_NOTICE_TEXT,
         retentionPolicyStatus: settingsQuery.data.retentionPolicyStatus ?? "hold_until_policy",
+        publicRecapEnabled: settingsQuery.data.publicRecapEnabled ?? true,
       });
     }
   }, [settingsQuery.data, settingsForm]);
@@ -350,6 +352,7 @@ export function SettingsTab() {
             ? values.privacyNoticeText.trim()
             : null,
         retentionPolicyStatus: "hold_until_policy",
+        publicRecapEnabled: values.publicRecapEnabled ?? true,
       };
       const response = await apiClient.api.admin.settings.$put({ json: payload });
       if (!response.ok) {
@@ -365,6 +368,7 @@ export function SettingsTab() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["me"] }),
         queryClient.invalidateQueries({ queryKey: ["setup-status"] }),
+        queryClient.invalidateQueries({ queryKey: ["public", "overview"] }),
       ]);
       toast.success("Pengaturan sekolah sudah disimpan.");
     },
@@ -630,11 +634,24 @@ export function SettingsTab() {
             <TextareaField
               id={`${baseId}-privacy-notice`}
               label="Pemberitahuan privasi"
-              helperText="Ditampilkan di halaman masuk."
+              helperText="Ditampilkan di halaman masuk dan bagian bawah halaman publik."
               rows={4}
               maxLength={2000}
               error={errors.privacyNoticeText?.message}
               {...settingsForm.register("privacyNoticeText")}
+            />
+
+            <Controller
+              control={settingsForm.control}
+              name="publicRecapEnabled"
+              render={({ field }) => (
+                <CheckboxField
+                  id={`${baseId}-public-recap`}
+                  label="Tampilkan rekap kehadiran hari ini di halaman publik"
+                  checked={field.value !== false}
+                  onCheckedChange={(checked) => field.onChange(checked)}
+                />
+              )}
             />
 
             <div className="space-y-1">

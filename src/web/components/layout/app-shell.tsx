@@ -5,6 +5,7 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { format } from "date-fns";
 import {
   BarChart3,
+  BookOpen,
   CalendarDays,
   ClipboardCheck,
   FileCheck2,
@@ -61,6 +62,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Rekap",
     icon: BarChart3,
     roles: ROLE_CAPABILITY_GROUPS.viewReports,
+  },
+  {
+    to: "/schedules",
+    label: "Jadwal kelas",
+    icon: BookOpen,
   },
   {
     to: "/calendar",

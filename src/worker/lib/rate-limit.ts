@@ -1,10 +1,29 @@
+import {
+  PUBLIC_RATE_LIMIT_MAX_REQUESTS,
+  PUBLIC_RATE_LIMIT_WINDOW_MS,
+} from "../../shared/public-info.ts";
+import { registerTokenCacheResetHook } from "./firestore.ts";
+
 const WINDOW_MS = 5 * 60_000;
 const MAX_FAILURES = 8;
+const MAX_PUBLIC_BUCKETS = 2_000;
 
 const failureBuckets = new Map<string, number[]>();
+const publicRequestBuckets = new Map<string, number[]>();
 
-function prune(nowMs: number, timestamps: number[]): number[] {
-  return timestamps.filter((ts) => nowMs - ts < WINDOW_MS);
+function prune(nowMs: number, timestamps: number[], windowMs = WINDOW_MS): number[] {
+  return timestamps.filter((ts) => nowMs - ts < windowMs);
+}
+
+function prunePublicBuckets(nowMs: number): void {
+  for (const [key, timestamps] of publicRequestBuckets.entries()) {
+    const active = prune(nowMs, timestamps, PUBLIC_RATE_LIMIT_WINDOW_MS);
+    if (active.length === 0) {
+      publicRequestBuckets.delete(key);
+    } else {
+      publicRequestBuckets.set(key, active);
+    }
+  }
 }
 
 export function buildLoginRateLimitKey(ip: string, identifier: string): string {
@@ -38,3 +57,43 @@ export function clearLoginFailures(key: string): void {
 export function resetAllLoginRateLimits(): void {
   failureBuckets.clear();
 }
+
+export interface PublicRateLimitResult {
+  allowed: boolean;
+  remaining: number;
+  retryAfterSeconds: number;
+}
+
+export function checkPublicRateLimit(ip: string, nowMs = Date.now()): PublicRateLimitResult {
+  if (publicRequestBuckets.size > MAX_PUBLIC_BUCKETS) {
+    prunePublicBuckets(nowMs);
+  }
+
+  const key = ip.trim() || "local";
+  const active = prune(nowMs, publicRequestBuckets.get(key) ?? [], PUBLIC_RATE_LIMIT_WINDOW_MS);
+
+  if (active.length >= PUBLIC_RATE_LIMIT_MAX_REQUESTS) {
+    const oldest = active[0] ?? nowMs;
+    const retryAfterMs = Math.max(1_000, PUBLIC_RATE_LIMIT_WINDOW_MS - (nowMs - oldest));
+    publicRequestBuckets.set(key, active);
+    return {
+      allowed: false,
+      remaining: 0,
+      retryAfterSeconds: Math.ceil(retryAfterMs / 1000),
+    };
+  }
+
+  active.push(nowMs);
+  publicRequestBuckets.set(key, active);
+  return {
+    allowed: true,
+    remaining: Math.max(0, PUBLIC_RATE_LIMIT_MAX_REQUESTS - active.length),
+    retryAfterSeconds: 0,
+  };
+}
+
+export function resetAllPublicRateLimits(): void {
+  publicRequestBuckets.clear();
+}
+
+registerTokenCacheResetHook(() => resetAllPublicRateLimits());

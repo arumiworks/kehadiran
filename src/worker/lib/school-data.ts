@@ -50,6 +50,8 @@ export function hydrateSchoolSettings(snap: {
     privacyNoticeText:
       normalizeOptionalText(snap.data.privacyNoticeText) ?? DEFAULT_PRIVACY_NOTICE_TEXT,
     retentionPolicyStatus: "hold_until_policy",
+    publicRecapEnabled:
+      typeof snap.data.publicRecapEnabled === "boolean" ? snap.data.publicRecapEnabled : true,
   };
 
   const parsed = SchoolSettingsSchema.safeParse(merged);

@@ -115,6 +115,7 @@ export const SchoolSettingsSchema = z.object({
     .nullable()
     .optional(),
   retentionPolicyStatus: RetentionPolicyStatusSchema.optional(),
+  publicRecapEnabled: z.boolean().optional(),
 });
 export type SchoolSettings = z.infer<typeof SchoolSettingsSchema>;
 
@@ -131,6 +132,7 @@ export const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
   activeSchoolYearId: null,
   privacyNoticeText: DEFAULT_PRIVACY_NOTICE_TEXT,
   retentionPolicyStatus: "hold_until_policy",
+  publicRecapEnabled: true,
 };
 
 export const UpdateSchoolSettingsSchema = z.object({
@@ -161,6 +163,7 @@ export const UpdateSchoolSettingsSchema = z.object({
     .nullable()
     .optional(),
   retentionPolicyStatus: RetentionPolicyStatusSchema.optional(),
+  publicRecapEnabled: z.boolean().optional(),
 });
 export type UpdateSchoolSettingsInput = z.infer<typeof UpdateSchoolSettingsSchema>;
 

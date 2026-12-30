@@ -1361,6 +1361,7 @@ describe("Auth, RBAC, Admin API & R2 Assets integration", () => {
         activeSchoolYearId: null,
         privacyNoticeText: DEFAULT_PRIVACY_NOTICE_TEXT,
         retentionPolicyStatus: "hold_until_policy",
+        publicRecapEnabled: true,
       },
     });
 
