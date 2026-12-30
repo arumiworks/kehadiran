@@ -283,6 +283,8 @@ describe("scan-batch worker logic (ABS-28)", () => {
       recordedStatus: null,
       recordedArrivalTime: null,
       recordedSource: null,
+      hasApprovedLeave: false,
+      approvedLeaveType: null,
     });
     expect(aisyah).not.toHaveProperty("birthDate");
     expect(aisyah).not.toHaveProperty("nis");
@@ -342,7 +344,7 @@ describe("scan-batch worker logic (ABS-28)", () => {
       expect(r2.entry.status).toBe("late");
       expect(r2.entry.arrivalTime).toBe("07:05");
       expect(r2.entry.source).toBe("manual");
-      expect(r2.entry.reason).toBe("Kartu tertinggal di rumah");
+      expect(r2.entry.reason).toBe("Lainnya: Kartu tertinggal di rumah");
       expect(r2.entry.timeSource).toBe("device");
     }
 
@@ -469,7 +471,7 @@ describe("scan-batch worker logic (ABS-28)", () => {
     });
   });
 
-  it("overrides ABS-32 absence correction without arrivalTime and writes audit change doc", async () => {
+  it("preserves active absence correction over late offline scan (BR-STS-04) and replaces auto_alfa", async () => {
     const absenceEntry: AttendanceEntryRecord = {
       id: "stu-aisyah",
       dateKey: "2026-08-17",
@@ -484,6 +486,14 @@ describe("scan-batch worker logic (ABS-28)", () => {
       lateThresholdTime: "07:00",
       source: "correction",
       reason: "Belum ada kabar dari orang tua",
+      correction: {
+        status: "absent",
+        reasonCode: "lainnya",
+        reasonNote: "Belum ada kabar dari orang tua",
+        actorUid: "wali-7a",
+        actorName: "Sari Wulandari",
+        updatedAt: "2026-08-17T00:10:00.000Z",
+      },
       recordedAt: "2026-08-17T00:10:00.000Z",
       recordedBy: "wali-7a",
       recordedByName: "Sari Wulandari",
@@ -501,7 +511,7 @@ describe("scan-batch worker logic (ABS-28)", () => {
       now: serverNow,
       items: [
         {
-          clientId: "arrival-wins",
+          clientId: "late-after-correction",
           nisn: "0091234561",
           source: "qr_scan",
           reason: null,
@@ -511,41 +521,69 @@ describe("scan-batch worker logic (ABS-28)", () => {
       ],
     });
 
-    expect(out.anyRecorded).toBe(true);
+    expect(out.anyRecorded).toBe(false);
     expect(out.response.results[0]).toMatchObject({
       ok: true,
-      outcome: "recorded",
-      entry: {
-        status: "present",
-        arrivalTime: "06:57",
-        source: "qr_scan",
-        reason: null,
-        recordedAt: "2026-08-16T23:57:00.000Z",
-        serverReceivedAt: serverNow.toISOString(),
-        timeSource: "device",
-        updatedAt: serverNow.toISOString(),
-        updatedBy: actor.uid,
-      },
+      outcome: "already_recorded",
+      entry: { status: "absent", source: "correction", arrivalTime: null },
     });
 
+    // auto_alfa IS replaced when a valid arrival scan arrives later.
+    const autoAlfaEntry: AttendanceEntryRecord = {
+      id: "stu-bima",
+      dateKey: "2026-08-17",
+      studentId: "stu-bima",
+      nisn: "0091234562",
+      studentName: "Bima Prasetyo",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: "2026/2027",
+      status: "absent",
+      arrivalTime: null,
+      lateThresholdTime: "07:00",
+      source: "auto_alfa",
+      reason: null,
+      recordedAt: "2026-08-17T01:05:00.000Z",
+      recordedBy: "system",
+      recordedByName: "Sistem otomatis",
+      updatedAt: "2026-08-17T01:05:00.000Z",
+      updatedBy: "system",
+      autoAlfaAt: "2026-08-17T01:05:00.000Z",
+    };
+    docs.set(
+      "attendanceDays/2026-08-17/entries/stu-bima",
+      autoAlfaEntry as unknown as Record<string, unknown>,
+    );
+
+    const replaced = await recordAttendanceBatch({
+      firestore,
+      actor,
+      now: serverNow,
+      items: [
+        {
+          clientId: "replace-auto-alfa",
+          nisn: "0091234562",
+          source: "qr_scan",
+          reason: null,
+          scannedAtIso: "2026-08-16T23:57:00.000Z",
+          schoolDateKey: "2026-08-17",
+        },
+      ],
+    });
+    expect(replaced.anyRecorded).toBe(true);
+    expect(replaced.response.results[0]).toMatchObject({
+      ok: true,
+      outcome: "recorded",
+      entry: { status: "present", arrivalTime: "06:57", source: "qr_scan" },
+    });
     const changeDocs = [...docs.entries()].filter(([key]) =>
-      key.startsWith("attendanceDays/2026-08-17/entries/stu-aisyah/changes/"),
+      key.startsWith("attendanceDays/2026-08-17/entries/stu-bima/changes/"),
     );
     expect(changeDocs).toHaveLength(1);
     const change = changeDocs[0]?.[1] as unknown as AttendanceChangeRecord;
-    expect(change.before).toEqual({
-      status: "absent",
-      arrivalTime: null,
-      source: "correction",
-      reason: "Belum ada kabar dari orang tua",
-    });
-    expect(change.after).toEqual({
-      status: "present",
-      arrivalTime: "06:57",
-      source: "qr_scan",
-      reason: null,
-    });
-    expect(docs.get("students/stu-aisyah")?.lastAttendanceDate).toBe("2026-08-17");
+    expect(change.before.source).toBe("auto_alfa");
+    expect(change.after.source).toBe("qr_scan");
+    expect(docs.get("students/stu-bima")?.lastAttendanceDate).toBe("2026-08-17");
   });
 
   it("preserves homeroom correction when arrivalTime is already set", async () => {

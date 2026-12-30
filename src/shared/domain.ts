@@ -201,7 +201,13 @@ export const ATTENDANCE_STATUSES = [
 export const AttendanceStatusSchema = z.enum(ATTENDANCE_STATUSES);
 export type AttendanceStatus = z.infer<typeof AttendanceStatusSchema>;
 
-export const ATTENDANCE_SOURCES = ["qr_scan", "manual", "correction", "leave"] as const;
+export const ATTENDANCE_SOURCES = [
+  "qr_scan",
+  "manual",
+  "correction",
+  "leave",
+  "auto_alfa",
+] as const;
 export const AttendanceSourceSchema = z.enum(ATTENDANCE_SOURCES);
 export type AttendanceSource = z.infer<typeof AttendanceSourceSchema>;
 
@@ -408,6 +414,7 @@ export const BackupCountsSchema = z.object({
   leaveGroups: z.number().int().nonnegative().optional(),
   attachmentAccessLogs: z.number().int().nonnegative().optional(),
   leaveAttachments: z.number().int().nonnegative().optional(),
+  flaggedScans: z.number().int().nonnegative().optional(),
   attendanceEntries: z.number().int().nonnegative(),
   attendanceChanges: z.number().int().nonnegative(),
   photos: z.number().int().nonnegative().optional(),

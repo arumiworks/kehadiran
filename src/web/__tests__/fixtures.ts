@@ -480,6 +480,7 @@ export const API_RESPONSES: Record<string, unknown> = {
   "/api/dashboard": dashboard,
   "/api/attendance/today": today,
   "/api/attendance/roster": roster,
+  "/api/attendance/flagged-scans": { items: [] },
   "/api/attendance": attendanceList,
   "/api/leaves": leaveList,
   "/api/leaves/options": leaveOptions,

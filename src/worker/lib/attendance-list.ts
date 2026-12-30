@@ -7,12 +7,14 @@ import type {
   AttendanceListStatusFilter,
   AttendanceVisibleClass,
 } from "../../shared/attendance.ts";
+import { extractEntryFacts, isStudentActiveOnDate } from "../../shared/attendance-status.ts";
 import {
   type DayStatusSummary,
   resolveStudentHolidayForDate,
   type ScopedHolidayItem,
 } from "../../shared/calendar.ts";
 import { normalizeClassGrade, type SchoolGrade, type Weekday } from "../../shared/domain.ts";
+import { type LeaveRequestRecord, leaveTypeToAttendanceStatus } from "../../shared/leaves.ts";
 import type { HomeroomAssignment, StaffProfile } from "../../shared/schemas.ts";
 import type { ClassRecord, SortDirection, StudentRecord } from "../../shared/students.ts";
 import { normalizeStudentName } from "../../shared/students.ts";
@@ -23,6 +25,7 @@ import {
   resolveClassIdFilter,
   resolveVisibleClasses,
 } from "./attendance-access.ts";
+import { loadApprovedLeavesCoveringDate } from "./attendance-engine.ts";
 import {
   hydrateAttendanceEntry,
   loadScheduleSources,
@@ -99,6 +102,27 @@ function rowMatchesStatus(row: AttendanceListRow, status: AttendanceListStatusFi
   return row.kind === "recorded" && row.status === status;
 }
 
+function computeCanCancelManual(options: {
+  entry: AttendanceEntryRecord;
+  staff: Pick<StaffProfile, "roles">;
+  actorUid?: string;
+  dateKey: string;
+  todayDateKey?: string;
+}): boolean {
+  const facts = extractEntryFacts(options.entry);
+  if (!facts.manualEvent || facts.manualEvent.cancelledAt) {
+    return false;
+  }
+  if (options.staff.roles.includes("admin")) {
+    return true;
+  }
+  return (
+    options.staff.roles.includes("duty_teacher") &&
+    Boolean(options.todayDateKey && options.dateKey === options.todayDateKey) &&
+    Boolean(options.actorUid && facts.manualEvent.actorUid === options.actorUid)
+  );
+}
+
 export function buildAttendanceListRows(options: {
   dateKey: string;
   academicYear: string;
@@ -106,16 +130,63 @@ export function buildAttendanceListRows(options: {
   assignments: readonly HomeroomAssignment[];
   students: readonly StudentRecord[];
   entries: readonly AttendanceEntryRecord[];
+  approvedLeaves?: ReadonlyMap<string, LeaveRequestRecord>;
   includeUnrecorded?: boolean;
   canRecordAbsenceDay?: boolean;
   scopedHolidays?: readonly ScopedHolidayItem[];
   classGradeById?: ReadonlyMap<string, SchoolGrade | null>;
+  isFinal?: boolean;
+  todayDateKey?: string;
+  lateCutoff?: string;
+  actorUid?: string;
 }): AttendanceListRow[] {
   const includeUnrecorded = options.includeUnrecorded ?? true;
   const scopedHolidays = options.scopedHolidays ?? [];
   const entriesByStudentId = new Map(options.entries.map((entry) => [entry.studentId, entry]));
   const rows: AttendanceListRow[] = [];
   const seenStudentIds = new Set<string>();
+  const lateCutoff = options.lateCutoff ?? "07:00";
+
+  const decorateExistingEntry = (entry: AttendanceEntryRecord): AttendanceListRow => {
+    const canCorrect = canCorrectAttendanceClass({
+      staff: options.staff,
+      assignments: options.assignments,
+      classId: entry.classId,
+      className: entry.className,
+      academicYear: entry.academicYear || options.academicYear,
+    });
+    const facts = extractEntryFacts(entry);
+    const approvedLeave = options.approvedLeaves?.get(entry.studentId);
+    const hasEffectiveArrival = Boolean(
+      facts.scanEvent || (facts.manualEvent && !facts.manualEvent.cancelledAt),
+    );
+    const projected: AttendanceEntryRecord =
+      approvedLeave && entry.source !== "leave"
+        ? {
+            ...entry,
+            status: leaveTypeToAttendanceStatus(approvedLeave.type),
+            source: "leave",
+            reason: approvedLeave.description || entry.reason,
+            approvedLeaveId: approvedLeave.id,
+            approvedLeaveType: approvedLeave.type,
+            hasLeaveScanConflict: hasEffectiveArrival,
+          }
+        : entry;
+
+    return {
+      ...projected,
+      kind: "recorded",
+      canCorrect,
+      canCancelManual: computeCanCancelManual({
+        entry: projected,
+        staff: options.staff,
+        actorUid: options.actorUid,
+        dateKey: options.dateKey,
+        todayDateKey: options.todayDateKey,
+      }),
+      canDeleteCorrection: Boolean(facts.correction) && canCorrect,
+    };
+  };
 
   for (const student of options.students) {
     if (student.academicYear !== options.academicYear) {
@@ -137,22 +208,18 @@ export function buildAttendanceListRows(options: {
         continue;
       }
 
-      rows.push({
-        ...entry,
-        kind: "recorded",
-        canCorrect: canCorrectAttendanceClass({
-          staff: options.staff,
-          assignments: options.assignments,
-          classId: entry.classId,
-          className: entry.className,
-          academicYear: entry.academicYear || options.academicYear,
-        }),
-      });
+      rows.push(decorateExistingEntry(entry));
       seenStudentIds.add(student.id);
       continue;
     }
 
-    if (!includeUnrecorded || !student.active) {
+    if (!includeUnrecorded) {
+      continue;
+    }
+    if (!student.active && !student.activePeriods?.length) {
+      continue;
+    }
+    if (!isStudentActiveOnDate(student, options.dateKey)) {
       continue;
     }
 
@@ -185,6 +252,76 @@ export function buildAttendanceListRows(options: {
       continue;
     }
 
+    const canCorrect = canCorrectAttendanceClass({
+      staff: options.staff,
+      assignments: options.assignments,
+      classId: student.classId,
+      className: student.className,
+      academicYear: student.academicYear,
+    });
+    const approvedLeave = options.approvedLeaves?.get(student.id);
+    if (approvedLeave) {
+      rows.push({
+        kind: "recorded",
+        id: student.id,
+        dateKey: options.dateKey,
+        studentId: student.id,
+        nisn: student.nisn,
+        studentName: student.name,
+        classId: student.classId,
+        className: student.className,
+        academicYear: student.academicYear,
+        status: leaveTypeToAttendanceStatus(approvedLeave.type),
+        arrivalTime: null,
+        lateThresholdTime: lateCutoff,
+        source: "leave",
+        reason: approvedLeave.description,
+        recordedAt: approvedLeave.verifiedAt ?? approvedLeave.createdAt,
+        recordedBy: approvedLeave.verifiedBy ?? approvedLeave.createdBy,
+        recordedByName: approvedLeave.verifiedByName ?? approvedLeave.createdByName,
+        updatedAt: approvedLeave.updatedAt,
+        updatedBy: approvedLeave.verifiedBy ?? approvedLeave.createdBy,
+        approvedLeaveId: approvedLeave.id,
+        approvedLeaveType: approvedLeave.type,
+        hasLeaveScanConflict: false,
+        canCorrect,
+        canCancelManual: false,
+        canDeleteCorrection: false,
+      });
+      seenStudentIds.add(student.id);
+      continue;
+    }
+
+    if (options.isFinal) {
+      rows.push({
+        kind: "recorded",
+        id: student.id,
+        dateKey: options.dateKey,
+        studentId: student.id,
+        nisn: student.nisn,
+        studentName: student.name,
+        classId: student.classId,
+        className: student.className,
+        academicYear: student.academicYear,
+        status: "absent",
+        arrivalTime: null,
+        lateThresholdTime: lateCutoff,
+        source: "auto_alfa",
+        reason: null,
+        recordedAt: "",
+        recordedBy: "system",
+        recordedByName: "Sistem otomatis",
+        updatedAt: "",
+        updatedBy: "system",
+        isAutoAlfaVirtual: true,
+        canCorrect,
+        canCancelManual: false,
+        canDeleteCorrection: false,
+      });
+      seenStudentIds.add(student.id);
+      continue;
+    }
+
     rows.push({
       kind: "unrecorded",
       id: student.id,
@@ -198,16 +335,8 @@ export function buildAttendanceListRows(options: {
       status: null,
       arrivalTime: null,
       canCorrect: false,
-      canRecordAbsence: Boolean(
-        options.canRecordAbsenceDay &&
-          canCorrectAttendanceClass({
-            staff: options.staff,
-            assignments: options.assignments,
-            classId: student.classId,
-            className: student.className,
-            academicYear: student.academicYear,
-          }),
-      ),
+      canRecordAbsence: Boolean(options.canRecordAbsenceDay && canCorrect),
+      pendingState: "belum_hadir",
     });
     seenStudentIds.add(student.id);
   }
@@ -229,17 +358,7 @@ export function buildAttendanceListRows(options: {
       continue;
     }
 
-    rows.push({
-      ...entry,
-      kind: "recorded",
-      canCorrect: canCorrectAttendanceClass({
-        staff: options.staff,
-        assignments: options.assignments,
-        classId: entry.classId,
-        className: entry.className,
-        academicYear: entry.academicYear || options.academicYear,
-      }),
-    });
+    rows.push(decorateExistingEntry(entry));
   }
 
   return rows;
@@ -254,6 +373,8 @@ export function filterSortAndPaginateAttendance(options: {
   visibleClasses: AttendanceVisibleClass[];
   canCorrectAny: boolean;
   dayStatus?: DayStatusSummary;
+  isFinal?: boolean;
+  closeScanTime?: string;
 }): { ok: true; response: AttendanceListResponse } | { ok: false; message: string } {
   const status: AttendanceListStatusFilter = options.query.status ?? "all";
   const sortField: AttendanceListSortField = options.query.sort ?? "studentName";
@@ -294,6 +415,12 @@ export function filterSortAndPaginateAttendance(options: {
     compareAttendanceRows(left, right, sortField, direction),
   );
 
+  const extraMeta = {
+    ...(options.dayStatus ? { dayStatus: options.dayStatus } : {}),
+    ...(options.isFinal !== undefined ? { isFinal: options.isFinal } : {}),
+    ...(options.closeScanTime ? { closeScanTime: options.closeScanTime } : {}),
+  };
+
   if (listAll) {
     return {
       ok: true,
@@ -307,7 +434,7 @@ export function filterSortAndPaginateAttendance(options: {
         unrecordedCount,
         visibleClasses: options.visibleClasses,
         canCorrectAny: options.canCorrectAny,
-        ...(options.dayStatus ? { dayStatus: options.dayStatus } : {}),
+        ...extraMeta,
       },
     };
   }
@@ -360,7 +487,7 @@ export function filterSortAndPaginateAttendance(options: {
       unrecordedCount,
       visibleClasses: options.visibleClasses,
       canCorrectAny: options.canCorrectAny,
-      ...(options.dayStatus ? { dayStatus: options.dayStatus } : {}),
+      ...extraMeta,
     },
   };
 }
@@ -372,21 +499,27 @@ export async function listAttendanceForViewer(options: {
   academicYear: string;
   effectiveDays: readonly Weekday[];
   todayDateKey: string;
+  nowTimeHHmm?: string;
   dateKey: string;
   query: AttendanceListQuery;
 }): Promise<
   { ok: true; response: AttendanceListResponse } | { ok: false; status: 400 | 403; message: string }
 > {
-  const [classes, students, entries, schoolDaySnap, scheduleSources] = await Promise.all([
-    loadClassesForAcademicYear(options.firestore, options.academicYear),
-    loadStudentsForAcademicYear(options.firestore, options.academicYear),
-    loadAttendanceEntriesForDate(options.firestore, options.dateKey),
-    options.firestore.getDocument<Record<string, unknown>>(`schoolDays/${options.dateKey}`),
-    loadScheduleSources(options.firestore, {
-      todayOverrideDateKey:
-        options.dateKey === options.todayDateKey ? options.todayDateKey : undefined,
-    }),
-  ]);
+  const isFuture = options.dateKey > options.todayDateKey;
+  const [classes, students, entries, schoolDaySnap, scheduleSources, approvedLeaves] =
+    await Promise.all([
+      loadClassesForAcademicYear(options.firestore, options.academicYear),
+      loadStudentsForAcademicYear(options.firestore, options.academicYear),
+      loadAttendanceEntriesForDate(options.firestore, options.dateKey),
+      options.firestore.getDocument<Record<string, unknown>>(`schoolDays/${options.dateKey}`),
+      loadScheduleSources(options.firestore, {
+        todayOverrideDateKey:
+          options.dateKey === options.todayDateKey ? options.todayDateKey : undefined,
+      }),
+      isFuture
+        ? Promise.resolve(new Map<string, LeaveRequestRecord>())
+        : loadApprovedLeavesCoveringDate(options.firestore, options.dateKey),
+    ]);
 
   const effectiveSchedule = resolveScheduleForDateFromSources({
     dateKey: options.dateKey,
@@ -401,7 +534,6 @@ export async function listAttendanceForViewer(options: {
   const classGradeById = new Map<string, SchoolGrade | null>(
     classes.map((cls) => [cls.id, cls.grade ?? null]),
   );
-  const isFuture = options.dateKey > options.todayDateKey;
   const dayStatus: DayStatusSummary = {
     isSchoolDay: effectiveSchedule.isSchoolDay,
     isFuture,
@@ -410,6 +542,12 @@ export async function listAttendanceForViewer(options: {
     holidayName: effectiveSchedule.holidayName,
     holidayKind: effectiveSchedule.holidayKind,
   };
+  const isFinal =
+    !isFuture &&
+    dayStatus.isSchoolDay &&
+    (options.dateKey < options.todayDateKey ||
+      (options.nowTimeHHmm !== undefined &&
+        options.nowTimeHHmm >= effectiveSchedule.closeScanTime));
 
   const visibleClasses = resolveVisibleClasses({
     staff: options.staff,
@@ -453,10 +591,15 @@ export async function listAttendanceForViewer(options: {
     assignments: options.assignments,
     students,
     entries,
+    approvedLeaves: dayStatus.isSchoolDay && !isFuture ? approvedLeaves : undefined,
     includeUnrecorded: dayStatus.isSchoolDay && !isFuture,
     canRecordAbsenceDay: dayStatus.isSchoolDay && !isFuture,
     scopedHolidays: effectiveSchedule.scopedHolidays,
     classGradeById,
+    isFinal,
+    todayDateKey: options.todayDateKey,
+    lateCutoff: effectiveSchedule.lateCutoff,
+    actorUid: options.staff.uid,
   });
 
   const canCorrectAny =
@@ -482,6 +625,8 @@ export async function listAttendanceForViewer(options: {
     visibleClasses,
     canCorrectAny,
     dayStatus,
+    isFinal,
+    closeScanTime: effectiveSchedule.closeScanTime,
   });
 
   if (!paged.ok) {

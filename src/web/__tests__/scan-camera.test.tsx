@@ -263,7 +263,7 @@ describe("shadcn/studio /scan camera lifecycle on a school day", () => {
 
     await openScanPage();
     fireEvent.change(screen.getByLabelText("NISN siswa"), { target: { value: "0091234562" } });
-    fireEvent.change(screen.getByLabelText("Alasan"), {
+    fireEvent.change(screen.getByLabelText("Catatan (opsional)"), {
       target: { value: "Kartu QR tertinggal di rumah" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Simpan kehadiran" }));
@@ -337,7 +337,7 @@ describe("shadcn/studio /scan camera lifecycle on a school day", () => {
     expect(screen.getByRole("button", { name: "Mulai kamera" })).toHaveProperty("disabled", false);
 
     fireEvent.change(screen.getByLabelText("NISN siswa"), { target: { value: "0091234569" } });
-    fireEvent.change(screen.getByLabelText("Alasan"), {
+    fireEvent.change(screen.getByLabelText("Catatan (opsional)"), {
       target: { value: "Kartu tertinggal di rumah" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Simpan kehadiran" }));

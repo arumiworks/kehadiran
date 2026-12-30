@@ -453,6 +453,7 @@ export async function buildAttendanceReport(options: {
       settings,
       dateKey,
       todayDateKey: todayClock.dateKey,
+      nowTimeHHmm: todayClock.timeHHmm,
       useLiveCache: false,
       preloaded: {
         classes,

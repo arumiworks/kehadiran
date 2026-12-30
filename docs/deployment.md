@@ -61,7 +61,8 @@ Do not rename GitHub secrets inside an automated PR without updating the workflo
 
 Defined in `cloudflare.config.ts`:
 
-| Cron (UTC)       | School time (Asia/Jakarta)     | Action                                      |
-| ---------------- | ------------------------------ | ------------------------------------------- |
-| `0 10 * * *`     | Every day at 17:00             | Write `attendanceSummaries/{date}` (ABS-30) |
-| `0 15 28-31 * *` | Last day of the month at 22:00 | Create monthly backup in R2 `backups/`      |
+| Cron (UTC)       | School time (Asia/Jakarta)     | Action                                                                    |
+| ---------------- | ------------------------------ | ------------------------------------------------------------------------- |
+| `*/5 0-10 * * *` | Every 5 min, 07:00–17:55       | Finalize closed arrival windows (`auto_alfa`, approved leaves, `isFinal`) |
+| `0 10 * * *`     | Every day at 17:00             | Write `attendanceSummaries/{date}` (ABS-30)                               |
+| `0 15 28-31 * *` | Last day of the month at 22:00 | Create monthly backup in R2 `backups/`                                    |

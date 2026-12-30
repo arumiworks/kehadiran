@@ -11,6 +11,23 @@ import type {
   AttendanceTodayContext,
 } from "../../shared/attendance.ts";
 import {
+  type ApprovedLeaveFact,
+  type AttendanceCorrectionFact,
+  type AttendanceManualEvent,
+  type AttendanceScanEvent,
+  type CorrectionReasonCode,
+  type CorrectionTargetStatus,
+  evaluateDailyAttendanceStatus,
+  extractEntryFacts,
+  formatStructuredReason,
+  getCorrectionReasonLabel,
+  getManualReasonLabel,
+  isStudentActiveOnDate,
+  LEAVE_PRECEDENCE_WARNING_MESSAGE,
+  type ManualReasonCode,
+  USE_LEAVE_WORKFLOW_MESSAGE,
+} from "../../shared/attendance-status.ts";
+import {
   hydrateSchoolDayEntry,
   resolveSchoolDayState,
   type SchoolDayEntry,
@@ -19,7 +36,6 @@ import {
 import {
   type AttendanceSource,
   type AttendanceStatus,
-  evaluateArrivalStatus,
   normalizeClassGrade,
   type Weekday,
 } from "../../shared/domain.ts";
@@ -36,7 +52,12 @@ import {
 } from "../../shared/schedule.ts";
 import type { SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
 import type { StudentNisnIndexDoc, StudentRecord } from "../../shared/students.ts";
+import { writeActivityLog } from "./activity-log.ts";
 import { canCorrectAttendanceClass } from "./attendance-access.ts";
+import {
+  loadApprovedLeaveForStudentOnDate,
+  materializeEntryFromFacts,
+} from "./attendance-engine.ts";
 import {
   type FirestoreClient,
   FirestoreConflictError,
@@ -203,7 +224,13 @@ function normalizeAttendanceStatus(raw: unknown): AttendanceStatus {
 }
 
 function normalizeAttendanceSource(raw: unknown): AttendanceSource {
-  if (raw === "qr_scan" || raw === "manual" || raw === "correction" || raw === "leave") {
+  if (
+    raw === "qr_scan" ||
+    raw === "manual" ||
+    raw === "correction" ||
+    raw === "leave" ||
+    raw === "auto_alfa"
+  ) {
     return raw;
   }
   return "qr_scan";
@@ -239,6 +266,17 @@ export function hydrateAttendanceEntry(
     ...(raw.timeSource === "server" || raw.timeSource === "device"
       ? { timeSource: raw.timeSource }
       : {}),
+    ...(raw.reasonCode !== undefined ? { reasonCode: raw.reasonCode } : {}),
+    ...(raw.reasonNote !== undefined ? { reasonNote: raw.reasonNote } : {}),
+    ...(raw.scanEvent !== undefined ? { scanEvent: raw.scanEvent } : {}),
+    ...(raw.manualEvent !== undefined ? { manualEvent: raw.manualEvent } : {}),
+    ...(raw.correction !== undefined ? { correction: raw.correction } : {}),
+    ...(raw.approvedLeaveId !== undefined ? { approvedLeaveId: raw.approvedLeaveId } : {}),
+    ...(raw.approvedLeaveType !== undefined ? { approvedLeaveType: raw.approvedLeaveType } : {}),
+    ...(raw.hasLeaveScanConflict !== undefined
+      ? { hasLeaveScanConflict: Boolean(raw.hasLeaveScanConflict) }
+      : {}),
+    ...(raw.autoAlfaAt !== undefined ? { autoAlfaAt: raw.autoAlfaAt } : {}),
   };
 }
 
@@ -370,6 +408,9 @@ export interface RecordDailyArrivalParams {
   nisn: string;
   source: "qr_scan" | "manual";
   reason: string | null;
+  reasonCode?: ManualReasonCode;
+  reasonNote?: string | null;
+  arrivalTime?: string;
   now?: Date;
   prefetched?: {
     settings: SchoolSettings;
@@ -400,7 +441,6 @@ export async function recordDailyArrival(
   params: RecordDailyArrivalParams,
 ): Promise<RecordDailyArrivalOutcome> {
   const { firestore, actor, nisn, source } = params;
-  const trimmedReason = source === "manual" && params.reason !== null ? params.reason.trim() : null;
 
   let settings: SchoolSettings;
   let clock: SchoolClockSnapshot;
@@ -423,6 +463,19 @@ export async function recordDailyArrival(
     ]);
   }
 
+  const effectiveArrivalTime =
+    source === "manual" && params.arrivalTime ? params.arrivalTime.trim() : clock.timeHHmm;
+  if (source === "manual" && params.arrivalTime && effectiveArrivalTime > clock.timeHHmm) {
+    return {
+      kind: "rejected",
+      httpStatus: 422,
+      error: {
+        code: "INVALID_TIME",
+        message: "Jam tiba tidak boleh melewati jam server saat ini.",
+      },
+    };
+  }
+
   const effectiveSchedule = resolveScheduleForDateFromSources({
     dateKey: clock.dateKey,
     todayDateKey: clock.dateKey,
@@ -433,7 +486,7 @@ export async function recordDailyArrival(
   });
 
   const windowCheck = evaluateScanWindow({
-    timeHHmm: clock.timeHHmm,
+    timeHHmm: effectiveArrivalTime,
     source,
     schedule: effectiveSchedule,
   });
@@ -448,6 +501,16 @@ export async function recordDailyArrival(
     };
   }
 
+  const manualReasonCode: ManualReasonCode = params.reasonCode ?? "lainnya";
+  const manualReasonNote =
+    source === "manual"
+      ? (params.reasonNote !== undefined ? params.reasonNote : params.reason)?.trim() || null
+      : null;
+  const formattedManualReason =
+    source === "manual"
+      ? formatStructuredReason(getManualReasonLabel(manualReasonCode), manualReasonNote)
+      : null;
+
   const hasGradeScopedHoliday = effectiveSchedule.scopedHolidays.some(
     (item) => item.scope === "grade",
   );
@@ -455,7 +518,6 @@ export async function recordDailyArrival(
   for (let attempt = 1; attempt <= MAX_ATTENDANCE_TX_ATTEMPTS; attempt += 1) {
     try {
       return await firestore.runTransaction<RecordDailyArrivalOutcome>(async (tx) => {
-        // Wave 3: read NISN index first to discover studentId.
         const indexSnap = await tx.get<Partial<StudentNisnIndexDoc>>(`studentNisns/${nisn}`);
         if (!indexSnap.exists || !indexSnap.data?.studentId) {
           return {
@@ -471,10 +533,10 @@ export async function recordDailyArrival(
         const studentId = indexSnap.data.studentId;
         const entryPath = `attendanceDays/${clock.dateKey}/entries/${studentId}`;
 
-        // Wave 4: read student profile and existing attendance entry in parallel.
-        const [studentSnap, existingSnap] = await Promise.all([
+        const [studentSnap, existingSnap, approvedLeave] = await Promise.all([
           tx.get<Partial<StudentRecord>>(`students/${studentId}`),
           tx.get<Partial<AttendanceEntryRecord>>(entryPath),
+          loadApprovedLeaveForStudentOnDate(firestore, studentId, clock.dateKey),
         ]);
 
         if (!studentSnap.exists || !studentSnap.data) {
@@ -506,7 +568,7 @@ export async function recordDailyArrival(
             : null;
           const grade = normalizeClassGrade(classSnap?.data?.grade, student.className);
           const studentWindowCheck = evaluateScanWindow({
-            timeHHmm: clock.timeHHmm,
+            timeHHmm: effectiveArrivalTime,
             source,
             schedule: effectiveSchedule,
             student: {
@@ -527,10 +589,23 @@ export async function recordDailyArrival(
           }
         }
 
-        if (existingSnap.exists && existingSnap.data) {
-          const existing = hydrateAttendanceEntry(student.id, existingSnap.data);
-          const isAbsenceRecord = existing.source === "correction" && existing.arrivalTime === null;
-          if (!isAbsenceRecord) {
+        const approvedLeaveFact: ApprovedLeaveFact | null = approvedLeave
+          ? {
+              id: approvedLeave.id,
+              type: approvedLeave.type,
+              description: approvedLeave.description,
+            }
+          : null;
+
+        const existing =
+          existingSnap.exists && existingSnap.data
+            ? hydrateAttendanceEntry(student.id, existingSnap.data)
+            : null;
+        const facts = extractEntryFacts(existing);
+
+        // BR-STS-04: Active correction (including legacy pre-P4 excused/sick) wins over new arrivals when no approved leave dominates.
+        if ((facts.correction || facts.legacyAbsenceStatus) && !approvedLeaveFact) {
+          if (existing) {
             return {
               kind: "already_recorded",
               httpStatus: 200,
@@ -540,23 +615,87 @@ export async function recordDailyArrival(
               },
             };
           }
+        }
 
-          const status = evaluateArrivalStatus(clock.timeHHmm, effectiveSchedule.lateCutoff);
-          const updated: AttendanceEntryRecord = {
-            ...existing,
-            status,
-            arrivalTime: clock.timeHHmm,
-            lateThresholdTime: effectiveSchedule.lateCutoff,
-            source,
-            reason: trimmedReason,
-            recordedAt: clock.nowIso,
-            recordedBy: actor.uid,
-            recordedByName: actor.name,
-            updatedAt: clock.nowIso,
-            updatedBy: actor.uid,
-            serverReceivedAt: clock.nowIso,
-            timeSource: "server",
+        const hasActiveScan = Boolean(facts.scanEvent);
+        const hasActiveManual = Boolean(facts.manualEvent && !facts.manualEvent.cancelledAt);
+        const alreadyHasArrival =
+          (source === "qr_scan" && hasActiveScan) ||
+          (source === "manual" && hasActiveManual) ||
+          (!approvedLeaveFact &&
+            existing !== null &&
+            existing.source !== "auto_alfa" &&
+            existing.source !== "leave" &&
+            (hasActiveScan || hasActiveManual));
+
+        if (existing && alreadyHasArrival) {
+          return {
+            kind: "already_recorded",
+            httpStatus: 200,
+            payload: {
+              outcome: "already_recorded",
+              entry: existing,
+            },
           };
+        }
+
+        const nextScanEvent: AttendanceScanEvent | null =
+          source === "qr_scan"
+            ? {
+                arrivalTime: effectiveArrivalTime,
+                serverReceivedAt: clock.nowIso,
+                actorUid: actor.uid,
+                actorName: actor.name,
+              }
+            : facts.scanEvent;
+
+        const nextManualEvent: AttendanceManualEvent | null =
+          source === "manual"
+            ? {
+                arrivalTime: effectiveArrivalTime,
+                reasonCode: manualReasonCode,
+                reasonNote: manualReasonNote,
+                actorUid: actor.uid,
+                actorName: actor.name,
+                recordedAt: clock.nowIso,
+              }
+            : facts.manualEvent;
+
+        const materialized = materializeEntryFromFacts({
+          dateKey: clock.dateKey,
+          todayDateKey: clock.dateKey,
+          nowTimeHHmm: clock.timeHHmm,
+          nowIso: clock.nowIso,
+          closeScanTime: effectiveSchedule.closeScanTime,
+          lateCutoff: effectiveSchedule.lateCutoff,
+          isEffectiveSchoolDay: true,
+          isStudentActive: true,
+          student,
+          defaultAcademicYear: settings.academicYear,
+          actor,
+          existing,
+          approvedLeave: approvedLeaveFact,
+          scanEvent: nextScanEvent,
+          manualEvent: nextManualEvent,
+          correction: facts.correction,
+          legacyAbsenceStatus: null,
+          serverReceivedAt: clock.nowIso,
+          timeSource: "server",
+        });
+
+        if (materialized.kind !== "write") {
+          return {
+            kind: "rejected",
+            httpStatus: 422,
+            error: {
+              code: "NOT_SCHOOL_DAY",
+              message: "Hari ini bukan hari sekolah.",
+            },
+          };
+        }
+
+        const nextEntry = materialized.entry;
+        if (existing) {
           const changeId = crypto.randomUUID();
           const change: AttendanceChangeRecord = {
             id: changeId,
@@ -565,79 +704,36 @@ export async function recordDailyArrival(
             actorUid: actor.uid,
             actorName: actor.name,
             changedAt: clock.nowIso,
-            reason: trimmedReason ?? "Siswa datang dan tercatat oleh guru piket.",
+            reason:
+              formattedManualReason ??
+              (approvedLeaveFact
+                ? "Pindai masuk tercatat saat siswa memiliki izin disetujui."
+                : "Siswa datang dan tercatat oleh guru piket."),
             before: snapshotFromEntry(existing),
-            after: snapshotFromEntry(updated),
+            after: snapshotFromEntry(nextEntry),
           };
-          tx.update(entryPath, {
-            status: updated.status,
-            arrivalTime: updated.arrivalTime,
-            lateThresholdTime: updated.lateThresholdTime,
-            source: updated.source,
-            reason: updated.reason,
-            recordedAt: updated.recordedAt,
-            recordedBy: updated.recordedBy,
-            recordedByName: updated.recordedByName,
-            updatedAt: updated.updatedAt,
-            updatedBy: updated.updatedBy,
-            serverReceivedAt: updated.serverReceivedAt,
-            timeSource: updated.timeSource,
-          });
+          tx.update(entryPath, nextEntry as unknown as Record<string, unknown>);
           tx.create(
             `${entryPath}/changes/${changeId}`,
             change as unknown as Record<string, unknown>,
           );
-          if (!student.lastAttendanceDate || clock.dateKey > student.lastAttendanceDate) {
-            tx.update(`students/${student.id}`, {
-              lastAttendanceDate: clock.dateKey,
-              updatedAt: clock.nowIso,
-            });
-          }
-
-          return {
-            kind: "recorded",
-            httpStatus: 201,
-            payload: {
-              outcome: "recorded",
-              entry: updated,
-            },
-          };
+        } else {
+          tx.create(entryPath, nextEntry as unknown as Record<string, unknown>);
         }
 
-        const status = evaluateArrivalStatus(clock.timeHHmm, effectiveSchedule.lateCutoff);
-        const entry: AttendanceEntryRecord = {
-          id: student.id,
-          dateKey: clock.dateKey,
-          studentId: student.id,
-          nisn: student.nisn,
-          studentName: student.name,
-          classId: student.classId,
-          className: student.className,
-          academicYear: student.academicYear || settings.academicYear,
-          status,
-          arrivalTime: clock.timeHHmm,
-          lateThresholdTime: effectiveSchedule.lateCutoff,
-          source,
-          reason: trimmedReason,
-          recordedAt: clock.nowIso,
-          recordedBy: actor.uid,
-          recordedByName: actor.name,
-          updatedAt: clock.nowIso,
-          updatedBy: actor.uid,
-        };
-
-        tx.create(entryPath, entry);
-        tx.update(`students/${student.id}`, {
-          lastAttendanceDate: clock.dateKey,
-          updatedAt: clock.nowIso,
-        });
+        if (!student.lastAttendanceDate || clock.dateKey > student.lastAttendanceDate) {
+          tx.update(`students/${student.id}`, {
+            lastAttendanceDate: clock.dateKey,
+            updatedAt: clock.nowIso,
+          });
+        }
 
         return {
           kind: "recorded",
           httpStatus: 201,
           payload: {
             outcome: "recorded",
-            entry,
+            entry: nextEntry,
           },
         };
       });
@@ -668,8 +764,9 @@ export interface CorrectAttendanceEntryParams {
   actor: StaffProfile;
   dateKey: string;
   studentId: string;
-  status: AttendanceStatus;
-  reason: string;
+  status: CorrectionTargetStatus;
+  reasonCode: CorrectionReasonCode;
+  reasonNote?: string | null;
   now?: Date;
 }
 
@@ -681,9 +778,16 @@ export type CorrectAttendanceEntryOutcome =
     }
   | {
       kind: "rejected";
-      httpStatus: 403 | 404 | 409;
+      httpStatus: 403 | 404 | 409 | 422;
       error: {
-        code: "FORBIDDEN" | "NOT_FOUND" | "UNCHANGED";
+        code:
+          | "FORBIDDEN"
+          | "NOT_FOUND"
+          | "UNCHANGED"
+          | "FUTURE_DATE"
+          | "NOT_SCHOOL_DAY"
+          | "SCOPED_HOLIDAY"
+          | "USE_LEAVE_WORKFLOW";
         message: string;
       };
     };
@@ -691,20 +795,93 @@ export type CorrectAttendanceEntryOutcome =
 export async function correctAttendanceEntry(
   params: CorrectAttendanceEntryParams,
 ): Promise<CorrectAttendanceEntryOutcome> {
-  const { firestore, actor, dateKey, studentId, status } = params;
-  const trimmedReason = params.reason.trim();
+  const { firestore, actor, dateKey, studentId, status, reasonCode } = params;
+  const rawStatus = status as AttendanceStatus;
+  if (rawStatus === "excused" || rawStatus === "sick" || rawStatus === "dispensasi") {
+    return {
+      kind: "rejected",
+      httpStatus: 422,
+      error: {
+        code: "USE_LEAVE_WORKFLOW",
+        message: USE_LEAVE_WORKFLOW_MESSAGE,
+      },
+    };
+  }
+
+  const trimmedNote = params.reasonNote?.trim() || null;
+  const formattedReason = formatStructuredReason(getCorrectionReasonLabel(reasonCode), trimmedNote);
   const settings = await loadSchoolSettings(firestore);
   const clock = resolveSchoolClock(params.now ?? new Date(), settings.timezone);
-  const assignments = actor.roles.includes("admin")
-    ? []
-    : await loadStaffHomeroomAssignments(firestore, settings.academicYear, actor.uid);
+
+  if (dateKey > clock.dateKey) {
+    return {
+      kind: "rejected",
+      httpStatus: 422,
+      error: {
+        code: "FUTURE_DATE",
+        message: "Koreksi hanya bisa dicatat untuk hari ini atau tanggal sebelumnya.",
+      },
+    };
+  }
+
+  // No 7-day backdate lock per D-114 / D-22.
+  const [assignments, schoolDaySnap, scheduleSources, approvedLeave] = await Promise.all([
+    actor.roles.includes("admin")
+      ? Promise.resolve([])
+      : loadStaffHomeroomAssignments(firestore, settings.academicYear, actor.uid),
+    firestore.getDocument<Record<string, unknown>>(`schoolDays/${dateKey}`),
+    loadScheduleSources(firestore, {
+      todayOverrideDateKey: dateKey === clock.dateKey ? clock.dateKey : undefined,
+    }),
+    loadApprovedLeaveForStudentOnDate(firestore, studentId, dateKey),
+  ]);
+
+  const effectiveSchedule = resolveScheduleForDateFromSources({
+    dateKey,
+    todayDateKey: clock.dateKey,
+    settings,
+    schoolDaySnap,
+    sources: scheduleSources,
+  });
+
+  if (!effectiveSchedule.isSchoolDay) {
+    return {
+      kind: "rejected",
+      httpStatus: 422,
+      error: {
+        code: "NOT_SCHOOL_DAY",
+        message: "Koreksi tidak bisa dicatat pada hari libur atau di luar hari sekolah.",
+      },
+    };
+  }
+
+  const approvedLeaveFact: ApprovedLeaveFact | null = approvedLeave
+    ? {
+        id: approvedLeave.id,
+        type: approvedLeave.type,
+        description: approvedLeave.description,
+      }
+    : null;
 
   for (let attempt = 1; attempt <= MAX_ATTENDANCE_TX_ATTEMPTS; attempt += 1) {
     try {
-      return await firestore.runTransaction<CorrectAttendanceEntryOutcome>(async (tx) => {
+      const outcome = await firestore.runTransaction<CorrectAttendanceEntryOutcome>(async (tx) => {
         const entryPath = `attendanceDays/${dateKey}/entries/${studentId}`;
-        const existingSnap = await tx.get<Partial<AttendanceEntryRecord>>(entryPath);
-        if (!existingSnap.exists || !existingSnap.data) {
+        const [existingSnap, studentSnap] = await Promise.all([
+          tx.get<Partial<AttendanceEntryRecord>>(entryPath),
+          tx.get<Partial<StudentRecord>>(`students/${studentId}`),
+        ]);
+
+        const existing =
+          existingSnap.exists && existingSnap.data
+            ? hydrateAttendanceEntry(studentId, existingSnap.data)
+            : null;
+        const student =
+          studentSnap.exists && studentSnap.data
+            ? hydrateStudentRecord(studentId, studentSnap.data)
+            : null;
+
+        if (!existing && !student) {
           return {
             kind: "rejected",
             httpStatus: 404,
@@ -715,14 +892,17 @@ export async function correctAttendanceEntry(
           };
         }
 
-        const existing = hydrateAttendanceEntry(studentId, existingSnap.data);
-        const academicYear = existing.academicYear || settings.academicYear;
+        const targetClassId = existing?.classId ?? student?.classId ?? "";
+        const targetClassName = existing?.className ?? student?.className ?? "";
+        const academicYear =
+          existing?.academicYear || student?.academicYear || settings.academicYear;
+
         if (
           !canCorrectAttendanceClass({
             staff: actor,
             assignments,
-            classId: existing.classId,
-            className: existing.className,
+            classId: targetClassId,
+            className: targetClassName,
             academicYear,
           })
         ) {
@@ -736,7 +916,50 @@ export async function correctAttendanceEntry(
           };
         }
 
-        if (existing.status === status) {
+        if (!existing && student) {
+          if (!isStudentActiveOnDate(student, dateKey, settings.timezone)) {
+            return {
+              kind: "rejected",
+              httpStatus: 404,
+              error: {
+                code: "NOT_FOUND",
+                message: "Siswa tidak aktif pada tanggal ini.",
+              },
+            };
+          }
+          if (effectiveSchedule.scopedHolidays.length > 0) {
+            const hasGradeHoliday = effectiveSchedule.scopedHolidays.some(
+              (item) => item.scope === "grade",
+            );
+            const classSnap = hasGradeHoliday
+              ? await tx.get<Record<string, unknown>>(`classes/${student.classId}`)
+              : null;
+            const grade = normalizeClassGrade(classSnap?.data?.grade, student.className);
+            const windowCheck = evaluateScanWindow({
+              timeHHmm: effectiveSchedule.openScanTime,
+              source: "manual",
+              schedule: effectiveSchedule,
+              student: { classId: student.classId, className: student.className, grade },
+            });
+            if (!windowCheck.ok && windowCheck.code === "SCOPED_HOLIDAY") {
+              return {
+                kind: "rejected",
+                httpStatus: 422,
+                error: {
+                  code: "SCOPED_HOLIDAY",
+                  message: windowCheck.message,
+                },
+              };
+            }
+          }
+        }
+
+        if (
+          !approvedLeaveFact &&
+          existing &&
+          existing.status === status &&
+          existing.source !== "auto_alfa"
+        ) {
           return {
             kind: "rejected",
             httpStatus: 409,
@@ -747,17 +970,66 @@ export async function correctAttendanceEntry(
           };
         }
 
-        const changeId = crypto.randomUUID();
-        const before = snapshotFromEntry(existing);
-        const updated: AttendanceEntryRecord = {
-          ...existing,
+        const facts = extractEntryFacts(existing);
+        const nextCorrection: AttendanceCorrectionFact = {
           status,
-          source: "correction",
-          reason: trimmedReason,
+          reasonCode,
+          reasonNote: trimmedNote,
+          actorUid: actor.uid,
+          actorName: actor.name,
           updatedAt: clock.nowIso,
-          updatedBy: actor.uid,
         };
-        const after = snapshotFromEntry(updated);
+
+        const fallbackStudent = student ?? {
+          id: existing?.studentId ?? studentId,
+          nisn: existing?.nisn ?? "",
+          name: existing?.studentName ?? "",
+          classId: targetClassId,
+          className: targetClassName,
+          academicYear,
+        };
+
+        const materialized = materializeEntryFromFacts({
+          dateKey,
+          todayDateKey: clock.dateKey,
+          nowTimeHHmm: clock.timeHHmm,
+          nowIso: clock.nowIso,
+          closeScanTime: effectiveSchedule.closeScanTime,
+          lateCutoff: effectiveSchedule.lateCutoff,
+          isEffectiveSchoolDay: true,
+          isStudentActive: true,
+          student: fallbackStudent,
+          defaultAcademicYear: settings.academicYear,
+          actor,
+          existing,
+          approvedLeave: approvedLeaveFact,
+          scanEvent: facts.scanEvent,
+          manualEvent: facts.manualEvent,
+          correction: nextCorrection,
+          legacyAbsenceStatus: null,
+        });
+
+        if (materialized.kind !== "write") {
+          return {
+            kind: "rejected",
+            httpStatus: 422,
+            error: {
+              code: "NOT_SCHOOL_DAY",
+              message: "Koreksi tidak dapat diterapkan pada tanggal ini.",
+            },
+          };
+        }
+
+        const updated = materialized.entry;
+        const before: AttendanceChangeSnapshot = existing
+          ? snapshotFromEntry(existing)
+          : {
+              status: null,
+              arrivalTime: null,
+              source: null,
+              reason: null,
+            };
+        const changeId = crypto.randomUUID();
         const change: AttendanceChangeRecord = {
           id: changeId,
           dateKey,
@@ -765,18 +1037,16 @@ export async function correctAttendanceEntry(
           actorUid: actor.uid,
           actorName: actor.name,
           changedAt: clock.nowIso,
-          reason: trimmedReason,
+          reason: formattedReason,
           before,
-          after,
+          after: snapshotFromEntry(updated),
         };
 
-        tx.update(entryPath, {
-          status: updated.status,
-          source: updated.source,
-          reason: updated.reason,
-          updatedAt: updated.updatedAt,
-          updatedBy: updated.updatedBy,
-        });
+        if (existing) {
+          tx.update(entryPath, updated as unknown as Record<string, unknown>);
+        } else {
+          tx.create(entryPath, updated as unknown as Record<string, unknown>);
+        }
         tx.create(`${entryPath}/changes/${changeId}`, change as unknown as Record<string, unknown>);
 
         return {
@@ -785,9 +1055,25 @@ export async function correctAttendanceEntry(
           payload: {
             entry: updated,
             change,
+            ...(approvedLeaveFact
+              ? { leavePrecedenceWarning: LEAVE_PRECEDENCE_WARNING_MESSAGE }
+              : {}),
           },
         };
       });
+
+      if (outcome.kind === "corrected") {
+        await writeActivityLog(firestore, {
+          action: "attendance_corrected",
+          actorUid: actor.uid,
+          targetType: "attendanceEntry",
+          targetId: `${dateKey}_${studentId}`,
+          classId: outcome.payload.entry.classId,
+          metadata: { status, reasonCode, hasLeaveWarning: Boolean(approvedLeaveFact) },
+          createdAt: clock.nowIso,
+        });
+      }
+      return outcome;
     } catch (error) {
       if (error instanceof FirestoreConflictError && attempt < MAX_ATTENDANCE_TX_ATTEMPTS) {
         continue;
@@ -799,4 +1085,416 @@ export async function correctAttendanceEntry(
   throw new FirestoreConflictError(
     "Gagal menyelesaikan transaksi koreksi absensi setelah beberapa percobaan.",
   );
+}
+
+export type MutateFactOutcome =
+  | {
+      kind: "updated";
+      httpStatus: 200;
+      payload: {
+        entry: AttendanceEntryRecord | null;
+        deleted: boolean;
+      };
+    }
+  | {
+      kind: "rejected";
+      httpStatus: 403 | 404 | 422;
+      error: {
+        code: "FORBIDDEN" | "NOT_FOUND" | "INVALID_STATE";
+        message: string;
+      };
+    };
+
+/**
+ * BR-KOR-06: Soft-cancels a manual arrival (never hard-deletes audit history).
+ * `duty_teacher` may cancel only their own manual arrival on today; `admin` may cancel any day.
+ */
+export async function cancelManualArrival(options: {
+  firestore: FirestoreClient;
+  actor: StaffProfile;
+  dateKey: string;
+  studentId: string;
+  reason: string;
+  now?: Date;
+}): Promise<MutateFactOutcome> {
+  const isAdmin = options.actor.roles.includes("admin");
+  const isDuty = options.actor.roles.includes("duty_teacher");
+  if (!isAdmin && !isDuty) {
+    return {
+      kind: "rejected",
+      httpStatus: 403,
+      error: {
+        code: "FORBIDDEN",
+        message: "Anda tidak memiliki izin untuk membatalkan input manual.",
+      },
+    };
+  }
+
+  const trimmedReason = options.reason.trim();
+  const settings = await loadSchoolSettings(options.firestore);
+  const clock = resolveSchoolClock(options.now ?? new Date(), settings.timezone);
+  const entryPath = `attendanceDays/${options.dateKey}/entries/${options.studentId}`;
+
+  const [entrySnap, studentSnap, schoolDaySnap, scheduleSources, approvedLeave] = await Promise.all(
+    [
+      options.firestore.getDocument<Partial<AttendanceEntryRecord>>(entryPath),
+      options.firestore.getDocument<Partial<StudentRecord>>(`students/${options.studentId}`),
+      options.firestore.getDocument<Record<string, unknown>>(`schoolDays/${options.dateKey}`),
+      loadScheduleSources(options.firestore, {
+        todayOverrideDateKey: options.dateKey === clock.dateKey ? clock.dateKey : undefined,
+      }),
+      loadApprovedLeaveForStudentOnDate(options.firestore, options.studentId, options.dateKey),
+    ],
+  );
+
+  if (!entrySnap.exists || !entrySnap.data) {
+    return {
+      kind: "rejected",
+      httpStatus: 404,
+      error: {
+        code: "NOT_FOUND",
+        message: "Catatan kehadiran tidak ditemukan.",
+      },
+    };
+  }
+
+  const existing = hydrateAttendanceEntry(options.studentId, entrySnap.data);
+  const facts = extractEntryFacts(existing);
+  if (!facts.manualEvent || facts.manualEvent.cancelledAt) {
+    return {
+      kind: "rejected",
+      httpStatus: 422,
+      error: {
+        code: "INVALID_STATE",
+        message: "Tidak ada input manual aktif yang bisa dibatalkan pada catatan ini.",
+      },
+    };
+  }
+
+  if (
+    !isAdmin &&
+    (options.dateKey !== clock.dateKey || facts.manualEvent.actorUid !== options.actor.uid)
+  ) {
+    return {
+      kind: "rejected",
+      httpStatus: 403,
+      error: {
+        code: "FORBIDDEN",
+        message: "Guru piket hanya dapat membatalkan input manual miliknya pada hari ini.",
+      },
+    };
+  }
+
+  const effectiveSchedule = resolveScheduleForDateFromSources({
+    dateKey: options.dateKey,
+    todayDateKey: clock.dateKey,
+    settings,
+    schoolDaySnap,
+    sources: scheduleSources,
+  });
+
+  const cancelledManual: AttendanceManualEvent = {
+    ...facts.manualEvent,
+    cancelledAt: clock.nowIso,
+    cancelReason: trimmedReason,
+    cancelActorUid: options.actor.uid,
+    cancelActorName: options.actor.name,
+  };
+
+  const student =
+    studentSnap.exists && studentSnap.data
+      ? hydrateStudentRecord(options.studentId, studentSnap.data)
+      : {
+          id: existing.studentId,
+          nisn: existing.nisn,
+          name: existing.studentName,
+          classId: existing.classId,
+          className: existing.className,
+          academicYear: existing.academicYear,
+        };
+
+  const approvedLeaveFact: ApprovedLeaveFact | null = approvedLeave
+    ? { id: approvedLeave.id, type: approvedLeave.type, description: approvedLeave.description }
+    : null;
+
+  const evaluated = evaluateDailyAttendanceStatus({
+    dateKey: options.dateKey,
+    todayDateKey: clock.dateKey,
+    nowTimeHHmm: clock.timeHHmm,
+    closeScanTime: effectiveSchedule.closeScanTime,
+    lateCutoff: effectiveSchedule.lateCutoff,
+    isEffectiveSchoolDay: effectiveSchedule.isSchoolDay,
+    isStudentActive: true,
+    approvedLeave: approvedLeaveFact,
+    scanEvent: facts.scanEvent,
+    manualEvent: cancelledManual,
+    correction: facts.correction,
+    legacyAbsenceStatus: facts.legacyAbsenceStatus,
+  });
+
+  let nextEntry: AttendanceEntryRecord | null = null;
+  let deleted = false;
+
+  if (evaluated.kind === "belum_hadir" || evaluated.kind === "not_applicable") {
+    await options.firestore.deleteDocument(entryPath);
+    deleted = true;
+    const changeId = crypto.randomUUID();
+    const change: AttendanceChangeRecord = {
+      id: changeId,
+      dateKey: options.dateKey,
+      studentId: options.studentId,
+      actorUid: options.actor.uid,
+      actorName: options.actor.name,
+      changedAt: clock.nowIso,
+      reason: trimmedReason,
+      before: snapshotFromEntry(existing),
+      after: {
+        status: null,
+        arrivalTime: null,
+        source: null,
+        reason: null,
+      },
+    };
+    await options.firestore.setDocument(
+      `${entryPath}/changes/${changeId}`,
+      change as unknown as Record<string, unknown>,
+    );
+  } else {
+    const materialized = materializeEntryFromFacts({
+      dateKey: options.dateKey,
+      todayDateKey: clock.dateKey,
+      nowTimeHHmm: clock.timeHHmm,
+      nowIso: clock.nowIso,
+      closeScanTime: effectiveSchedule.closeScanTime,
+      lateCutoff: effectiveSchedule.lateCutoff,
+      isEffectiveSchoolDay: effectiveSchedule.isSchoolDay,
+      isStudentActive: true,
+      student,
+      defaultAcademicYear: settings.academicYear,
+      actor: options.actor,
+      existing,
+      approvedLeave: approvedLeaveFact,
+      scanEvent: facts.scanEvent,
+      manualEvent: cancelledManual,
+      correction: facts.correction,
+      legacyAbsenceStatus: facts.legacyAbsenceStatus,
+    });
+    if (materialized.kind === "write") {
+      nextEntry = materialized.entry;
+      await options.firestore.setDocument(
+        entryPath,
+        nextEntry as unknown as Record<string, unknown>,
+      );
+      const changeId = crypto.randomUUID();
+      const change: AttendanceChangeRecord = {
+        id: changeId,
+        dateKey: options.dateKey,
+        studentId: options.studentId,
+        actorUid: options.actor.uid,
+        actorName: options.actor.name,
+        changedAt: clock.nowIso,
+        reason: trimmedReason,
+        before: snapshotFromEntry(existing),
+        after: snapshotFromEntry(nextEntry),
+      };
+      await options.firestore.setDocument(
+        `${entryPath}/changes/${changeId}`,
+        change as unknown as Record<string, unknown>,
+      );
+    }
+  }
+
+  await writeActivityLog(options.firestore, {
+    action: "manual_arrival_cancelled",
+    actorUid: options.actor.uid,
+    targetType: "attendanceEntry",
+    targetId: `${options.dateKey}_${options.studentId}`,
+    classId: existing.classId,
+    metadata: {
+      reason: trimmedReason,
+      deleted,
+      arrivalTime: facts.manualEvent.arrivalTime,
+      manualActorUid: facts.manualEvent.actorUid,
+    },
+    createdAt: clock.nowIso,
+  });
+
+  return { kind: "updated", httpStatus: 200, payload: { entry: nextEntry, deleted } };
+}
+
+/**
+ * BR-KOR-06: Removes an active correction so status recomputes from remaining facts.
+ */
+export async function deleteAttendanceCorrection(options: {
+  firestore: FirestoreClient;
+  actor: StaffProfile;
+  dateKey: string;
+  studentId: string;
+  reason: string;
+  now?: Date;
+}): Promise<MutateFactOutcome> {
+  const trimmedReason = options.reason.trim();
+  const settings = await loadSchoolSettings(options.firestore);
+  const clock = resolveSchoolClock(options.now ?? new Date(), settings.timezone);
+  const entryPath = `attendanceDays/${options.dateKey}/entries/${options.studentId}`;
+
+  const [assignments, entrySnap, studentSnap, schoolDaySnap, scheduleSources, approvedLeave] =
+    await Promise.all([
+      options.actor.roles.includes("admin")
+        ? Promise.resolve([])
+        : loadStaffHomeroomAssignments(options.firestore, settings.academicYear, options.actor.uid),
+      options.firestore.getDocument<Partial<AttendanceEntryRecord>>(entryPath),
+      options.firestore.getDocument<Partial<StudentRecord>>(`students/${options.studentId}`),
+      options.firestore.getDocument<Record<string, unknown>>(`schoolDays/${options.dateKey}`),
+      loadScheduleSources(options.firestore, {
+        todayOverrideDateKey: options.dateKey === clock.dateKey ? clock.dateKey : undefined,
+      }),
+      loadApprovedLeaveForStudentOnDate(options.firestore, options.studentId, options.dateKey),
+    ]);
+
+  if (!entrySnap.exists || !entrySnap.data) {
+    return {
+      kind: "rejected",
+      httpStatus: 404,
+      error: {
+        code: "NOT_FOUND",
+        message: "Catatan kehadiran tidak ditemukan.",
+      },
+    };
+  }
+
+  const existing = hydrateAttendanceEntry(options.studentId, entrySnap.data);
+  if (
+    !canCorrectAttendanceClass({
+      staff: options.actor,
+      assignments,
+      classId: existing.classId,
+      className: existing.className,
+      academicYear: existing.academicYear || settings.academicYear,
+    })
+  ) {
+    return {
+      kind: "rejected",
+      httpStatus: 403,
+      error: {
+        code: "FORBIDDEN",
+        message: "Anda tidak memiliki izin untuk menghapus koreksi ini.",
+      },
+    };
+  }
+
+  const facts = extractEntryFacts(existing);
+  if (!facts.correction) {
+    return {
+      kind: "rejected",
+      httpStatus: 422,
+      error: {
+        code: "INVALID_STATE",
+        message: "Tidak ada koreksi aktif pada catatan ini.",
+      },
+    };
+  }
+
+  const effectiveSchedule = resolveScheduleForDateFromSources({
+    dateKey: options.dateKey,
+    todayDateKey: clock.dateKey,
+    settings,
+    schoolDaySnap,
+    sources: scheduleSources,
+  });
+
+  const student =
+    studentSnap.exists && studentSnap.data
+      ? hydrateStudentRecord(options.studentId, studentSnap.data)
+      : {
+          id: existing.studentId,
+          nisn: existing.nisn,
+          name: existing.studentName,
+          classId: existing.classId,
+          className: existing.className,
+          academicYear: existing.academicYear,
+        };
+
+  const approvedLeaveFact: ApprovedLeaveFact | null = approvedLeave
+    ? { id: approvedLeave.id, type: approvedLeave.type, description: approvedLeave.description }
+    : null;
+
+  const outcome = materializeEntryFromFacts({
+    dateKey: options.dateKey,
+    todayDateKey: clock.dateKey,
+    nowTimeHHmm: clock.timeHHmm,
+    nowIso: clock.nowIso,
+    closeScanTime: effectiveSchedule.closeScanTime,
+    lateCutoff: effectiveSchedule.lateCutoff,
+    isEffectiveSchoolDay: effectiveSchedule.isSchoolDay,
+    isStudentActive: true,
+    student,
+    defaultAcademicYear: settings.academicYear,
+    actor: options.actor,
+    existing,
+    approvedLeave: approvedLeaveFact,
+    scanEvent: facts.scanEvent,
+    manualEvent: facts.manualEvent,
+    correction: null,
+    legacyAbsenceStatus: null,
+  });
+
+  let nextEntry: AttendanceEntryRecord | null = null;
+  let deleted = false;
+  if (outcome.kind === "delete_entry") {
+    await options.firestore.deleteDocument(entryPath);
+    deleted = true;
+    const changeId = crypto.randomUUID();
+    const change: AttendanceChangeRecord = {
+      id: changeId,
+      dateKey: options.dateKey,
+      studentId: options.studentId,
+      actorUid: options.actor.uid,
+      actorName: options.actor.name,
+      changedAt: clock.nowIso,
+      reason: trimmedReason,
+      before: snapshotFromEntry(existing),
+      after: {
+        status: null,
+        arrivalTime: null,
+        source: null,
+        reason: null,
+      },
+    };
+    await options.firestore.setDocument(
+      `${entryPath}/changes/${changeId}`,
+      change as unknown as Record<string, unknown>,
+    );
+  } else if (outcome.kind === "write") {
+    nextEntry = outcome.entry;
+    await options.firestore.setDocument(entryPath, nextEntry as unknown as Record<string, unknown>);
+    const changeId = crypto.randomUUID();
+    const change: AttendanceChangeRecord = {
+      id: changeId,
+      dateKey: options.dateKey,
+      studentId: options.studentId,
+      actorUid: options.actor.uid,
+      actorName: options.actor.name,
+      changedAt: clock.nowIso,
+      reason: trimmedReason,
+      before: snapshotFromEntry(existing),
+      after: snapshotFromEntry(nextEntry),
+    };
+    await options.firestore.setDocument(
+      `${entryPath}/changes/${changeId}`,
+      change as unknown as Record<string, unknown>,
+    );
+  }
+
+  await writeActivityLog(options.firestore, {
+    action: "attendance_correction_deleted",
+    actorUid: options.actor.uid,
+    targetType: "attendanceEntry",
+    targetId: `${options.dateKey}_${options.studentId}`,
+    classId: existing.classId,
+    metadata: { reason: trimmedReason, deleted },
+    createdAt: clock.nowIso,
+  });
+
+  return { kind: "updated", httpStatus: 200, payload: { entry: nextEntry, deleted } };
 }

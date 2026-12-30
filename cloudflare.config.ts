@@ -11,6 +11,7 @@ export default defineConfig(() => ({
     triggers: [
       triggers.scheduled({ schedule: "0 15 28-31 * *" }),
       triggers.scheduled({ schedule: "0 10 * * *" }),
+      triggers.scheduled({ schedule: "*/5 0-10 * * *" }),
     ],
     assets: {
       notFoundHandling: "single-page-application",

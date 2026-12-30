@@ -1,4 +1,8 @@
-import type { AttendanceEntryRecord, AttendanceRejectionCode } from "@shared/attendance";
+import type {
+  AttendanceEntryRecord,
+  AttendanceRejectionCode,
+  ManualReasonCode,
+} from "@shared/attendance";
 import { WEEKDAY_LABELS, type Weekday } from "@shared/domain";
 
 export type PendingAttendanceSubmission =
@@ -9,7 +13,9 @@ export type PendingAttendanceSubmission =
   | {
       source: "manual";
       nisn: string;
-      reason: string;
+      reasonCode: ManualReasonCode;
+      reasonNote?: string;
+      arrivalTime?: string;
     };
 
 export type ScanFeedbackState =

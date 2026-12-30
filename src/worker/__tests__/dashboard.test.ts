@@ -692,7 +692,7 @@ describe("Dashboard API (/api/dashboard) & daily summaries (ABS-30)", () => {
     const result = await getDashboard(admin.headers);
     expect(result.status).toBe(200);
     const body = result.body as DashboardResponse;
-    expect(body.hasAnyRecords).toBe(false);
+    expect(body.hasAnyRecords).toBe(true);
     expect(body.trend30Days.length).toBe(30);
     expect(body.trend30Days.some((point) => point.dateKey === "2026-08-17")).toBe(false);
     // Minggu 2026-08-16 juga bukan hari efektif sekolah

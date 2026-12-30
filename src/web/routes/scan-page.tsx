@@ -6,7 +6,11 @@ import type {
   AttendanceTodayContext,
   ManualAttendanceInput,
 } from "@shared/attendance";
-import { ATTENDANCE_REJECTION_CODES } from "@shared/attendance";
+import {
+  ATTENDANCE_REJECTION_CODES,
+  formatStructuredReason,
+  MANUAL_REASON_LABELS,
+} from "@shared/attendance";
 import { formatHolidayScopeTargetLabel } from "@shared/calendar";
 import {
   canOverrideTodayScheduleByRole,
@@ -580,12 +584,23 @@ export function ScanPage({ session }: { session: MePayload }) {
 
   const executeAttendanceSubmission = useCallback(
     async (submission: PendingAttendanceSubmission): Promise<boolean> => {
-      if (activeRoster) {
+      const isOnline = typeof navigator === "undefined" ? true : navigator.onLine !== false;
+      const shouldBypassLocalRoster =
+        submission.source === "manual" && Boolean(submission.arrivalTime) && isOnline;
+
+      if (activeRoster && !shouldBypassLocalRoster) {
         const student = activeRoster.roster.students.find((item) => item.nisn === submission.nisn);
         if (student) {
-          const correctedDate = computeCorrectedDate(Date.now(), activeRoster.clockOffsetMs);
+          const rawDeviceDate = new Date();
+          const correctedDate = computeCorrectedDate(
+            rawDeviceDate.getTime(),
+            activeRoster.clockOffsetMs,
+          );
           const tzDate = new TZDate(correctedDate, activeRoster.roster.timezone);
-          const localArrivalTime = format(tzDate, "HH:mm");
+          const localArrivalTime =
+            submission.source === "manual" && submission.arrivalTime
+              ? submission.arrivalTime
+              : format(tzDate, "HH:mm");
           const localDateKey = format(tzDate, "yyyy-MM-dd");
           const localCutoff =
             activeRoster.roster.lateCutoff ?? activeRoster.roster.lateThresholdTime;
@@ -646,7 +661,14 @@ export function ScanPage({ session }: { session: MePayload }) {
 
           const localStatus = evaluateArrivalStatus(localArrivalTime, localCutoff);
           const scannedAtIso = correctedDate.toISOString();
-          const trimmedReason = submission.source === "manual" ? submission.reason.trim() : null;
+          const manualReasonCode =
+            submission.source === "manual" ? submission.reasonCode : undefined;
+          const manualReasonNote =
+            submission.source === "manual" ? submission.reasonNote?.trim() || null : null;
+          const formattedManualReason =
+            submission.source === "manual" && manualReasonCode
+              ? formatStructuredReason(MANUAL_REASON_LABELS[manualReasonCode], manualReasonNote)
+              : null;
 
           const queueItem: LocalScanQueueItem = {
             clientId: createClientScanId(),
@@ -657,24 +679,33 @@ export function ScanPage({ session }: { session: MePayload }) {
             studentName: student.name,
             className: student.className,
             source: submission.source,
-            reason: trimmedReason,
+            reason: formattedManualReason,
+            ...(manualReasonCode ? { reasonCode: manualReasonCode } : {}),
+            ...(submission.source === "manual" ? { reasonNote: manualReasonNote } : {}),
             scannedAtIso,
             schoolDateKey: localDateKey,
             localStatus,
             localArrivalTime,
+            deviceClockOffsetMs: Math.round(activeRoster.clockOffsetMs),
+            rawDeviceTimeIso: rawDeviceDate.toISOString(),
             state: "pending",
             reviewReason: null,
-            createdAtIso: new Date().toISOString(),
+            createdAtIso: rawDeviceDate.toISOString(),
           };
 
           await enqueueLocalScan(queueItem);
 
+          const hasApprovedLeave = Boolean(student.hasApprovedLeave && student.recordedStatus);
+          const optimisticStatus =
+            hasApprovedLeave && student.recordedStatus ? student.recordedStatus : localStatus;
+          const optimisticSource = hasApprovedLeave ? "leave" : submission.source;
+
           await updateLocalRosterStudentRecorded({
             dateKey: activeRoster.roster.dateKey,
             nisn: student.nisn,
-            status: localStatus,
+            status: optimisticStatus,
             arrivalTime: localArrivalTime,
-            source: submission.source,
+            source: optimisticSource,
           });
 
           setCachedRoster((prev) => {
@@ -689,9 +720,9 @@ export function ScanPage({ session }: { session: MePayload }) {
                   item.nisn === student.nisn
                     ? {
                         ...item,
-                        recordedStatus: localStatus,
+                        recordedStatus: optimisticStatus,
                         recordedArrivalTime: localArrivalTime,
-                        recordedSource: submission.source,
+                        recordedSource: optimisticSource,
                       }
                     : item,
                 ),
@@ -709,11 +740,14 @@ export function ScanPage({ session }: { session: MePayload }) {
             classId: student.classId,
             className: student.className,
             academicYear: activeRoster.roster.academicYear,
-            status: localStatus,
+            status: optimisticStatus,
             arrivalTime: localArrivalTime,
             lateThresholdTime: localCutoff,
-            source: submission.source,
-            reason: trimmedReason,
+            source: optimisticSource,
+            reason: formattedManualReason,
+            ...(manualReasonCode ? { reasonCode: manualReasonCode } : {}),
+            ...(manualReasonNote !== null ? { reasonNote: manualReasonNote } : {}),
+            ...(hasApprovedLeave ? { hasLeaveScanConflict: true } : {}),
             recordedAt: scannedAtIso,
             recordedBy: session.user.uid,
             recordedByName: session.user.name,
@@ -724,7 +758,7 @@ export function ScanPage({ session }: { session: MePayload }) {
           };
 
           const mergeKey = `${localDateKey}:${student.id}`;
-          if (!optimisticallyMergedStatusRef.current.has(mergeKey)) {
+          if (!hasApprovedLeave && !optimisticallyMergedStatusRef.current.has(mergeKey)) {
             optimisticallyMergedStatusRef.current.set(mergeKey, localStatus);
             queryClient.setQueryData<AttendanceTodayContext>(TODAY_QUERY_KEY, (prev) =>
               mergeRecordedEntryIntoTodayCache(prev, {
@@ -744,7 +778,6 @@ export function ScanPage({ session }: { session: MePayload }) {
             soundEnabledRef.current,
           );
 
-          const isOnline = typeof navigator === "undefined" ? true : navigator.onLine !== false;
           setFeedback({
             kind: "recorded",
             entry: optimisticEntry,
@@ -760,7 +793,7 @@ export function ScanPage({ session }: { session: MePayload }) {
           return true;
         }
 
-        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        if (!isOnline) {
           playScanTone("rejected", soundEnabledRef.current);
           setFeedback({
             kind: "rejected",
@@ -784,7 +817,16 @@ export function ScanPage({ session }: { session: MePayload }) {
                 json: { nisn: submission.nisn },
               })
             : apiClient.api.attendance.manual.$post({
-                json: { nisn: submission.nisn, reason: submission.reason },
+                json: {
+                  nisn: submission.nisn,
+                  reasonCode: submission.reasonCode,
+                  ...(submission.reasonNote?.trim()
+                    ? { reasonNote: submission.reasonNote.trim() }
+                    : {}),
+                  ...(submission.arrivalTime?.trim()
+                    ? { arrivalTime: submission.arrivalTime.trim() }
+                    : {}),
+                },
               }),
           SUBMISSION_TIMEOUT_MS,
         );
@@ -842,7 +884,7 @@ export function ScanPage({ session }: { session: MePayload }) {
       } catch (error) {
         cooldownRef.current.release(submission.nisn);
 
-        if (activeRoster) {
+        if (activeRoster && !shouldBypassLocalRoster) {
           playScanTone("rejected", soundEnabledRef.current);
           setFeedback({
             kind: "rejected",
@@ -914,7 +956,9 @@ export function ScanPage({ session }: { session: MePayload }) {
       const ok = await executeAttendanceSubmission({
         source: "manual",
         nisn: values.nisn,
-        reason: values.reason,
+        reasonCode: values.reasonCode,
+        ...(values.reasonNote?.trim() ? { reasonNote: values.reasonNote.trim() } : {}),
+        ...(values.arrivalTime?.trim() ? { arrivalTime: values.arrivalTime.trim() } : {}),
       });
       resultCardContainerRef.current?.scrollIntoView({
         behavior: "smooth",
@@ -1188,7 +1232,19 @@ export function ScanPage({ session }: { session: MePayload }) {
           />
         </div>
 
-        <RecentScansList entries={today.recentEntries} className="lg:col-start-2" />
+        <RecentScansList
+          entries={today.recentEntries}
+          todayDateKey={today.dateKey}
+          currentStaffUid={session.user.uid}
+          isAdmin={session.user.roles.includes("admin")}
+          isDutyTeacher={session.user.roles.includes("duty_teacher")}
+          onManualCancelled={(cancelled) => {
+            setOfflineRecentEntries((prev) => prev.filter((item) => item.id !== cancelled.id));
+            void queryClient.invalidateQueries({ queryKey: TODAY_QUERY_KEY });
+            void queryClient.invalidateQueries({ queryKey: ROSTER_QUERY_KEY });
+          }}
+          className="lg:col-start-2"
+        />
       </div>
 
       <TodayOverrideModal open={todayOverrideOpen} onClose={() => setTodayOverrideOpen(false)} />

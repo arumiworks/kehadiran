@@ -1,6 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  ABSENCE_RECORD_STATUSES,
   ATTENDANCE_STATUS_LABELS,
   type AttendanceAbsenceInput,
   AttendanceAbsenceInputSchema,
@@ -10,7 +9,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { AppModal } from "@/components/app-modal";
-import { SelectField, TextareaField } from "@/components/form-fields";
+import { TextareaField } from "@/components/form-fields";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -48,7 +47,7 @@ export function RecordAbsenceDialog({ target, onClose, onSuccess }: RecordAbsenc
     resolver: zodResolver(AttendanceAbsenceInputSchema),
     mode: "onTouched",
     defaultValues: {
-      status: "sick",
+      status: "absent",
       reason: "",
     },
   });
@@ -59,7 +58,7 @@ export function RecordAbsenceDialog({ target, onClose, onSuccess }: RecordAbsenc
     }
     setFormError(null);
     form.reset({
-      status: "sick",
+      status: "absent",
       reason: "",
     });
   }, [form, target]);
@@ -75,11 +74,11 @@ export function RecordAbsenceDialog({ target, onClose, onSuccess }: RecordAbsenc
         const result = await postAttendanceAbsence({
           dateKey: target.row.dateKey,
           studentId: target.row.studentId,
-          body: values,
+          body: { status: "absent", reason: values.reason },
         });
         return {
           mode: "single" as const,
-          status: values.status,
+          status: "absent" as const,
           studentName: result.entry.studentName,
           recordedCount: 1,
           skippedCount: 0,
@@ -89,13 +88,13 @@ export function RecordAbsenceDialog({ target, onClose, onSuccess }: RecordAbsenc
         dateKey: target.dateKey,
         body: {
           studentIds: target.rows.map((row) => row.studentId),
-          status: values.status,
+          status: "absent",
           reason: values.reason,
         },
       });
       return {
         mode: "bulk" as const,
-        status: values.status,
+        status: "absent" as const,
         studentName: "",
         recordedCount: result.recorded.length,
         skippedCount: result.skippedAlreadyRecorded.length,
@@ -132,7 +131,7 @@ export function RecordAbsenceDialog({ target, onClose, onSuccess }: RecordAbsenc
   return (
     <AppModal
       open={target !== null}
-      title={isBulk ? "Catat ketidakhadiran sekaligus" : "Catat ketidakhadiran"}
+      title={isBulk ? "Catat Alfa sekaligus" : "Catat Alfa"}
       locked={mutation.isPending}
       onClose={onClose}
       footer={
@@ -141,7 +140,7 @@ export function RecordAbsenceDialog({ target, onClose, onSuccess }: RecordAbsenc
             Batal
           </Button>
           <Button type="submit" form={formId} disabled={mutation.isPending}>
-            {mutation.isPending ? "Menyimpan…" : "Simpan status"}
+            {mutation.isPending ? "Menyimpan…" : "Simpan Alfa"}
           </Button>
         </>
       }
@@ -159,7 +158,7 @@ export function RecordAbsenceDialog({ target, onClose, onSuccess }: RecordAbsenc
               <p>
                 Kelas {target.row.className}, {formatAttendanceDate(target.row.dateKey)}
               </p>
-              <p>Belum ada catatan</p>
+              <p>Belum hadir</p>
             </div>
           ) : (
             <div className="type-body space-y-1">
@@ -169,26 +168,20 @@ export function RecordAbsenceDialog({ target, onClose, onSuccess }: RecordAbsenc
             </div>
           )}
 
-          {formError ? <Notice kind="error" title={formError} /> : null}
+          <Notice kind="info" title="Izin, Sakit, atau Dispensasi dicatat di halaman khusus">
+            Formulir ini hanya mencatat Alfa. Untuk Izin, Sakit, atau Dispensasi, buka{" "}
+            <a href="/leaves" className="underline underline-offset-4" onClick={onClose}>
+              halaman Izin dan Dispensasi
+            </a>
+            .
+          </Notice>
 
-          <SelectField
-            id={`${baseId}-status`}
-            label="Status ketidakhadiran"
-            error={errors.status?.message}
-            disabled={mutation.isPending}
-            {...form.register("status")}
-          >
-            {ABSENCE_RECORD_STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {ATTENDANCE_STATUS_LABELS[status]}
-              </option>
-            ))}
-          </SelectField>
+          {formError ? <Notice kind="error" title={formError} /> : null}
 
           <TextareaField
             id={`${baseId}-reason`}
             label="Alasan"
-            helperText="Contoh: surat sakit dari orang tua sudah diterima"
+            helperText="Contoh: tidak hadir tanpa keterangan saat jam pelajaran dimulai"
             rows={3}
             maxLength={300}
             disabled={mutation.isPending}
