@@ -32,6 +32,7 @@ import type { HomeroomAssignment, SchoolSettings, StaffProfile } from "../../sha
 import type { ClassRecord, StudentRecord } from "../../shared/students.ts";
 import { writeActivityLog } from "./activity-log.ts";
 import { canCorrectAttendanceClass } from "./attendance-access.ts";
+import { syncApprovedLeaveToAttendanceEntries } from "./attendance-engine.ts";
 import { resolveSchoolClock } from "./attendance-store.ts";
 import { type FirestoreClient, FirestoreConflictError } from "./firestore.ts";
 import {
@@ -724,6 +725,17 @@ export async function createSingleLeave(options: {
     record as unknown as Record<string, unknown>,
   );
 
+  if (record.status === "approved") {
+    await syncApprovedLeaveToAttendanceEntries({
+      firestore: options.firestore,
+      studentId: record.studentId,
+      startDate: record.startDate,
+      endDate: record.endDate,
+      actor: options.actor,
+      now,
+    });
+  }
+
   await writeActivityLog(options.firestore, {
     action: "leave_created",
     actorUid: options.actor.uid,
@@ -989,6 +1001,21 @@ export async function createBulkDispensasi(options: {
     ),
   );
 
+  if (options.input.initialStatus === "approved") {
+    await Promise.all(
+      createdRecords.map((record) =>
+        syncApprovedLeaveToAttendanceEntries({
+          firestore: options.firestore,
+          studentId: record.studentId,
+          startDate: record.startDate,
+          endDate: record.endDate,
+          actor: options.actor,
+          now,
+        }),
+      ),
+    );
+  }
+
   await writeActivityLog(options.firestore, {
     action: "leave_bulk_dispensasi_created",
     actorUid: options.actor.uid,
@@ -1116,6 +1143,16 @@ export async function verifyLeaveRequest(options: {
       );
 
       if (txResult.ok) {
+        if (txResult.data.status === "approved") {
+          await syncApprovedLeaveToAttendanceEntries({
+            firestore: options.firestore,
+            studentId: txResult.data.studentId,
+            startDate: txResult.data.startDate,
+            endDate: txResult.data.endDate,
+            actor: options.actor,
+            now: options.now,
+          });
+        }
         await writeActivityLog(options.firestore, {
           action: "leave_verified",
           actorUid: options.actor.uid,
@@ -1317,6 +1354,19 @@ export async function updateLeaveDecision(options: {
       );
 
       if (txResult.ok) {
+        const syncEnd =
+          options.input.action === "shorten" &&
+          txResult.data.history[txResult.data.history.length - 1]?.previousEndDate
+            ? (txResult.data.history[txResult.data.history.length - 1]?.previousEndDate as string)
+            : txResult.data.endDate;
+        await syncApprovedLeaveToAttendanceEntries({
+          firestore: options.firestore,
+          studentId: txResult.data.studentId,
+          startDate: txResult.data.startDate,
+          endDate: syncEnd,
+          actor: options.actor,
+          now: options.now,
+        });
         await writeActivityLog(options.firestore, {
           action: "leave_decision_updated",
           actorUid: options.actor.uid,
@@ -1487,6 +1537,23 @@ export async function updateLeaveGroupDecision(options: {
         history: member.history,
       }),
     ),
+  );
+
+  await Promise.all(
+    updatedMembers.map((member) => {
+      const prevEnd =
+        options.input.action === "shorten"
+          ? (member.history[member.history.length - 1]?.previousEndDate ?? member.endDate)
+          : member.endDate;
+      return syncApprovedLeaveToAttendanceEntries({
+        firestore: options.firestore,
+        studentId: member.studentId,
+        startDate: member.startDate,
+        endDate: prevEnd,
+        actor: options.actor,
+        now: options.now,
+      });
+    }),
   );
 
   const nextGroup: LeaveGroupRecord = {

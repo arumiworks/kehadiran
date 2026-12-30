@@ -308,11 +308,11 @@ describe("Mounted routes integration for ABS-28, ABS-30, and ABS-32", () => {
     }
   });
 
-  it("records absence via /absence, overrides it on later /scans arrival preserving audit change, and reflects immediately on /api/dashboard", async () => {
+  it("records Alfa via /absence, rejects excused/sick with USE_LEAVE_WORKFLOW (BR-KOR-07), and preserves correction over later /scans arrival (BR-STS-04)", async () => {
     const waliHeaders = await authHeaders("wali-7a", ["homeroom_teacher"]);
     const dutyHeaders = await authHeaders("piket-1", ["duty_teacher"]);
 
-    const absenceRes = await app.request(
+    const sickRes = await app.request(
       `${ORIGIN}/api/attendance/2026-08-17/stu-1/absence`,
       {
         method: "POST",
@@ -321,12 +321,24 @@ describe("Mounted routes integration for ABS-28, ABS-30, and ABS-32", () => {
       },
       env,
     );
+    expect(sickRes.status).toBe(422);
+    expect(await sickRes.json()).toMatchObject({ code: "USE_LEAVE_WORKFLOW" });
+
+    const absenceRes = await app.request(
+      `${ORIGIN}/api/attendance/2026-08-17/stu-1/absence`,
+      {
+        method: "POST",
+        headers: waliHeaders,
+        body: JSON.stringify({ status: "absent", reason: "Tidak hadir tanpa keterangan pagi" }),
+      },
+      env,
+    );
     expect(absenceRes.status).toBe(201);
 
     const dashAfterAbsence = (await (
       await app.request(`${ORIGIN}/api/dashboard`, { headers: waliHeaders }, env)
-    ).json()) as { today: { sick: number; arrivedCount: number } };
-    expect(dashAfterAbsence.today.sick).toBe(1);
+    ).json()) as { today: { absent: number; arrivedCount: number } };
+    expect(dashAfterAbsence.today.absent).toBe(1);
     expect(dashAfterAbsence.today.arrivedCount).toBe(0);
 
     const scanRes = await app.request(
@@ -338,25 +350,17 @@ describe("Mounted routes integration for ABS-28, ABS-30, and ABS-32", () => {
       },
       env,
     );
-    expect(scanRes.status).toBe(201);
-    const scanBody = (await scanRes.json()) as { entry: { status: string; arrivalTime: string } };
-    expect(scanBody.entry.status).toBe("present");
-    expect(scanBody.entry.arrivalTime).toBe("06:55");
-
-    const changeDocs = [...docs.keys()].filter((k) =>
-      k.startsWith("attendanceDays/2026-08-17/entries/stu-1/changes/"),
-    );
-    expect(changeDocs).toHaveLength(2);
-
-    const dashAfterScan = (await (
-      await app.request(`${ORIGIN}/api/dashboard`, { headers: waliHeaders }, env)
-    ).json()) as { today: { sick: number; present: number; arrivedCount: number } };
-    expect(dashAfterScan.today.sick).toBe(0);
-    expect(dashAfterScan.today.present).toBe(1);
-    expect(dashAfterScan.today.arrivedCount).toBe(1);
+    expect(scanRes.status).toBe(200);
+    const scanBody = (await scanRes.json()) as {
+      outcome: string;
+      entry: { status: string; source: string };
+    };
+    expect(scanBody.outcome).toBe("already_recorded");
+    expect(scanBody.entry.status).toBe("absent");
+    expect(scanBody.entry.source).toBe("correction");
   });
 
-  it("syncs offline batch via POST /api/attendance/scans/batch and supports bulk absence via POST /api/attendance/:date/absences", async () => {
+  it("syncs offline batch via POST /api/attendance/scans/batch and supports bulk Alfa via POST /api/attendance/:date/absences", async () => {
     const dutyHeaders = await authHeaders("piket-2", ["duty_teacher"]);
     const adminHeaders = await authHeaders("admin-2", ["admin"]);
 
@@ -393,8 +397,8 @@ describe("Mounted routes integration for ABS-28, ABS-30, and ABS-32", () => {
         headers: adminHeaders,
         body: JSON.stringify({
           studentIds: ["stu-1"],
-          status: "excused",
-          reason: "Kegiatan lomba mewakili sekolah",
+          status: "absent",
+          reason: "Tidak hadir tanpa keterangan",
         }),
       },
       env,
@@ -511,7 +515,7 @@ describe("Mounted routes integration for ABS-28, ABS-30, and ABS-32", () => {
       {
         method: "POST",
         headers: adminHeaders,
-        body: JSON.stringify({ status: "sick", reason: "Sakit demam sejak pagi" }),
+        body: JSON.stringify({ status: "absent", reason: "Tidak hadir tanpa keterangan" }),
       },
       env,
     );
@@ -527,7 +531,7 @@ describe("Mounted routes integration for ABS-28, ABS-30, and ABS-32", () => {
       {
         method: "POST",
         headers: adminHeaders,
-        body: JSON.stringify({ status: "sick", reason: "Surat sakit dari orang tua" }),
+        body: JSON.stringify({ status: "absent", reason: "Tidak hadir tanpa keterangan" }),
       },
       env,
     );

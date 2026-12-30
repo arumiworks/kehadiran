@@ -1,3 +1,4 @@
+import type { ManualReasonCode } from "@shared/attendance-status";
 import type { AttendanceSource, AttendanceStatus } from "@shared/domain";
 import type { AttendanceRosterResponse } from "@shared/scan-offline";
 
@@ -26,10 +27,14 @@ export interface LocalScanQueueItem {
   className: string;
   source: "qr_scan" | "manual";
   reason: string | null;
+  reasonCode?: ManualReasonCode;
+  reasonNote?: string | null;
   scannedAtIso: string;
   schoolDateKey: string;
   localStatus: "present" | "late";
   localArrivalTime: string;
+  deviceClockOffsetMs?: number;
+  rawDeviceTimeIso?: string;
   state: "pending" | "needs_review";
   reviewReason: string | null;
   createdAtIso: string;
@@ -201,8 +206,10 @@ export async function updateLocalRosterStudentRecorded(params: {
     const canOverwrite =
       params.force === true ||
       student.recordedStatus === null ||
-      (student.recordedSource === "correction" && student.recordedArrivalTime === null) ||
+      student.recordedSource === "auto_alfa" ||
+      (student.recordedSource === "leave" && student.recordedArrivalTime === null) ||
       (student.recordedSource !== "correction" &&
+        student.recordedSource !== "leave" &&
         params.arrivalTime !== null &&
         student.recordedArrivalTime !== null &&
         params.arrivalTime < student.recordedArrivalTime);

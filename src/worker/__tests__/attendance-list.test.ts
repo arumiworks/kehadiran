@@ -914,8 +914,9 @@ describe("Attendance list and correction API (ABS-08)", () => {
         method: "PATCH",
         headers: dutyHeaders,
         body: JSON.stringify({
-          status: "excused",
-          reason: "Surat izin dari orang tua.",
+          status: "absent",
+          reasonCode: "lainnya",
+          reasonNote: "Surat keterangan dari orang tua.",
         }),
       },
       env,
@@ -929,8 +930,9 @@ describe("Attendance list and correction API (ABS-08)", () => {
           method: "PATCH",
           headers,
           body: JSON.stringify({
-            status: "excused",
-            reason: "Surat izin dari orang tua.",
+            status: "absent",
+            reasonCode: "lainnya",
+            reasonNote: "Surat keterangan dari orang tua.",
           }),
         },
         env,
@@ -944,8 +946,9 @@ describe("Attendance list and correction API (ABS-08)", () => {
         method: "PATCH",
         headers: formerHeaders,
         body: JSON.stringify({
-          status: "excused",
-          reason: "Surat izin dari orang tua.",
+          status: "absent",
+          reasonCode: "lainnya",
+          reasonNote: "Surat keterangan dari orang tua.",
         }),
       },
       env,
@@ -958,14 +961,29 @@ describe("Attendance list and correction API (ABS-08)", () => {
       {
         method: "PATCH",
         headers: adminHeaders,
-        body: JSON.stringify({ status: "excused", reason: "ab" }),
+        body: JSON.stringify({ status: "absent", reasonCode: "lainnya", reasonNote: "ab" }),
       },
       env,
     );
     expect(shortReasonRes.status).toBe(400);
     expect(await shortReasonRes.json()).toMatchObject({
-      message: "Alasan koreksi minimal 3 karakter.",
+      message: "Catatan wajib diisi minimal 5 karakter saat memilih alasan Lainnya.",
     });
+
+    const leaveStatusRes = await app.request(
+      `${ORIGIN}/api/attendance/${DATE_KEY}/stu-aisyah`,
+      {
+        method: "PATCH",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          status: "excused",
+          reasonCode: "lainnya",
+          reasonNote: "Izin harus melalui halaman khusus.",
+        }),
+      },
+      env,
+    );
+    expect(leaveStatusRes.status).toBe(400);
   });
 
   it("mengoreksi catatan yang ada dalam satu transaksi bersama audit, tanpa mengubah jam dan kelas", async () => {
@@ -999,13 +1017,14 @@ describe("Attendance list and correction API (ABS-08)", () => {
     });
 
     const missingRes = await app.request(
-      `${ORIGIN}/api/attendance/${DATE_KEY}/stu-aisyah`,
+      `${ORIGIN}/api/attendance/${DATE_KEY}/stu-tidak-ada`,
       {
         method: "PATCH",
         headers: homeroomHeaders,
         body: JSON.stringify({
-          status: "excused",
-          reason: "Surat izin dari orang tua.",
+          status: "absent",
+          reasonCode: "lainnya",
+          reasonNote: "Catatan tidak ditemukan.",
         }),
       },
       env,
@@ -1020,7 +1039,8 @@ describe("Attendance list and correction API (ABS-08)", () => {
         headers: homeroomHeaders,
         body: JSON.stringify({
           status: "late",
-          reason: "Tetap terlambat menurut catatan.",
+          reasonCode: "lainnya",
+          reasonNote: "Tetap terlambat menurut catatan.",
         }),
       },
       env,
@@ -1036,7 +1056,8 @@ describe("Attendance list and correction API (ABS-08)", () => {
         headers: homeroomHeaders,
         body: JSON.stringify({
           status: "present",
-          reason: "  Siswa sudah hadir sebelum bel, pemindai sempat antre.  ",
+          reasonCode: "keterlambatan_beralasan",
+          reasonNote: "  Siswa sudah hadir sebelum bel, pemindai sempat antre.  ",
         }),
       },
       env,
@@ -1051,19 +1072,21 @@ describe("Attendance list and correction API (ABS-08)", () => {
       status: "present",
       arrivalTime: "07:10",
       source: "correction",
-      reason: "Siswa sudah hadir sebelum bel, pemindai sempat antre.",
-      recordedAt: "2026-08-16T23:50:00.000Z",
-      recordedBy: "staff-duty-budi",
+      reasonCode: "keterlambatan_beralasan",
+      reason:
+        "Keterlambatan dengan keterangan sah: Siswa sudah hadir sebelum bel, pemindai sempat antre.",
       updatedBy: "staff-wali-hendro",
       updatedAt: "2026-08-17T02:00:00.000Z",
     });
+    expect(correction.entry.scanEvent?.actorUid).toBe("staff-duty-budi");
     expect(correction.change).toMatchObject({
       dateKey: DATE_KEY,
       studentId: "stu-bima",
       actorUid: "staff-wali-hendro",
       actorName: "Hendro Wijaya, S.Pd.",
       changedAt: "2026-08-17T02:00:00.000Z",
-      reason: "Siswa sudah hadir sebelum bel, pemindai sempat antre.",
+      reason:
+        "Keterlambatan dengan keterangan sah: Siswa sudah hadir sebelum bel, pemindai sempat antre.",
       before: {
         status: "late",
         arrivalTime: "07:10",
@@ -1074,7 +1097,8 @@ describe("Attendance list and correction API (ABS-08)", () => {
         status: "present",
         arrivalTime: "07:10",
         source: "correction",
-        reason: "Siswa sudah hadir sebelum bel, pemindai sempat antre.",
+        reason:
+          "Keterlambatan dengan keterangan sah: Siswa sudah hadir sebelum bel, pemindai sempat antre.",
       },
     });
 
@@ -1122,8 +1146,8 @@ describe("Attendance list and correction API (ABS-08)", () => {
         method: "PATCH",
         headers: otherClassHeaders,
         body: JSON.stringify({
-          status: "sick",
-          reason: "Surat sakit dari orang tua.",
+          status: "absent",
+          reasonCode: "kartu_titipan",
         }),
       },
       env,
@@ -1142,8 +1166,8 @@ describe("Attendance list and correction API (ABS-08)", () => {
         method: "PATCH",
         headers: adminHeaders,
         body: JSON.stringify({
-          status: "sick",
-          reason: "Surat sakit dari orang tua.",
+          status: "absent",
+          reasonCode: "kartu_titipan",
         }),
       },
       env,
@@ -1154,8 +1178,9 @@ describe("Attendance list and correction API (ABS-08)", () => {
       studentId: "stu-dimas",
       studentName: "Dimas Saputra",
       classId: "2026-2027_8b",
-      status: "sick",
+      status: "absent",
       source: "correction",
+      reasonCode: "kartu_titipan",
       updatedBy: "staff-admin-rina",
     });
   });

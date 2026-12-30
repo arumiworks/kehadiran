@@ -627,9 +627,9 @@ describe("Reports API (/api/reports/attendance) rekap kehadiran", () => {
       dateKey: "2026-08-10",
       classId: "2026-2027_7a",
       className: "7A",
-      unrecorded: 2,
-      recordedCount: 0,
-      absent: 0,
+      unrecorded: 0,
+      recordedCount: 2,
+      absent: 2,
     });
   });
 
@@ -1055,8 +1055,9 @@ describe("Reports API (/api/reports/attendance) rekap kehadiran", () => {
         method: "PATCH",
         headers: counselorHeaders,
         body: JSON.stringify({
-          status: "excused",
-          reason: "Konfirmasi pendampingan BK bersama orang tua.",
+          status: "absent",
+          reasonCode: "lainnya",
+          reasonNote: "Konfirmasi pendampingan BK bersama orang tua.",
         }),
       },
       env,
@@ -1069,8 +1070,8 @@ describe("Reports API (/api/reports/attendance) rekap kehadiran", () => {
         method: "POST",
         headers: counselorHeaders,
         body: JSON.stringify({
-          status: "sick",
-          reason: "Surat keterangan sakit diterima ruang BK.",
+          status: "absent",
+          reason: "Tidak hadir tanpa keterangan diterima ruang BK.",
         }),
       },
       env,

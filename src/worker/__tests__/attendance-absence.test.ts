@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AttendanceChangeRecord, AttendanceEntryRecord } from "../../shared/attendance.ts";
+import { USE_LEAVE_WORKFLOW_MESSAGE } from "../../shared/attendance-status.ts";
 import {
   DEFAULT_SCHOOL_SETTINGS,
   type HomeroomAssignment,
@@ -138,14 +139,14 @@ function createMemoryFirestore(initialDocs: Record<string, Record<string, unknow
 
   return {
     firestore: client,
-    docs,
     writtenPaths,
-    readDoc: <T>(path: string): T | null => (docs.get(path) as T | undefined) ?? null,
+    readDoc: <T>(path: string): T | null =>
+      docs.has(path) ? (structuredClone(docs.get(path)) as T) : null,
     listSubdocs: <T>(prefix: string): T[] => {
       const items: T[] = [];
-      for (const [path, data] of docs.entries()) {
-        if (path.startsWith(prefix)) {
-          items.push(data as T);
+      for (const [docPath, data] of docs.entries()) {
+        if (docPath.startsWith(prefix)) {
+          items.push(structuredClone(data) as T);
         }
       }
       return items;
@@ -154,39 +155,49 @@ function createMemoryFirestore(initialDocs: Record<string, Record<string, unknow
 }
 
 function makeStaff(
-  overrides: Partial<StaffProfile> & Pick<StaffProfile, "uid" | "roles">,
+  partial: Partial<StaffProfile> & { uid: string; roles: StaffProfile["roles"] },
 ): StaffProfile {
   return {
-    name: overrides.name ?? "Staf Uji",
-    username: overrides.username ?? "staf.uji",
+    uid: partial.uid,
+    name: partial.name ?? "Staf Contoh",
+    username: partial.username ?? partial.uid,
     allowedGoogleEmail: null,
     hasPassword: true,
+    roles: partial.roles,
     active: true,
-    homeroomClassName: null,
+    homeroomClassName: partial.homeroomClassName ?? null,
     createdAt: "2026-07-01T00:00:00.000Z",
     updatedAt: "2026-07-01T00:00:00.000Z",
-    ...overrides,
   };
 }
 
-function makeStudent(
-  overrides: Partial<StudentRecord> &
-    Pick<StudentRecord, "id" | "nisn" | "name" | "classId" | "className">,
-): StudentRecord {
+function makeStudent(partial: {
+  id: string;
+  nisn: string;
+  name: string;
+  classId: string;
+  className: string;
+  active?: boolean;
+  lastAttendanceDate?: string | null;
+}): StudentRecord {
+  const ts = "2026-07-15T01:00:00.000Z";
   return {
+    id: partial.id,
+    nisn: partial.nisn,
     nis: null,
-    nameLower: overrides.name.toLowerCase(),
-    gender: "L",
-    birthDate: "2013-05-10",
+    name: partial.name,
+    nameLower: partial.name.toLowerCase(),
+    gender: "P",
+    birthDate: "2013-04-12",
+    classId: partial.classId,
+    className: partial.className,
     academicYear: "2026/2027",
-    active: true,
-    lastAttendanceDate: null,
-    photoUpdatedAt: null,
-    createdAt: "2026-07-15T00:00:00.000Z",
-    updatedAt: "2026-07-15T00:00:00.000Z",
+    active: partial.active ?? true,
+    lastAttendanceDate: partial.lastAttendanceDate ?? null,
+    createdAt: ts,
+    updatedAt: ts,
     createdBy: "staff-admin",
     updatedBy: "staff-admin",
-    ...overrides,
   };
 }
 
@@ -194,53 +205,54 @@ function seedBaseDocs(extra: Record<string, Record<string, unknown>> = {}) {
   const activeAssignment: HomeroomAssignment = {
     id: "asg-hendro-7a",
     staffUid: "staff-wali-hendro",
-    classId: "7a",
+    classId: "2026-2027_7a",
     className: "7A",
     academicYear: "2026/2027",
     startDate: "2026-07-15",
     endDate: null,
     active: true,
   };
-  const formerAssignment: HomeroomAssignment = {
-    id: "asg-sari-7a-old",
+  const endedAssignment: HomeroomAssignment = {
+    id: "asg-lama-7a",
     staffUid: "staff-wali-lama",
-    classId: "7a",
+    classId: "2026-2027_7a",
     className: "7A",
     academicYear: "2026/2027",
-    startDate: "2026-07-15",
-    endDate: "2026-08-10",
+    startDate: "2026-07-01",
+    endDate: "2026-07-31",
     active: false,
   };
 
   return {
     "settings/school": {
       ...DEFAULT_SCHOOL_SETTINGS,
-      schoolName: "SMP Negeri 1 Dawe Kudus",
+      academicYear: "2026/2027",
       timezone: "Asia/Jakarta",
       lateThresholdTime: "07:00",
       effectiveDays: ["mon", "tue", "wed", "thu", "fri", "sat"],
-      academicYear: "2026/2027",
     },
     [`schoolDays/${HOLIDAY_DATE}`]: {
       date: HOLIDAY_DATE,
-      name: "Hari Kemerdekaan",
       type: "holiday",
       kind: "national",
-      source: "kalender",
+      name: "Hari Kemerdekaan",
+      source: "manual",
       groupId: null,
-      updatedAt: "2026-07-01T00:00:00.000Z",
-      updatedBy: "staff-admin",
     },
-    "classAssignments/asg-hendro-7a": activeAssignment as unknown as Record<string, unknown>,
-    "classAssignments/asg-sari-7a-old": formerAssignment as unknown as Record<string, unknown>,
+    [`classAssignments/${activeAssignment.id}`]: activeAssignment as unknown as Record<
+      string,
+      unknown
+    >,
+    [`classAssignments/${endedAssignment.id}`]: endedAssignment as unknown as Record<
+      string,
+      unknown
+    >,
     "students/stu-aisyah": makeStudent({
       id: "stu-aisyah",
       nisn: "0091234561",
       name: "Aisyah Putri Ramadhani",
-      gender: "P",
       classId: "2026-2027_7a",
       className: "7A",
-      lastAttendanceDate: "2026-08-14",
     }) as unknown as Record<string, unknown>,
     "students/stu-bima": makeStudent({
       id: "stu-bima",
@@ -256,13 +268,11 @@ function seedBaseDocs(extra: Record<string, Record<string, unknown>> = {}) {
       name: "Dimas Saputra",
       classId: "2026-2027_8b",
       className: "8B",
-      lastAttendanceDate: null,
     }) as unknown as Record<string, unknown>,
     "students/stu-nonaktif": makeStudent({
       id: "stu-nonaktif",
       nisn: "0081234565",
       name: "Citra Lestari",
-      gender: "P",
       classId: "2026-2027_7a",
       className: "7A",
       active: false,
@@ -271,8 +281,52 @@ function seedBaseDocs(extra: Record<string, Record<string, unknown>> = {}) {
   };
 }
 
-describe("attendance-absence helpers (ABS-32)", () => {
-  it("mengizinkan wali kelas aktif mencatat Sakit dan menulis jejak changes before.status = null", async () => {
+describe("attendance-absence worker logic (ABS-32, BR-KOR-07)", () => {
+  it("menolak excused dan sick pada /absence serta /absences dengan 422 USE_LEAVE_WORKFLOW (BR-KOR-07)", async () => {
+    const store = createMemoryFirestore(seedBaseDocs());
+    const admin = makeStaff({ uid: "staff-admin", name: "Rina Kusuma", roles: ["admin"] });
+
+    for (const status of ["sick", "excused"] as const) {
+      const single = await recordAbsenceForUnrecordedStudent({
+        firestore: store.firestore,
+        actor: admin,
+        dateKey: SCHOOL_DATE,
+        studentId: "stu-aisyah",
+        status,
+        reason: "Surat keterangan orang tua diterima.",
+        now: NOW,
+      });
+      expect(single).toEqual({
+        kind: "rejected",
+        httpStatus: 422,
+        error: {
+          code: "USE_LEAVE_WORKFLOW",
+          message: USE_LEAVE_WORKFLOW_MESSAGE,
+        },
+      });
+    }
+
+    const bulk = await recordBulkAbsenceForUnrecordedStudents({
+      firestore: store.firestore,
+      actor: admin,
+      dateKey: SCHOOL_DATE,
+      studentIds: ["stu-aisyah"],
+      status: "excused",
+      reason: "Izin lomba tingkat kabupaten.",
+      now: NOW,
+    });
+    expect(bulk).toEqual({
+      kind: "rejected",
+      httpStatus: 422,
+      error: {
+        code: "USE_LEAVE_WORKFLOW",
+        message: USE_LEAVE_WORKFLOW_MESSAGE,
+      },
+    });
+    expect(store.writtenPaths).toEqual([]);
+  });
+
+  it("mengizinkan wali kelas aktif mencatat Alfa dan menulis jejak changes before.status = null", async () => {
     const store = createMemoryFirestore(seedBaseDocs());
     const homeroom = makeStaff({
       uid: "staff-wali-hendro",
@@ -285,8 +339,8 @@ describe("attendance-absence helpers (ABS-32)", () => {
       actor: homeroom,
       dateKey: SCHOOL_DATE,
       studentId: "stu-aisyah",
-      status: "sick",
-      reason: "  Surat sakit dari orang tua sudah diterima.  ",
+      status: "absent",
+      reason: "  Tidak hadir tanpa keterangan dari orang tua.  ",
       now: NOW,
     });
 
@@ -298,10 +352,12 @@ describe("attendance-absence helpers (ABS-32)", () => {
     expect(outcome.payload.entry).toMatchObject({
       studentId: "stu-aisyah",
       dateKey: SCHOOL_DATE,
-      status: "sick",
+      status: "absent",
       arrivalTime: null,
       source: "correction",
-      reason: "Surat sakit dari orang tua sudah diterima.",
+      reason: "Tidak hadir tanpa keterangan dari orang tua.",
+      reasonCode: "lainnya",
+      reasonNote: "Tidak hadir tanpa keterangan dari orang tua.",
       recordedBy: homeroom.uid,
       recordedByName: homeroom.name,
     });
@@ -311,10 +367,10 @@ describe("attendance-absence helpers (ABS-32)", () => {
       actorUid: homeroom.uid,
       before: { status: null, arrivalTime: null, source: null, reason: null },
       after: {
-        status: "sick",
+        status: "absent",
         arrivalTime: null,
         source: "correction",
-        reason: "Surat sakit dari orang tua sudah diterima.",
+        reason: "Tidak hadir tanpa keterangan dari orang tua.",
       },
     });
 
@@ -337,8 +393,8 @@ describe("attendance-absence helpers (ABS-32)", () => {
       actor: admin,
       dateKey: SCHOOL_DATE,
       studentId: "stu-bima",
-      status: "excused",
-      reason: "Izin mengikuti lomba daerah.",
+      status: "absent",
+      reason: "Tidak ada keterangan sampai siang.",
       now: NOW,
     });
 
@@ -347,7 +403,7 @@ describe("attendance-absence helpers (ABS-32)", () => {
     expect(student?.lastAttendanceDate).toBe("2026-08-20");
   });
 
-  it("mengizinkan admin mencatat ketidakhadiran di kelas mana saja", async () => {
+  it("mengizinkan admin mencatat ketidakhadiran Alfa di kelas mana saja", async () => {
     const store = createMemoryFirestore(seedBaseDocs());
     const admin = makeStaff({ uid: "staff-admin", name: "Rina Kusuma", roles: ["admin"] });
 
@@ -380,8 +436,8 @@ describe("attendance-absence helpers (ABS-32)", () => {
         actor,
         dateKey: SCHOOL_DATE,
         studentId: "stu-aisyah",
-        status: "sick",
-        reason: "Sakit demam sejak pagi.",
+        status: "absent",
+        reason: "Tidak hadir tanpa kabar.",
         now: NOW,
       });
       expect(outcome).toMatchObject({
@@ -402,8 +458,8 @@ describe("attendance-absence helpers (ABS-32)", () => {
       actor: admin,
       dateKey: HOLIDAY_DATE,
       studentId: "stu-aisyah",
-      status: "sick",
-      reason: "Sakit demam.",
+      status: "absent",
+      reason: "Tidak hadir tanpa keterangan.",
       now: NOW,
     });
     expect(holidayOutcome).toMatchObject({
@@ -417,8 +473,8 @@ describe("attendance-absence helpers (ABS-32)", () => {
       actor: admin,
       dateKey: SUNDAY_DATE,
       studentId: "stu-aisyah",
-      status: "excused",
-      reason: "Izin keluarga.",
+      status: "absent",
+      reason: "Tidak hadir tanpa keterangan.",
       now: NOW,
     });
     expect(sundayOutcome).toMatchObject({
@@ -432,8 +488,8 @@ describe("attendance-absence helpers (ABS-32)", () => {
       actor: admin,
       dateKey: FUTURE_DATE,
       studentId: "stu-aisyah",
-      status: "excused",
-      reason: "Izin acara keluarga besok.",
+      status: "absent",
+      reason: "Tidak hadir besok.",
       now: NOW,
     });
     expect(futureOutcome).toMatchObject({
@@ -494,8 +550,8 @@ describe("attendance-absence helpers (ABS-32)", () => {
       actor: admin,
       dateKey: SCHOOL_DATE,
       studentId: "stu-aisyah",
-      status: "sick",
-      reason: "Surat sakit datang terlambat.",
+      status: "absent",
+      reason: "Tidak ada kabar sampai pagi.",
       now: NOW,
     });
     expect(alreadyOutcome).toMatchObject({
@@ -531,7 +587,7 @@ describe("attendance-absence helpers (ABS-32)", () => {
     expect(store.writtenPaths).toEqual([]);
   });
 
-  it("bulk melewati siswa yang sudah tercatat, menghapus duplikat ID, dan mencatat sisanya", async () => {
+  it("bulk melewati siswa yang sudah tercatat, menghapus duplikat ID, dan mencatat sisanya sebagai Alfa", async () => {
     const existingEntry: AttendanceEntryRecord = {
       id: "stu-aisyah",
       dateKey: SCHOOL_DATE,
@@ -571,8 +627,8 @@ describe("attendance-absence helpers (ABS-32)", () => {
       actor: homeroom,
       dateKey: SCHOOL_DATE,
       studentIds: ["stu-aisyah", "stu-bima", "stu-bima"],
-      status: "excused",
-      reason: "Izin kegiatan OSIS di luar sekolah.",
+      status: "absent",
+      reason: "Tidak hadir tanpa keterangan.",
       now: NOW,
     });
 
@@ -585,7 +641,7 @@ describe("attendance-absence helpers (ABS-32)", () => {
     expect(outcome.payload.recorded).toHaveLength(1);
     expect(outcome.payload.recorded[0]?.entry).toMatchObject({
       studentId: "stu-bima",
-      status: "excused",
+      status: "absent",
       source: "correction",
       arrivalTime: null,
     });

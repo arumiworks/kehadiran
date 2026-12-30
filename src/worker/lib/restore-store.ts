@@ -46,6 +46,7 @@ const RESTORE_COLLECTIONS = [
   "leaveAttachmentIndex",
   "attachmentAccessLogs",
   "activityLogs",
+  "flaggedScans",
   "staff",
   "staffUsernames",
   "staffGoogleEmails",
@@ -133,6 +134,7 @@ function parseSnapshot(raw: Partial<SchoolBackupSnapshot> | null): SchoolBackupS
     leaveGroups: asDocArray(raw.leaveGroups),
     attachmentAccessLogs: asDocArray(raw.attachmentAccessLogs),
     activityLogs: asDocArray(raw.activityLogs),
+    flaggedScans: asDocArray(raw.flaggedScans),
     staff: asDocArray(raw.staff),
     staffUsernames: asDocArray(raw.staffUsernames),
     classes: asDocArray(raw.classes),
@@ -172,6 +174,7 @@ function countsFromSnapshot(
     leaveGroups: snapshot.leaveGroups.length,
     attachmentAccessLogs: snapshot.attachmentAccessLogs.length,
     leaveAttachments,
+    flaggedScans: snapshot.flaggedScans.length,
     attendanceEntries,
     attendanceChanges,
     photos,
@@ -384,6 +387,12 @@ function collectSnapshotWrites(
     remember(`activityLogs/${activity.id}`, {
       ...stripSnapshotMeta(activity),
       id: activity.id,
+    });
+  }
+  for (const flagged of snapshot.flaggedScans) {
+    remember(`flaggedScans/${flagged.id}`, {
+      ...stripSnapshotMeta(flagged),
+      id: flagged.id,
     });
   }
   for (const person of snapshot.staff) {

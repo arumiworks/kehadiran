@@ -5,6 +5,11 @@ import {
   AttendanceEntryRecordSchema,
   AttendanceRecordOutcomeSchema,
 } from "./attendance.ts";
+import {
+  MANUAL_REASON_CODES,
+  ManualReasonCodeSchema,
+  validateReasonNote,
+} from "./attendance-status.ts";
 import { ScopedHolidayItemSchema } from "./calendar.ts";
 import {
   AttendanceSourceSchema,
@@ -13,11 +18,15 @@ import {
   SchoolGradeSchema,
   WeekdaySchema,
 } from "./domain.ts";
+import { LeaveTypeSchema } from "./leaves.ts";
 import { MAX_LATE_TOLERANCE_MINUTES, ScheduleSourceSchema } from "./schedule.ts";
 import { AcademicYearSchema, DateKeySchema, TimeHHmmSchema } from "./schemas.ts";
 
+export { MANUAL_REASON_CODES };
+
 export const ATTENDANCE_BATCH_MAX_ITEMS = 25;
 export const DEVICE_FUTURE_TOLERANCE_MS = 60_000;
+export const CLOCK_DRIFT_FLAG_THRESHOLD_MS = 120_000;
 
 export const AttendanceRosterStudentSchema = z.object({
   id: z.string().min(1),
@@ -29,13 +38,17 @@ export const AttendanceRosterStudentSchema = z.object({
   recordedStatus: AttendanceStatusSchema.nullable(),
   recordedArrivalTime: TimeHHmmSchema.nullable(),
   recordedSource: AttendanceSourceSchema.nullable(),
+  hasApprovedLeave: z.boolean().optional(),
+  approvedLeaveType: LeaveTypeSchema.nullable().optional(),
 });
 export type AttendanceRosterStudent = z.infer<typeof AttendanceRosterStudentSchema>;
 
 /**
- * A new scan may replace only an ABS-32 absence: source `correction` and no arrival time.
- * Any other existing status, including a homeroom correction that already has an arrival time,
- * stays as the record for the day.
+ * ADP-P4 (BR-STS-03, BR-STS-04):
+ * - Unrecorded or auto_alfa students can still be scanned/recorded.
+ * - Approved leave with no arrival yet remains scannable so the server stores `scanEvent`
+ *   and sets `hasLeaveScanConflict: true` while keeping leave status dominant.
+ * - Active corrections and existing arrivals stay final on device.
  */
 export function rosterArrivalIsAlreadyFinal<
   T extends Pick<
@@ -47,10 +60,13 @@ export function rosterArrivalIsAlreadyFinal<
 ): student is T & {
   recordedStatus: NonNullable<AttendanceRosterStudent["recordedStatus"]>;
 } {
-  if (student.recordedStatus === null) {
+  if (student.recordedStatus === null || student.recordedSource === "auto_alfa") {
     return false;
   }
-  return !(student.recordedSource === "correction" && student.recordedArrivalTime === null);
+  if (student.recordedSource === "leave" && student.recordedArrivalTime === null) {
+    return false;
+  }
+  return true;
 }
 
 export const AttendanceRosterResponseSchema = z.object({
@@ -85,11 +101,26 @@ export const BatchScanItemSchema = z
     nisn: NisnSchema,
     source: z.enum(["qr_scan", "manual"]),
     reason: z.string().trim().max(300).nullable(),
+    reasonCode: ManualReasonCodeSchema.optional(),
+    reasonNote: z.string().trim().max(255).nullable().optional(),
     scannedAtIso: z.string().min(1),
     schoolDateKey: DateKeySchema,
+    deviceClockOffsetMs: z.number().finite().optional(),
+    rawDeviceTimeIso: z.string().optional(),
   })
   .superRefine((value, ctx) => {
     if (value.source === "manual") {
+      if (value.reasonCode) {
+        const check = validateReasonNote(value.reasonCode, value.reasonNote);
+        if (!check.ok) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["reasonNote"],
+            message: check.message,
+          });
+        }
+        return;
+      }
       const trimmed = value.reason?.trim() ?? "";
       if (trimmed.length < 3) {
         ctx.addIssue({
@@ -110,8 +141,18 @@ export type BatchScanItem = z.infer<typeof BatchScanItemSchema>;
 
 export const BatchScanRequestSchema = z.object({
   items: z.array(BatchScanItemSchema).min(1).max(ATTENDANCE_BATCH_MAX_ITEMS),
+  deviceId: z.string().trim().min(1).max(120).optional(),
+  pendingCountAfterBatch: z.number().int().nonnegative().optional(),
 });
 export type BatchScanRequest = z.infer<typeof BatchScanRequestSchema>;
+
+export const SyncHeartbeatInputSchema = z.object({
+  deviceId: z.string().trim().min(1).max(120),
+  dateKey: DateKeySchema,
+  pendingCount: z.number().int().nonnegative().max(10_000),
+  clockOffsetMs: z.number().finite(),
+});
+export type SyncHeartbeatInput = z.infer<typeof SyncHeartbeatInputSchema>;
 
 export const BATCH_SCAN_ERROR_CODES = [
   ...ATTENDANCE_REJECTION_CODES,

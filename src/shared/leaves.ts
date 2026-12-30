@@ -1,8 +1,12 @@
 import { z } from "zod";
-import { AttendanceVisibleClassSchema } from "./attendance.ts";
 import { SchoolGradeSchema } from "./domain.ts";
 import { ListLimitQuerySchema } from "./exports.ts";
 import { AcademicYearSchema, DateKeySchema } from "./schemas.ts";
+
+const LeaveVisibleClassSchema = z.object({
+  classId: z.string().min(1),
+  className: z.string().min(1),
+});
 
 export const LEAVE_TYPES = ["izin", "sakit", "dispensasi"] as const;
 export const LeaveTypeSchema = z.enum(LEAVE_TYPES);
@@ -359,7 +363,7 @@ export const LeaveListResponseSchema = z.object({
   nextCursor: z.string().nullable(),
   totalCount: z.number().int().nonnegative(),
   pendingCount: z.number().int().nonnegative(),
-  visibleClasses: z.array(AttendanceVisibleClassSchema),
+  visibleClasses: z.array(LeaveVisibleClassSchema),
   canManage: z.boolean(),
 });
 export type LeaveListResponse = z.infer<typeof LeaveListResponseSchema>;

@@ -17,6 +17,7 @@ import {
   type WeeklyScheduleVersion,
 } from "../../shared/schedule.ts";
 import type { SchoolSettings } from "../../shared/schemas.ts";
+import { writeActivityLog } from "./activity-log.ts";
 import { hydrateAttendanceEntry } from "./attendance-store.ts";
 import { invalidateAttendanceSummary } from "./attendance-summary.ts";
 import type { FirestoreClient } from "./firestore.ts";
@@ -179,14 +180,13 @@ export async function writeScheduleActivityLog(
     metadata?: Record<string, unknown>;
   },
 ): Promise<void> {
-  const { writeActivityLog } = await import("./activity-log.ts");
   await writeActivityLog(firestore, entry);
 }
 
 /**
  * Recomputes arrival statuses for `qr_scan` and `manual` entries (`present`/`late` only)
  * after an arrival schedule or today's override changes.
- * Never modifies `source === "correction"` or `excused`/`sick`/`absent` entries.
+ * Never modifies `approvedLeaveId`, active `correction`, `source === "correction"`, or `excused`/`sick`/`dispensasi`/`absent` entries.
  */
 export async function recalculateArrivalStatusesForDate(
   firestore: FirestoreClient,
@@ -203,6 +203,9 @@ export async function recalculateArrivalStatusesForDate(
 
   for (const row of rows) {
     const entry = hydrateAttendanceEntry(row.id, row.data);
+    if (entry.approvedLeaveId || entry.correction) {
+      continue;
+    }
     const isEligibleSource = entry.source === "qr_scan" || entry.source === "manual";
     const isEligibleStatus = entry.status === "present" || entry.status === "late";
     if (!isEligibleSource || !isEligibleStatus || entry.arrivalTime === null) {

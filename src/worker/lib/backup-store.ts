@@ -84,6 +84,7 @@ export type SchoolBackupSnapshot = {
   leaveGroups: SnapshotDoc[];
   attachmentAccessLogs: SnapshotDoc[];
   activityLogs: SnapshotDoc[];
+  flaggedScans: SnapshotDoc[];
   staff: SnapshotDoc[];
   staffUsernames: SnapshotDoc[];
   classes: SnapshotDoc[];
@@ -273,6 +274,7 @@ export async function collectSchoolBackupSnapshot(
     leaveGroupRows,
     attachmentAccessLogRows,
     activityLogRows,
+    flaggedScanRows,
     staffRows,
     usernameRows,
     classRows,
@@ -291,6 +293,7 @@ export async function collectSchoolBackupSnapshot(
     queryCollection<Record<string, unknown>>(firestore, "leaveGroups"),
     queryCollection<Record<string, unknown>>(firestore, "attachmentAccessLogs"),
     queryCollection<Record<string, unknown>>(firestore, "activityLogs"),
+    queryCollection<Record<string, unknown>>(firestore, "flaggedScans"),
     queryCollection<StoredStaffDoc>(firestore, "staff"),
     queryCollection<Record<string, unknown>>(firestore, "staffUsernames"),
     queryCollection<Partial<ClassRecord>>(firestore, "classes"),
@@ -402,6 +405,7 @@ export async function collectSchoolBackupSnapshot(
     toSnapshotDoc(row.id, row.data),
   );
   const activityLogs = activityLogRows.map((row) => toSnapshotDoc(row.id, row.data));
+  const flaggedScans = flaggedScanRows.map((row) => toSnapshotDoc(row.id, row.data));
   const staff = staffRows.map((row) =>
     toSnapshotDoc(row.id, {
       uid: row.data.uid ?? row.id,
@@ -475,6 +479,7 @@ export async function collectSchoolBackupSnapshot(
     leaveGroups,
     attachmentAccessLogs,
     activityLogs,
+    flaggedScans,
     staff,
     staffUsernames: usernameRows.map((row) => toSnapshotDoc(row.id, row.data)),
     classes,
@@ -510,6 +515,7 @@ export async function collectSchoolBackupSnapshot(
     leaveRequests: leaveRequests.length,
     leaveGroups: leaveGroups.length,
     attachmentAccessLogs: attachmentAccessLogs.length,
+    flaggedScans: flaggedScans.length,
     attendanceEntries,
     attendanceChanges,
   };

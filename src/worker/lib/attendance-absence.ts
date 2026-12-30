@@ -5,6 +5,7 @@ import type {
   AttendanceCorrectionResult,
   AttendanceEntryRecord,
 } from "../../shared/attendance.ts";
+import { USE_LEAVE_WORKFLOW_MESSAGE } from "../../shared/attendance-status.ts";
 import { resolveStudentHolidayForDate } from "../../shared/calendar.ts";
 import { normalizeClassGrade, type SchoolGrade } from "../../shared/domain.ts";
 import type { EffectiveArrivalSchedule } from "../../shared/schedule.ts";
@@ -30,7 +31,8 @@ export type AbsenceRejectionCode =
   | "ALREADY_RECORDED"
   | "NOT_SCHOOL_DAY"
   | "SCOPED_HOLIDAY"
-  | "FUTURE_DATE";
+  | "FUTURE_DATE"
+  | "USE_LEAVE_WORKFLOW";
 
 export interface AbsenceRejection {
   kind: "rejected";
@@ -100,6 +102,17 @@ async function prepareAbsenceWriteContext(params: {
   now?: Date;
 }): Promise<AbsenceWriteContext | AbsenceRejection> {
   const { firestore, actor, dateKey, status } = params;
+  // BR-KOR-07: Izin, Sakit, and Dispensasi are managed exclusively via /leaves.
+  if (status === "excused" || status === "sick") {
+    return {
+      kind: "rejected",
+      httpStatus: 422,
+      error: {
+        code: "USE_LEAVE_WORKFLOW",
+        message: USE_LEAVE_WORKFLOW_MESSAGE,
+      },
+    };
+  }
   const trimmedReason = params.reason.trim();
   const settings = await loadSchoolSettings(firestore);
   const clock = resolveSchoolClock(params.now ?? new Date(), settings.timezone);
@@ -326,6 +339,16 @@ async function writeAbsenceForStudent(
           lateThresholdTime: ctx.effectiveSchedule.lateCutoff,
           source: "correction",
           reason: ctx.trimmedReason,
+          reasonCode: "lainnya",
+          reasonNote: ctx.trimmedReason,
+          correction: {
+            status: "absent",
+            reasonCode: "lainnya",
+            reasonNote: ctx.trimmedReason,
+            actorUid: ctx.actor.uid,
+            actorName: ctx.actor.name,
+            updatedAt: ctx.clock.nowIso,
+          },
           recordedAt: ctx.clock.nowIso,
           recordedBy: ctx.actor.uid,
           recordedByName: ctx.actor.name,

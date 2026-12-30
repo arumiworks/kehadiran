@@ -1899,4 +1899,220 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
     expect(docs.has("leaveGroups/grp-newer")).toBe(false);
     expect(docs.has("attachmentAccessLogs/log-newer")).toBe(false);
   });
+
+  it("backs up and restores flaggedScans while excluding ephemeral syncSessions (ADP-P4)", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    const flaggedDoc = {
+      id: "2026-08-18_stu-aisyah_scan-drift-1",
+      dateKey: "2026-08-18",
+      studentId: "stu-aisyah",
+      nisn: "0091234561",
+      studentName: "Aisyah Putri Ramadhani",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: "2026/2027",
+      arrivalTime: "06:55",
+      clientScanId: "scan-drift-1",
+      actorUid: "staff-piket-budi",
+      actorName: "Budi Santoso, S.Pd.",
+      deviceId: "dev-gate-01",
+      deviceClockOffsetMs: 185_000,
+      rawDeviceTimeIso: "2026-08-17T23:55:00.000Z",
+      serverReceivedAt: "2026-08-17T23:58:05.000Z",
+      flagReason: "clock_drift",
+      status: "pending",
+      resolvedBy: null,
+      resolvedByName: null,
+      resolvedAt: null,
+      resolutionNote: null,
+      createdAt: "2026-08-17T23:58:05.000Z",
+    };
+    putDoc(`flaggedScans/${flaggedDoc.id}`, flaggedDoc);
+    putDoc("syncSessions/staff-piket-budi_dev-gate-01", {
+      uid: "staff-piket-budi",
+      deviceId: "dev-gate-01",
+      dateKey: "2026-08-18",
+      lastSyncAt: "2026-08-17T23:58:05.000Z",
+      pendingCount: 0,
+      clockOffsetMs: 185_000,
+    });
+
+    const created = await createBackup(adminHeaders);
+    expect(created.backup.counts.flaggedScans).toBe(1);
+
+    const snapshotKey = `backups/${created.backup.id}/snapshot.json`;
+    const snapshotRaw = new TextDecoder().decode(r2Objects.get(snapshotKey)?.data);
+    expect(snapshotRaw).not.toContain("syncSessions");
+    const parsedSnapshot = JSON.parse(snapshotRaw) as Record<string, unknown>;
+    expect("syncSessions" in parsedSnapshot).toBe(false);
+    expect(Array.isArray(parsedSnapshot.flaggedScans)).toBe(true);
+
+    docs.delete(`flaggedScans/${flaggedDoc.id}`);
+    docs.delete("syncSessions/staff-piket-budi_dev-gate-01");
+
+    vi.setSystemTime(new Date("2026-12-26T15:20:00.000Z"));
+    const restoreRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restoreRes.status).toBe(200);
+    expect(readDoc(`flaggedScans/${flaggedDoc.id}`)).toMatchObject({
+      id: flaggedDoc.id,
+      status: "pending",
+      deviceClockOffsetMs: 185_000,
+    });
+    expect(docs.has("syncSessions/staff-piket-budi_dev-gate-01")).toBe(false);
+  });
+
+  it("restores a pre-P4 legacy backup without flaggedScans or optional P4 entry fields", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    putDoc("flaggedScans/flag-newer", {
+      id: "flag-newer",
+      dateKey: "2026-12-20",
+      studentId: "stu-aisyah",
+      status: "pending",
+    });
+
+    const legacyBackupId = "bulanan-2026-10";
+    const legacySnapshot = {
+      settings: {
+        school: {
+          ...DEFAULT_SCHOOL_SETTINGS,
+          schoolName: SCHOOL_NAME,
+        },
+        bootstrap: { completed: true },
+      },
+      schoolDays: [],
+      schoolYears: [],
+      weeklySchedules: [],
+      specialSchedules: [],
+      todayScheduleOverrides: [],
+      leaveRequests: [],
+      leaveGroups: [],
+      attachmentAccessLogs: [],
+      activityLogs: [],
+      staff: [
+        {
+          id: "staff-admin-rina",
+          uid: "staff-admin-rina",
+          name: "Rina Kusuma, S.Pd.",
+          username: "admin.rina",
+          allowedGoogleEmail: null,
+          hasPassword: true,
+          roles: ["admin"],
+          active: true,
+          createdAt: "2026-07-01T00:00:00.000Z",
+          updatedAt: "2026-07-01T00:00:00.000Z",
+        },
+      ],
+      staffUsernames: [{ id: "admin.rina", uid: "staff-admin-rina" }],
+      classes: [],
+      classAssignments: [],
+      students: [],
+      studentNisns: [],
+      staffGoogleEmails: [],
+      attendanceDays: [
+        {
+          id: "2026-10-14",
+          dateKey: "2026-10-14",
+          entries: [
+            {
+              id: "stu-aisyah",
+              dateKey: "2026-10-14",
+              studentId: "stu-aisyah",
+              nisn: "0091234561",
+              studentName: "Aisyah Putri Ramadhani",
+              classId: "2026-2027_7a",
+              className: "7A",
+              academicYear: "2026/2027",
+              status: "present",
+              arrivalTime: "06:48",
+              lateThresholdTime: "07:00",
+              source: "qr_scan",
+              reason: null,
+              recordedAt: "2026-10-13T23:48:00.000Z",
+              recordedBy: "staff-piket-budi",
+              recordedByName: "Budi Santoso, S.Pd.",
+              updatedAt: "2026-10-13T23:48:00.000Z",
+              updatedBy: "staff-piket-budi",
+            },
+          ],
+          changes: [],
+        },
+      ],
+    };
+    const legacyManifest = {
+      id: legacyBackupId,
+      createdAt: "2026-10-31T15:00:00.000Z",
+      schoolDate: "2026-10-31",
+      trigger: "scheduled",
+      actorUid: null,
+      actorName: null,
+      academicYear: "2026/2027",
+      schoolName: SCHOOL_NAME,
+      counts: {
+        staff: 1,
+        students: 0,
+        classes: 0,
+        classAssignments: 0,
+        holidays: 0,
+        schoolYears: 0,
+        leaveRequests: 0,
+        leaveGroups: 0,
+        attachmentAccessLogs: 0,
+        attendanceEntries: 1,
+        attendanceChanges: 0,
+      },
+      files: [
+        { name: "manifest.json", contentType: "application/json; charset=utf-8", bytes: 100 },
+        { name: "snapshot.json", contentType: "application/json; charset=utf-8", bytes: 500 },
+      ],
+    };
+
+    r2Objects.set(`backups/${legacyBackupId}/manifest.json`, {
+      data: new TextEncoder().encode(JSON.stringify(legacyManifest)).buffer,
+      metadata: { contentType: "application/json; charset=utf-8" },
+    });
+    r2Objects.set(`backups/${legacyBackupId}/snapshot.json`, {
+      data: new TextEncoder().encode(JSON.stringify(legacySnapshot)).buffer,
+      metadata: { contentType: "application/json; charset=utf-8" },
+    });
+
+    vi.setSystemTime(new Date("2026-12-26T15:22:00.000Z"));
+    const restoreRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${legacyBackupId}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restoreRes.status).toBe(200);
+    expect(docs.has("flaggedScans/flag-newer")).toBe(false);
+    expect(
+      readDoc<AttendanceEntryRecord>("attendanceDays/2026-10-14/entries/stu-aisyah"),
+    ).toMatchObject({
+      status: "present",
+      arrivalTime: "06:48",
+      source: "qr_scan",
+    });
+  });
 });
