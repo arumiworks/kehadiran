@@ -50,6 +50,9 @@ const RESTORE_COLLECTIONS = [
   "announcements",
   "subjects",
   "classSchedules",
+  "waTemplates",
+  "waOutbox",
+  "waHolds",
   "staff",
   "staffUsernames",
   "staffGoogleEmails",
@@ -141,6 +144,9 @@ function parseSnapshot(raw: Partial<SchoolBackupSnapshot> | null): SchoolBackupS
     announcements: asDocArray(raw.announcements),
     subjects: asDocArray(raw.subjects),
     classSchedules: asDocArray(raw.classSchedules),
+    waTemplates: asDocArray(raw.waTemplates),
+    waOutbox: asDocArray(raw.waOutbox),
+    waHolds: asDocArray(raw.waHolds),
     staff: asDocArray(raw.staff),
     staffUsernames: asDocArray(raw.staffUsernames),
     classes: asDocArray(raw.classes),
@@ -184,6 +190,9 @@ function countsFromSnapshot(
     announcements: snapshot.announcements.length,
     subjects: snapshot.subjects.length,
     classSchedules: snapshot.classSchedules.length,
+    waTemplates: snapshot.waTemplates.length,
+    waOutbox: snapshot.waOutbox.length,
+    waHolds: snapshot.waHolds.length,
     attendanceEntries,
     attendanceChanges,
     photos,
@@ -423,6 +432,21 @@ function collectSnapshotWrites(
         typeof classSchedule.classId === "string" && classSchedule.classId
           ? classSchedule.classId
           : classSchedule.id,
+    });
+  }
+  for (const template of snapshot.waTemplates) {
+    remember(`waTemplates/${template.id}`, stripSnapshotMeta(template));
+  }
+  for (const outbox of snapshot.waOutbox) {
+    remember(`waOutbox/${outbox.id}`, {
+      ...stripSnapshotMeta(outbox),
+      id: outbox.id,
+    });
+  }
+  for (const hold of snapshot.waHolds) {
+    remember(`waHolds/${hold.id}`, {
+      ...stripSnapshotMeta(hold),
+      id: hold.id,
     });
   }
   for (const person of snapshot.staff) {

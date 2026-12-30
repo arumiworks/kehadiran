@@ -224,6 +224,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
         canManageAdmin: true,
         canRestoreBackup: true,
         canOverrideTodaySchedule: true,
+        canManageWaHolds: true,
       },
       headmaster: {
         canScan: false,
@@ -240,6 +241,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
         canManageAdmin: false,
         canRestoreBackup: false,
         canOverrideTodaySchedule: false,
+        canManageWaHolds: false,
       },
       vice_headmaster: {
         canScan: false,
@@ -256,6 +258,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
         canManageAdmin: false,
         canRestoreBackup: false,
         canOverrideTodaySchedule: false,
+        canManageWaHolds: false,
       },
       tu: {
         canScan: false,
@@ -272,6 +275,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
         canManageAdmin: false,
         canRestoreBackup: false,
         canOverrideTodaySchedule: false,
+        canManageWaHolds: false,
       },
       counselor: {
         canScan: false,
@@ -288,6 +292,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
         canManageAdmin: false,
         canRestoreBackup: false,
         canOverrideTodaySchedule: false,
+        canManageWaHolds: false,
       },
       duty_teacher: {
         canScan: true,
@@ -304,6 +309,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
         canManageAdmin: false,
         canRestoreBackup: false,
         canOverrideTodaySchedule: true,
+        canManageWaHolds: true,
       },
       homeroom_teacher: {
         canScan: false,
@@ -320,6 +326,7 @@ describe("Peran staf & matriks hak akses 7 peran (ADP-P1)", () => {
         canManageAdmin: false,
         canRestoreBackup: false,
         canOverrideTodaySchedule: false,
+        canManageWaHolds: false,
       },
     };
 

@@ -55,14 +55,16 @@ In `.github/workflows/deploy.yml`, two Worker environment variables currently re
 | `CLOUDFLARE_ACCOUNT_ID` | `R2_ACCOUNT_ID`            | Add/rename secret to `CLOUDFLARE_ACCOUNT_ID` and update `deploy.yml` in a follow-up PR |
 | `FIREBASE_PROJECT_ID`   | `VITE_FIREBASE_PROJECT_ID` | Keep as shared fallback or add a dedicated `FIREBASE_PROJECT_ID` secret if desired     |
 
+`FONNTE_API_TOKEN` (optional, D-106) is passed through `.github/workflows/deploy.yml`, `scripts/deploy-cf.mjs`, and `scripts/sync-cf-secrets.mjs` only when non-empty. It is intentionally omitted from `cloudflare.config.ts` required bindings so deploys still succeed before the school enables parent WhatsApp notices. Never store `FONNTE_API_TOKEN` in Git, Firestore, or frontend bundles.
+
 Do not rename GitHub secrets inside an automated PR without updating the workflow and verifying the secret exists first.
 
 ## Scheduled triggers
 
 Defined in `cloudflare.config.ts`:
 
-| Cron (UTC)       | School time (Asia/Jakarta)     | Action                                                                    |
-| ---------------- | ------------------------------ | ------------------------------------------------------------------------- |
-| `*/5 0-10 * * *` | Every 5 min, 07:00–17:55       | Finalize closed arrival windows (`auto_alfa`, approved leaves, `isFinal`) |
-| `0 10 * * *`     | Every day at 17:00             | Write `attendanceSummaries/{date}` (ABS-30)                               |
-| `0 15 28-31 * *` | Last day of the month at 22:00 | Create monthly backup in R2 `backups/`                                    |
+| Cron (UTC)       | School time (Asia/Jakarta)     | Action                                                                                                    |
+| ---------------- | ------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `*/5 0-10 * * *` | Every 5 min, 07:00–17:55       | Finalize closed arrival windows (`auto_alfa`, leaves, `isFinal`), evaluate `BR-WA-05`, dispatch WA outbox |
+| `0 10 * * *`     | Every day at 17:00             | Write `attendanceSummaries/{date}` (ABS-30)                                                               |
+| `0 15 28-31 * *` | Last day of the month at 22:00 | Create monthly backup in R2 `backups/`                                                                    |

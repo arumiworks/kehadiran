@@ -8,6 +8,7 @@ const ALLOWED_SECRET_KEYS = [
   "FIREBASE_PROJECT_ID",
   "FIREBASE_WEB_API_KEY",
   "SESSION_SECRET",
+  "FONNTE_API_TOKEN",
 ];
 
 const WORKER_NAME = process.env.CF_WORKER_NAME?.trim() || "spensada-kehadiran";

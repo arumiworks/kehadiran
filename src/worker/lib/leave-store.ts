@@ -55,6 +55,7 @@ import {
   resolvePagedListLimit,
 } from "./student-store.ts";
 import { hydrateStudentRecord } from "./students.ts";
+import { enqueueLeaveApprovedWaNotice } from "./whatsapp-store.ts";
 
 const DEFAULT_LEAVE_LIMIT = 25;
 const MAX_LEAVE_LIMIT = 200;
@@ -734,6 +735,22 @@ export async function createSingleLeave(options: {
       actor: options.actor,
       now,
     });
+    if (settings.waEnabled && student.parentWhatsapp) {
+      try {
+        await enqueueLeaveApprovedWaNotice({
+          firestore: options.firestore,
+          settings,
+          student,
+          leave: record,
+          now,
+        });
+      } catch (error) {
+        console.error(
+          "Gagal memasukkan notifikasi izin ke antrean.",
+          error instanceof Error ? error.message : "unknown",
+        );
+      }
+    }
   }
 
   await writeActivityLog(options.firestore, {
@@ -1014,6 +1031,31 @@ export async function createBulkDispensasi(options: {
         }),
       ),
     );
+    if (settings.waEnabled) {
+      const studentById = new Map(targetStudents.map((student) => [student.id, student]));
+      await Promise.all(
+        createdRecords.map(async (record) => {
+          const student = studentById.get(record.studentId);
+          if (!student?.parentWhatsapp) {
+            return;
+          }
+          try {
+            await enqueueLeaveApprovedWaNotice({
+              firestore: options.firestore,
+              settings,
+              student,
+              leave: record,
+              now,
+            });
+          } catch (error) {
+            console.error(
+              "Gagal memasukkan notifikasi dispensasi ke antrean.",
+              error instanceof Error ? error.message : "unknown",
+            );
+          }
+        }),
+      );
+    }
   }
 
   await writeActivityLog(options.firestore, {
@@ -1152,6 +1194,30 @@ export async function verifyLeaveRequest(options: {
             actor: options.actor,
             now: options.now,
           });
+          if (settings.waEnabled) {
+            try {
+              const studentSnap = await options.firestore.getDocument<Partial<StudentRecord>>(
+                `students/${txResult.data.studentId}`,
+              );
+              if (studentSnap.exists && studentSnap.data) {
+                const student = hydrateStudentRecord(txResult.data.studentId, studentSnap.data);
+                if (student.parentWhatsapp) {
+                  await enqueueLeaveApprovedWaNotice({
+                    firestore: options.firestore,
+                    settings,
+                    student,
+                    leave: txResult.data,
+                    now: options.now,
+                  });
+                }
+              }
+            } catch (error) {
+              console.error(
+                "Gagal memasukkan notifikasi verifikasi izin ke antrean.",
+                error instanceof Error ? error.message : "unknown",
+              );
+            }
+          }
         }
         await writeActivityLog(options.firestore, {
           action: "leave_verified",
@@ -1367,6 +1433,34 @@ export async function updateLeaveDecision(options: {
           actor: options.actor,
           now: options.now,
         });
+        if (
+          options.input.action === "approve" &&
+          txResult.data.status === "approved" &&
+          settings.waEnabled
+        ) {
+          try {
+            const studentSnap = await options.firestore.getDocument<Partial<StudentRecord>>(
+              `students/${txResult.data.studentId}`,
+            );
+            if (studentSnap.exists && studentSnap.data) {
+              const student = hydrateStudentRecord(txResult.data.studentId, studentSnap.data);
+              if (student.parentWhatsapp) {
+                await enqueueLeaveApprovedWaNotice({
+                  firestore: options.firestore,
+                  settings,
+                  student,
+                  leave: txResult.data,
+                  now: options.now,
+                });
+              }
+            }
+          } catch (error) {
+            console.error(
+              "Gagal memasukkan notifikasi perubahan keputusan izin ke antrean.",
+              error instanceof Error ? error.message : "unknown",
+            );
+          }
+        }
         await writeActivityLog(options.firestore, {
           action: "leave_decision_updated",
           actorUid: options.actor.uid,

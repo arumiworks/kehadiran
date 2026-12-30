@@ -8,6 +8,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { WaHoldBanner } from "@/components/wa-hold-banner";
 import { hasAnyRole, type MePayload } from "@/lib/auth";
 import { DashboardSection } from "./dashboard/dashboard-section";
 
@@ -95,6 +96,8 @@ export function HomePage({ session }: HomePageProps) {
       >
         {school.schoolName}, tahun ajaran {school.academicYear}
       </PageHeader>
+
+      <WaHoldBanner session={session} />
 
       <DashboardSection session={session} />
 

@@ -1362,6 +1362,9 @@ describe("Auth, RBAC, Admin API & R2 Assets integration", () => {
         privacyNoticeText: DEFAULT_PRIVACY_NOTICE_TEXT,
         retentionPolicyStatus: "hold_until_policy",
         publicRecapEnabled: true,
+        waEnabled: false,
+        waDelayMinutes: 60,
+        waArrivalFloorPercent: 50,
       },
     });
 

@@ -10,6 +10,7 @@ import {
 } from "./backup-store.ts";
 import type { WorkerEnvInput } from "./env.ts";
 import { formatSchoolDateKey, loadSchoolSettings } from "./school-data.ts";
+import { dispatchPendingWaOutbox, evaluateAndQueueAbsentNotices } from "./whatsapp-store.ts";
 
 /**
  * D-118 (retentionPolicyStatus = "hold_until_policy"):
@@ -37,6 +38,18 @@ export async function handleScheduledBackup(
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown";
       console.error("Finalisasi penutupan sesi masuk gagal diselesaikan.", message);
+    }
+    try {
+      await evaluateAndQueueAbsentNotices({ firestore, now });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown";
+      console.error("Evaluasi notifikasi tidak hadir WhatsApp gagal diselesaikan.", message);
+    }
+    try {
+      await dispatchPendingWaOutbox({ firestore, env, now });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown";
+      console.error("Pengiriman antrean WhatsApp gagal diselesaikan.", message);
     }
     return;
   }

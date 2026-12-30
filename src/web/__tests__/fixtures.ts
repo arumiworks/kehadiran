@@ -39,6 +39,14 @@ import {
   type StaffProfile,
 } from "@shared/schemas";
 import type { ClassSummary, StudentListResponse, StudentRecord } from "@shared/students";
+import {
+  DEFAULT_WA_TEMPLATES,
+  WA_EVENT_TYPES,
+  type WaHoldTodayResponse,
+  type WaOutboxListResponse,
+  type WaSettings,
+  type WaTemplateRecord,
+} from "@shared/whatsapp";
 import type { MePayload } from "@/lib/auth";
 
 /** Every name, NISN, and number here is invented. */
@@ -963,6 +971,37 @@ export const API_RESPONSES: Record<string, unknown> = {
     backupCounts,
     warning: "Data sekolah sekarang diganti dengan isi cadangan.",
   } satisfies BackupRestorePreview,
+  "/api/wa/holds/today": {
+    dateKey: TODAY,
+    hold: null,
+    waArrivalFloorPercent: 50,
+  } satisfies WaHoldTodayResponse,
+  "/api/admin/wa/settings": {
+    settings: {
+      waEnabled: false,
+      waDelayMinutes: 60,
+      waArrivalFloorPercent: 50,
+      hasFonnteToken: true,
+    } satisfies WaSettings,
+  },
+  "/api/admin/wa/templates": {
+    templates: WA_EVENT_TYPES.map(
+      (eventType): WaTemplateRecord => ({
+        eventType,
+        enabled: DEFAULT_WA_TEMPLATES[eventType].enabled,
+        body: DEFAULT_WA_TEMPLATES[eventType].body,
+        updatedBy: null,
+        updatedByName: null,
+        updatedAt: null,
+      }),
+    ),
+  },
+  "/api/admin/wa/outbox": {
+    items: [],
+    nextCursor: null,
+    totalCount: 0,
+    counts: { pending: 0, sent: 0, failed: 0, cancelled: 0 },
+  } satisfies WaOutboxListResponse,
 };
 
 export function session(roles: StaffRole[]): MePayload {
