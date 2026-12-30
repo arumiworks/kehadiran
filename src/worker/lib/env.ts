@@ -10,6 +10,7 @@ const WorkerSecretEnvSchema = z.object({
   FIREBASE_PROJECT_ID: z.preprocess((value) => sanitizeEnvString(value), z.string().optional()),
   FIREBASE_WEB_API_KEY: z.preprocess((value) => sanitizeEnvString(value), z.string().optional()),
   SESSION_SECRET: z.string().trim().optional(),
+  FONNTE_API_TOKEN: z.preprocess((value) => sanitizeEnvString(value), z.string().optional()),
   FIRESTORE_EMULATOR_HOST: z.string().trim().optional(),
   FIREBASE_AUTH_EMULATOR_HOST: z.string().trim().optional(),
 });
@@ -29,12 +30,15 @@ export interface ResolvedWorkerEnv {
   firebaseServiceAccount?: FirebaseServiceAccount;
   firebaseWebApiKey?: string;
   sessionSecret?: string;
+  fonnteApiToken?: string;
+  hasFonnteToken: boolean;
   firestoreEmulatorHost?: string;
   firebaseAuthEmulatorHost?: string;
 }
 
 export type WorkerEnvInput = Partial<Cloudflare.Env> & {
   STORAGE?: R2Bucket;
+  FONNTE_API_TOKEN?: string;
   FIRESTORE_EMULATOR_HOST?: string;
   FIREBASE_AUTH_EMULATOR_HOST?: string;
 };
@@ -48,6 +52,7 @@ export function inspectWorkerEnv(env: WorkerEnvInput): ResolvedWorkerEnv {
     FIREBASE_PROJECT_ID: env.FIREBASE_PROJECT_ID,
     FIREBASE_WEB_API_KEY: env.FIREBASE_WEB_API_KEY,
     SESSION_SECRET: env.SESSION_SECRET,
+    FONNTE_API_TOKEN: env.FONNTE_API_TOKEN,
     FIRESTORE_EMULATOR_HOST: env.FIRESTORE_EMULATOR_HOST,
     FIREBASE_AUTH_EMULATOR_HOST: env.FIREBASE_AUTH_EMULATOR_HOST,
   });
@@ -62,6 +67,7 @@ export function inspectWorkerEnv(env: WorkerEnvInput): ResolvedWorkerEnv {
   );
   const sessionSecret =
     parsed.SESSION_SECRET && parsed.SESSION_SECRET.length >= 32 ? parsed.SESSION_SECRET : undefined;
+  const fonnteApiToken = parsed.FONNTE_API_TOKEN || undefined;
 
   return {
     firebaseProjectId,
@@ -69,6 +75,8 @@ export function inspectWorkerEnv(env: WorkerEnvInput): ResolvedWorkerEnv {
     firebaseServiceAccount: serviceAccountResult.data,
     firebaseWebApiKey: parsed.FIREBASE_WEB_API_KEY || undefined,
     sessionSecret,
+    fonnteApiToken,
+    hasFonnteToken: Boolean(fonnteApiToken),
     firestoreEmulatorHost: parsed.FIRESTORE_EMULATOR_HOST || undefined,
     firebaseAuthEmulatorHost: parsed.FIREBASE_AUTH_EMULATOR_HOST || undefined,
     checks: {

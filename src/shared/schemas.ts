@@ -116,6 +116,9 @@ export const SchoolSettingsSchema = z.object({
     .optional(),
   retentionPolicyStatus: RetentionPolicyStatusSchema.optional(),
   publicRecapEnabled: z.boolean().optional(),
+  waEnabled: z.boolean().optional(),
+  waDelayMinutes: z.number().int().min(15).max(240).optional(),
+  waArrivalFloorPercent: z.number().int().min(10).max(90).optional(),
 });
 export type SchoolSettings = z.infer<typeof SchoolSettingsSchema>;
 
@@ -133,6 +136,9 @@ export const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
   privacyNoticeText: DEFAULT_PRIVACY_NOTICE_TEXT,
   retentionPolicyStatus: "hold_until_policy",
   publicRecapEnabled: true,
+  waEnabled: false,
+  waDelayMinutes: 60,
+  waArrivalFloorPercent: 50,
 };
 
 export const UpdateSchoolSettingsSchema = z.object({
@@ -164,6 +170,9 @@ export const UpdateSchoolSettingsSchema = z.object({
     .optional(),
   retentionPolicyStatus: RetentionPolicyStatusSchema.optional(),
   publicRecapEnabled: z.boolean().optional(),
+  waEnabled: z.boolean().optional(),
+  waDelayMinutes: z.number().int().min(15).max(240).optional(),
+  waArrivalFloorPercent: z.number().int().min(10).max(90).optional(),
 });
 export type UpdateSchoolSettingsInput = z.infer<typeof UpdateSchoolSettingsSchema>;
 

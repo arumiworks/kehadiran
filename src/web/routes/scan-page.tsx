@@ -32,6 +32,7 @@ import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { WaHoldBanner } from "@/components/wa-hold-banner";
 import { apiClient, readApiErrorMessage } from "@/lib/api";
 import type { MePayload } from "@/lib/auth";
 import {
@@ -1134,6 +1135,8 @@ export function ScanPage({ session }: { session: MePayload }) {
           ? ` Sesi scan pukul ${formatTimeDot(today.openScanTime)} sampai ${formatTimeDot(today.closeScanTime)}.`
           : ""}
       </PageHeader>
+
+      <WaHoldBanner session={session} />
 
       {!today.isSchoolDay ? (
         <div className="space-y-4">

@@ -65,6 +65,7 @@ import {
 } from "./firestore.ts";
 import { loadSchoolSettings, loadStaffHomeroomAssignments } from "./school-data.ts";
 import { hydrateStudentRecord } from "./students.ts";
+import { enqueueArrivalWaNotice } from "./whatsapp-store.ts";
 
 const JS_DAY_TO_WEEKDAY: readonly Weekday[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const MAX_ATTENDANCE_TX_ATTEMPTS = 4;
@@ -517,16 +518,22 @@ export async function recordDailyArrival(
 
   for (let attempt = 1; attempt <= MAX_ATTENDANCE_TX_ATTEMPTS; attempt += 1) {
     try {
-      return await firestore.runTransaction<RecordDailyArrivalOutcome>(async (tx) => {
+      const txResult = await firestore.runTransaction<{
+        outcome: RecordDailyArrivalOutcome;
+        student: StudentRecord | null;
+      }>(async (tx) => {
         const indexSnap = await tx.get<Partial<StudentNisnIndexDoc>>(`studentNisns/${nisn}`);
         if (!indexSnap.exists || !indexSnap.data?.studentId) {
           return {
-            kind: "rejected",
-            httpStatus: 404,
-            error: {
-              code: "STUDENT_NOT_FOUND",
-              message: "NISN siswa tidak terdaftar.",
+            outcome: {
+              kind: "rejected",
+              httpStatus: 404,
+              error: {
+                code: "STUDENT_NOT_FOUND",
+                message: "NISN siswa tidak terdaftar.",
+              },
             },
+            student: null,
           };
         }
 
@@ -541,24 +548,30 @@ export async function recordDailyArrival(
 
         if (!studentSnap.exists || !studentSnap.data) {
           return {
-            kind: "rejected",
-            httpStatus: 404,
-            error: {
-              code: "STUDENT_NOT_FOUND",
-              message: "NISN siswa tidak terdaftar.",
+            outcome: {
+              kind: "rejected",
+              httpStatus: 404,
+              error: {
+                code: "STUDENT_NOT_FOUND",
+                message: "NISN siswa tidak terdaftar.",
+              },
             },
+            student: null,
           };
         }
 
         const student = hydrateStudentRecord(studentId, studentSnap.data);
         if (!student.active) {
           return {
-            kind: "rejected",
-            httpStatus: 422,
-            error: {
-              code: "STUDENT_INACTIVE",
-              message: "Siswa berstatus nonaktif dan tidak dapat dicatat kehadirannya.",
+            outcome: {
+              kind: "rejected",
+              httpStatus: 422,
+              error: {
+                code: "STUDENT_INACTIVE",
+                message: "Siswa berstatus nonaktif dan tidak dapat dicatat kehadirannya.",
+              },
             },
+            student: null,
           };
         }
 
@@ -579,12 +592,15 @@ export async function recordDailyArrival(
           });
           if (!studentWindowCheck.ok) {
             return {
-              kind: "rejected",
-              httpStatus: 422,
-              error: {
-                code: studentWindowCheck.code,
-                message: studentWindowCheck.message,
+              outcome: {
+                kind: "rejected",
+                httpStatus: 422,
+                error: {
+                  code: studentWindowCheck.code,
+                  message: studentWindowCheck.message,
+                },
               },
+              student: null,
             };
           }
         }
@@ -607,12 +623,15 @@ export async function recordDailyArrival(
         if ((facts.correction || facts.legacyAbsenceStatus) && !approvedLeaveFact) {
           if (existing) {
             return {
-              kind: "already_recorded",
-              httpStatus: 200,
-              payload: {
-                outcome: "already_recorded",
-                entry: existing,
+              outcome: {
+                kind: "already_recorded",
+                httpStatus: 200,
+                payload: {
+                  outcome: "already_recorded",
+                  entry: existing,
+                },
               },
+              student: null,
             };
           }
         }
@@ -630,12 +649,15 @@ export async function recordDailyArrival(
 
         if (existing && alreadyHasArrival) {
           return {
-            kind: "already_recorded",
-            httpStatus: 200,
-            payload: {
-              outcome: "already_recorded",
-              entry: existing,
+            outcome: {
+              kind: "already_recorded",
+              httpStatus: 200,
+              payload: {
+                outcome: "already_recorded",
+                entry: existing,
+              },
             },
+            student: null,
           };
         }
 
@@ -685,12 +707,15 @@ export async function recordDailyArrival(
 
         if (materialized.kind !== "write") {
           return {
-            kind: "rejected",
-            httpStatus: 422,
-            error: {
-              code: "NOT_SCHOOL_DAY",
-              message: "Hari ini bukan hari sekolah.",
+            outcome: {
+              kind: "rejected",
+              httpStatus: 422,
+              error: {
+                code: "NOT_SCHOOL_DAY",
+                message: "Hari ini bukan hari sekolah.",
+              },
             },
+            student: null,
           };
         }
 
@@ -729,14 +754,36 @@ export async function recordDailyArrival(
         }
 
         return {
-          kind: "recorded",
-          httpStatus: 201,
-          payload: {
-            outcome: "recorded",
-            entry: nextEntry,
+          outcome: {
+            kind: "recorded",
+            httpStatus: 201,
+            payload: {
+              outcome: "recorded",
+              entry: nextEntry,
+            },
           },
+          student,
         };
       });
+
+      if (txResult.outcome.kind === "recorded" && settings.waEnabled && txResult.student) {
+        try {
+          await enqueueArrivalWaNotice({
+            firestore,
+            settings,
+            student: txResult.student,
+            entry: txResult.outcome.payload.entry,
+            now: params.now,
+          });
+        } catch (error) {
+          console.error(
+            "Gagal memasukkan notifikasi kedatangan ke antrean.",
+            error instanceof Error ? error.message : "unknown",
+          );
+        }
+      }
+
+      return txResult.outcome;
     } catch (error) {
       if (error instanceof FirestoreConflictError && attempt < MAX_ATTENDANCE_TX_ATTEMPTS) {
         continue;

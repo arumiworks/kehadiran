@@ -15,7 +15,7 @@ A homeroom teacher views and corrects their class records. TU and the headmaster
 - **QR and export:** `barcode-detector` (`zxing-wasm`), `qrcode`, lazy `exceljs`, lazy `fflate` for bulk photo `.zip` extraction, `jspdf` plus `jspdf-autotable`, and canvas JPEG.
 - **Repository tooling:** `pnpm`, Biome, Vitest, and GitHub Actions. Node.js `>=26.0.0`.
 
-Daily attendance summaries run at 17:00 Asia/Jakarta (`0 10 * * *`). Automatic backup runs on the last day of each month at 22:00 Asia/Jakarta (`0 15 28-31 * *`). Admin can also create a backup immediately. Backups are kept for 1,095 days. Admin can restore a stored backup after a safety backup and by typing the school name.
+Arrival-close finalization, absent-notice guard evaluation (`BR-WA-05`), and Fonnte WhatsApp outbox dispatch run every 5 minutes from 07:00–17:55 Asia/Jakarta (`*/5 0-10 * * *`). Daily attendance summaries run at 17:00 Asia/Jakarta (`0 10 * * *`). Automatic backup runs on the last day of each month at 22:00 Asia/Jakarta (`0 15 28-31 * *`). Admin can also create a backup immediately. Backups are kept for 1,095 days. Admin can restore a stored backup after a safety backup and by typing the school name.
 
 ## Run locally
 
@@ -54,7 +54,7 @@ Use Node.js `>=26.0.0` and `pnpm >=12.0.0`. On Windows, enable symlinks before c
 
 ## GitHub and Cloudflare secrets
 
-These 13 secrets are stored in GitHub repository secrets for `arumiworks/kehadiran` and are wired in `.github/workflows/deploy.yml`:
+These 13 required secrets (plus 1 optional `FONNTE_API_TOKEN` secret) are stored in GitHub repository secrets for `arumiworks/kehadiran` and are wired in `.github/workflows/deploy.yml`:
 
 | Secret                                                                                                   | Location                        | Purpose                                                                                                                |
 | -------------------------------------------------------------------------------------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -64,6 +64,7 @@ These 13 secrets are stored in GitHub repository secrets for `arumiworks/kehadir
 | `FIREBASE_SERVICE_ACCOUNT_JSON`                                                                          | GitHub secret and Worker secret | Firestore REST service-account credentials                                                                             |
 | `FIREBASE_WEB_API_KEY`                                                                                   | GitHub secret and Worker secret | Username and password sign-in through Firebase Identity Toolkit                                                        |
 | `SESSION_SECRET`                                                                                         | GitHub secret and Worker secret | Random secret of at least 32 characters for session and CSRF signing                                                   |
+| `FONNTE_API_TOKEN` (optional)                                                                            | GitHub secret and Worker secret | Fonnte WhatsApp API token (D-106); synced only when non-empty and never required to deploy                             |
 | `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` | GitHub secret, Vite build       | Firebase Web SDK config for Sign in with Google. `VITE_FIREBASE_PROJECT_ID` is also the `FIREBASE_PROJECT_ID` fallback |
 | `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`                                                | GitHub secret                   | S3-compatible R2 credentials for external tooling                                                                      |
 

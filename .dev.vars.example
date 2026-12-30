@@ -10,3 +10,6 @@ FIREBASE_WEB_API_KEY=
 
 # Random secret of at least 32 characters for session and CSRF signing (for example openssl rand -hex 32)
 SESSION_SECRET=
+
+# Optional: Fonnte WhatsApp API token (D-106; Worker secret only)
+FONNTE_API_TOKEN=

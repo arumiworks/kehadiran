@@ -74,6 +74,7 @@ export const ROLE_CAPABILITY_GROUPS = {
   manageAdmin: ["admin"] as const satisfies readonly StaffRole[],
   restoreBackup: ["admin"] as const satisfies readonly StaffRole[],
   overrideTodaySchedule: ["admin", "duty_teacher"] as const satisfies readonly StaffRole[],
+  manageWaHolds: ["admin", "duty_teacher"] as const satisfies readonly StaffRole[],
 } as const;
 
 export function hasAnyStaffRole(
@@ -139,6 +140,10 @@ export function canOverrideTodayScheduleByRole(roles: readonly StaffRole[]): boo
   return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.overrideTodaySchedule);
 }
 
+export function canManageWaHoldsByRole(roles: readonly StaffRole[]): boolean {
+  return hasAnyStaffRole(roles, ROLE_CAPABILITY_GROUPS.manageWaHolds);
+}
+
 export interface RoleCapabilities {
   canScan: boolean;
   canViewAttendance: boolean;
@@ -154,6 +159,7 @@ export interface RoleCapabilities {
   canManageAdmin: boolean;
   canRestoreBackup: boolean;
   canOverrideTodaySchedule: boolean;
+  canManageWaHolds: boolean;
 }
 
 export function getRoleCapabilities(roles: readonly StaffRole[]): RoleCapabilities {
@@ -172,6 +178,7 @@ export function getRoleCapabilities(roles: readonly StaffRole[]): RoleCapabiliti
     canManageAdmin: canManageAdminByRole(roles),
     canRestoreBackup: canRestoreBackupByRole(roles),
     canOverrideTodaySchedule: canOverrideTodayScheduleByRole(roles),
+    canManageWaHolds: canManageWaHoldsByRole(roles),
   };
 }
 
@@ -418,6 +425,9 @@ export const BackupCountsSchema = z.object({
   announcements: z.number().int().nonnegative().optional(),
   subjects: z.number().int().nonnegative().optional(),
   classSchedules: z.number().int().nonnegative().optional(),
+  waTemplates: z.number().int().nonnegative().optional(),
+  waOutbox: z.number().int().nonnegative().optional(),
+  waHolds: z.number().int().nonnegative().optional(),
   attendanceEntries: z.number().int().nonnegative(),
   attendanceChanges: z.number().int().nonnegative(),
   photos: z.number().int().nonnegative().optional(),

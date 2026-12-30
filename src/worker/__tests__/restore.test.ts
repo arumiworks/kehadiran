@@ -2336,4 +2336,260 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
     expect(docs.has("classSchedules/2026-2027_7a")).toBe(false);
     expect(readDoc<SchoolSettings>("settings/school")?.publicRecapEnabled).toBe(true);
   });
+
+  it("backs up and restores waTemplates, waOutbox, waHolds, and WA settings (ADP-P7)", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    putDoc("settings/school", {
+      ...DEFAULT_SCHOOL_SETTINGS,
+      schoolName: SCHOOL_NAME,
+      waEnabled: true,
+      waDelayMinutes: 90,
+      waArrivalFloorPercent: 65,
+    });
+    putDoc("waTemplates/scan_masuk", {
+      eventType: "scan_masuk",
+      enabled: true,
+      body: "Halo orang tua {nama} ({kelas}), tiba pukul {jam} WIB.",
+      updatedBy: "staff-admin-rina",
+      updatedByName: "Rina Kusuma, S.Pd.",
+      updatedAt: "2026-08-01T00:00:00.000Z",
+    });
+    putDoc("waOutbox/scan_masuk__stu-aisyah__2026-08-18", {
+      id: "scan_masuk__stu-aisyah__2026-08-18",
+      idempotencyKey: "scan_masuk:stu-aisyah:2026-08-18",
+      studentId: "stu-aisyah",
+      studentName: "Aisyah Putri Ramadhani",
+      className: "7A",
+      dateKey: "2026-08-18",
+      eventType: "scan_masuk",
+      sourceType: "qr_scan",
+      sourceId: "stu-aisyah",
+      recipientPhone: "6281234567890",
+      messageBody: "Halo orang tua Aisyah Putri Ramadhani (7A), tiba pukul 06.50 WIB.",
+      status: "sent",
+      attempts: 1,
+      nextAttemptAt: null,
+      sentAt: "2026-08-17T23:50:10.000Z",
+      providerMessageId: "fonnte-123",
+      lastError: null,
+      createdAt: "2026-08-17T23:50:00.000Z",
+      updatedAt: "2026-08-17T23:50:10.000Z",
+    });
+    putDoc("waHolds/2026-08-18_tidak_hadir", {
+      id: "2026-08-18_tidak_hadir",
+      dateKey: "2026-08-18",
+      eventType: "tidak_hadir",
+      reason: "unsynced_scanner",
+      recordedPercent: 40,
+      recordedArrivals: 4,
+      requiredStudents: 10,
+      unsyncedSessions: 2,
+      floorPercent: 65,
+      status: "held",
+      decidedBy: null,
+      decidedByName: null,
+      decidedAt: null,
+      createdAt: "2026-08-18T03:00:00.000Z",
+      updatedAt: "2026-08-18T03:00:00.000Z",
+    });
+
+    const created = await createBackup(adminHeaders);
+    expect(created.backup.counts.waTemplates).toBe(1);
+    expect(created.backup.counts.waOutbox).toBe(1);
+    expect(created.backup.counts.waHolds).toBe(1);
+
+    putDoc("settings/school", {
+      ...DEFAULT_SCHOOL_SETTINGS,
+      schoolName: SCHOOL_NAME,
+      waEnabled: false,
+      waDelayMinutes: 60,
+      waArrivalFloorPercent: 50,
+    });
+    docs.delete("waTemplates/scan_masuk");
+    docs.delete("waOutbox/scan_masuk__stu-aisyah__2026-08-18");
+    docs.delete("waHolds/2026-08-18_tidak_hadir");
+
+    vi.setSystemTime(new Date("2026-12-26T15:28:00.000Z"));
+    const restoreRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restoreRes.status).toBe(200);
+    expect(readDoc<SchoolSettings>("settings/school")).toMatchObject({
+      waEnabled: true,
+      waDelayMinutes: 90,
+      waArrivalFloorPercent: 65,
+    });
+    expect(readDoc("waTemplates/scan_masuk")).toMatchObject({
+      eventType: "scan_masuk",
+      enabled: true,
+      body: "Halo orang tua {nama} ({kelas}), tiba pukul {jam} WIB.",
+    });
+    expect(readDoc("waOutbox/scan_masuk__stu-aisyah__2026-08-18")).toMatchObject({
+      id: "scan_masuk__stu-aisyah__2026-08-18",
+      status: "sent",
+      recipientPhone: "6281234567890",
+    });
+    expect(readDoc("waHolds/2026-08-18_tidak_hadir")).toMatchObject({
+      id: "2026-08-18_tidak_hadir",
+      reason: "unsynced_scanner",
+      unsyncedSessions: 2,
+      status: "held",
+    });
+  });
+
+  it("restores a pre-P7 legacy backup without waTemplates, waOutbox, waHolds, or WA settings fields", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    putDoc("waTemplates/tidak_hadir", {
+      eventType: "tidak_hadir",
+      enabled: true,
+      body: "Templat baru yang harus terhapus saat pemulihan.",
+      updatedBy: "staff-admin-rina",
+      updatedByName: "Rina Kusuma, S.Pd.",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+    });
+    putDoc("waOutbox/scan_masuk__stu-newer__2026-12-20", {
+      id: "scan_masuk__stu-newer__2026-12-20",
+      status: "pending",
+      dateKey: "2026-12-20",
+    });
+    putDoc("waHolds/2026-12-20_tidak_hadir", {
+      id: "2026-12-20_tidak_hadir",
+      dateKey: "2026-12-20",
+      eventType: "tidak_hadir",
+      status: "held",
+    });
+
+    const {
+      waEnabled: _omitWaEnabled,
+      waDelayMinutes: _omitWaDelay,
+      waArrivalFloorPercent: _omitWaFloor,
+      ...legacySchoolSettings
+    } = DEFAULT_SCHOOL_SETTINGS;
+
+    const legacyBackupId = "bulanan-2026-12";
+    const legacySnapshot = {
+      settings: {
+        school: {
+          ...legacySchoolSettings,
+          schoolName: SCHOOL_NAME,
+        },
+        bootstrap: { completed: true },
+      },
+      schoolDays: [],
+      schoolYears: [],
+      weeklySchedules: [],
+      specialSchedules: [],
+      todayScheduleOverrides: [],
+      leaveRequests: [],
+      leaveGroups: [],
+      attachmentAccessLogs: [],
+      activityLogs: [],
+      flaggedScans: [],
+      announcements: [],
+      subjects: [],
+      classSchedules: [],
+      staff: [
+        {
+          id: "staff-admin-rina",
+          uid: "staff-admin-rina",
+          name: "Rina Kusuma, S.Pd.",
+          username: "admin.rina",
+          allowedGoogleEmail: null,
+          hasPassword: true,
+          roles: ["admin"],
+          active: true,
+          createdAt: "2026-07-01T00:00:00.000Z",
+          updatedAt: "2026-07-01T00:00:00.000Z",
+        },
+      ],
+      staffUsernames: [{ id: "admin.rina", uid: "staff-admin-rina" }],
+      classes: [],
+      classAssignments: [],
+      students: [],
+      studentNisns: [],
+      staffGoogleEmails: [],
+      attendanceDays: [],
+    };
+    const legacyManifest = {
+      id: legacyBackupId,
+      createdAt: "2026-12-01T15:00:00.000Z",
+      schoolDate: "2026-12-01",
+      trigger: "scheduled",
+      actorUid: null,
+      actorName: null,
+      academicYear: "2026/2027",
+      schoolName: SCHOOL_NAME,
+      counts: {
+        staff: 1,
+        students: 0,
+        classes: 0,
+        classAssignments: 0,
+        holidays: 0,
+        schoolYears: 0,
+        weeklySchedules: 0,
+        specialSchedules: 0,
+        todayScheduleOverrides: 0,
+        leaveRequests: 0,
+        leaveGroups: 0,
+        attachmentAccessLogs: 0,
+        flaggedScans: 0,
+        announcements: 0,
+        subjects: 0,
+        classSchedules: 0,
+        attendanceEntries: 0,
+        attendanceChanges: 0,
+      },
+      files: [
+        { name: "manifest.json", contentType: "application/json; charset=utf-8", bytes: 100 },
+        { name: "snapshot.json", contentType: "application/json; charset=utf-8", bytes: 500 },
+      ],
+    };
+
+    r2Objects.set(`backups/${legacyBackupId}/manifest.json`, {
+      data: new TextEncoder().encode(JSON.stringify(legacyManifest)).buffer,
+      metadata: { contentType: "application/json; charset=utf-8" },
+    });
+    r2Objects.set(`backups/${legacyBackupId}/snapshot.json`, {
+      data: new TextEncoder().encode(JSON.stringify(legacySnapshot)).buffer,
+      metadata: { contentType: "application/json; charset=utf-8" },
+    });
+
+    vi.setSystemTime(new Date("2026-12-26T15:30:00.000Z"));
+    const restoreRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${legacyBackupId}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restoreRes.status).toBe(200);
+    expect(docs.has("waTemplates/tidak_hadir")).toBe(false);
+    expect(docs.has("waOutbox/scan_masuk__stu-newer__2026-12-20")).toBe(false);
+    expect(docs.has("waHolds/2026-12-20_tidak_hadir")).toBe(false);
+    expect(readDoc<SchoolSettings>("settings/school")).toMatchObject({
+      waEnabled: false,
+      waDelayMinutes: 60,
+      waArrivalFloorPercent: 50,
+    });
+  });
 });

@@ -9,6 +9,14 @@ import {
   type SchoolYearRecord,
   SchoolYearRecordSchema,
 } from "../../shared/schemas.ts";
+import {
+  WA_ARRIVAL_FLOOR_PERCENT_DEFAULT,
+  WA_ARRIVAL_FLOOR_PERCENT_MAX,
+  WA_ARRIVAL_FLOOR_PERCENT_MIN,
+  WA_DELAY_MINUTES_DEFAULT,
+  WA_DELAY_MINUTES_MAX,
+  WA_DELAY_MINUTES_MIN,
+} from "../../shared/whatsapp.ts";
 import type { StoredClassAssignmentDoc } from "./auth.ts";
 import type { FirestoreClient } from "./firestore.ts";
 
@@ -52,6 +60,21 @@ export function hydrateSchoolSettings(snap: {
     retentionPolicyStatus: "hold_until_policy",
     publicRecapEnabled:
       typeof snap.data.publicRecapEnabled === "boolean" ? snap.data.publicRecapEnabled : true,
+    waEnabled: typeof snap.data.waEnabled === "boolean" ? snap.data.waEnabled : false,
+    waDelayMinutes:
+      typeof snap.data.waDelayMinutes === "number" &&
+      Number.isInteger(snap.data.waDelayMinutes) &&
+      snap.data.waDelayMinutes >= WA_DELAY_MINUTES_MIN &&
+      snap.data.waDelayMinutes <= WA_DELAY_MINUTES_MAX
+        ? snap.data.waDelayMinutes
+        : WA_DELAY_MINUTES_DEFAULT,
+    waArrivalFloorPercent:
+      typeof snap.data.waArrivalFloorPercent === "number" &&
+      Number.isInteger(snap.data.waArrivalFloorPercent) &&
+      snap.data.waArrivalFloorPercent >= WA_ARRIVAL_FLOOR_PERCENT_MIN &&
+      snap.data.waArrivalFloorPercent <= WA_ARRIVAL_FLOOR_PERCENT_MAX
+        ? snap.data.waArrivalFloorPercent
+        : WA_ARRIVAL_FLOOR_PERCENT_DEFAULT,
   };
 
   const parsed = SchoolSettingsSchema.safeParse(merged);

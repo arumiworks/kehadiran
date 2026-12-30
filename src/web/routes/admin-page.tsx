@@ -10,6 +10,7 @@ import { ClassSchedulesTab } from "./admin/class-schedules-tab";
 import { SettingsTab } from "./admin/settings-tab";
 import { StaffTab } from "./admin/staff-tab";
 import { SubjectsTab } from "./admin/subjects-tab";
+import { WhatsappTab } from "./admin/whatsapp-tab";
 
 export const ADMIN_TABS = [
   "settings",
@@ -17,6 +18,7 @@ export const ADMIN_TABS = [
   "announcements",
   "subjects",
   "classSchedules",
+  "whatsapp",
   "backups",
   "activityLogs",
   "attachmentLogs",
@@ -48,6 +50,7 @@ export function AdminPage({ session, initialTab }: AdminPageProps) {
           <TabsTrigger value="announcements">Pengumuman</TabsTrigger>
           <TabsTrigger value="subjects">Mata pelajaran</TabsTrigger>
           <TabsTrigger value="classSchedules">Jadwal kelas</TabsTrigger>
+          <TabsTrigger value="whatsapp">Notifikasi WhatsApp</TabsTrigger>
           <TabsTrigger value="backups">Cadangan data</TabsTrigger>
           <TabsTrigger value="activityLogs">Log aktivitas</TabsTrigger>
           <TabsTrigger value="attachmentLogs">Log lampiran</TabsTrigger>
@@ -67,6 +70,9 @@ export function AdminPage({ session, initialTab }: AdminPageProps) {
         </TabsContent>
         <TabsContent value="classSchedules" className="pt-2">
           {activeTab === "classSchedules" ? <ClassSchedulesTab /> : null}
+        </TabsContent>
+        <TabsContent value="whatsapp" className="pt-2">
+          {activeTab === "whatsapp" ? <WhatsappTab timeZone={session.school.timezone} /> : null}
         </TabsContent>
         <TabsContent value="backups" className="pt-2">
           {activeTab === "backups" ? <BackupsTab timeZone={session.school.timezone} /> : null}

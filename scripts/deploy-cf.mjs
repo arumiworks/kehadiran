@@ -8,6 +8,7 @@ const WORKER_SECRET_KEYS = [
   "FIREBASE_PROJECT_ID",
   "FIREBASE_WEB_API_KEY",
   "SESSION_SECRET",
+  "FONNTE_API_TOKEN",
 ];
 
 const args = new Set(process.argv.slice(2));

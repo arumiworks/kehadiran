@@ -53,7 +53,7 @@ const BACKUP_PREFIX = "backups/";
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const SECRET_FIELD_PATTERN =
   /password|passwd|secret|token|credential|private[_-]?key|session|service[_-]?account/i;
-const KEPT_SNAPSHOT_FIELDS = new Set(["hasPassword"]);
+const KEPT_SNAPSHOT_FIELDS = new Set(["hasPassword", "unsyncedSessions"]);
 const STUDENT_PHOTO_PREFIX = "students/";
 
 export type BackupStorage = {
@@ -88,6 +88,9 @@ export type SchoolBackupSnapshot = {
   announcements: SnapshotDoc[];
   subjects: SnapshotDoc[];
   classSchedules: SnapshotDoc[];
+  waTemplates: SnapshotDoc[];
+  waOutbox: SnapshotDoc[];
+  waHolds: SnapshotDoc[];
   staff: SnapshotDoc[];
   staffUsernames: SnapshotDoc[];
   classes: SnapshotDoc[];
@@ -281,6 +284,9 @@ export async function collectSchoolBackupSnapshot(
     announcementRows,
     subjectRows,
     classScheduleRows,
+    waTemplateRows,
+    waOutboxRows,
+    waHoldRows,
     staffRows,
     usernameRows,
     classRows,
@@ -303,6 +309,9 @@ export async function collectSchoolBackupSnapshot(
     queryCollection<Record<string, unknown>>(firestore, "announcements"),
     queryCollection<Record<string, unknown>>(firestore, "subjects"),
     queryCollection<Record<string, unknown>>(firestore, "classSchedules"),
+    queryCollection<Record<string, unknown>>(firestore, "waTemplates"),
+    queryCollection<Record<string, unknown>>(firestore, "waOutbox"),
+    queryCollection<Record<string, unknown>>(firestore, "waHolds"),
     queryCollection<StoredStaffDoc>(firestore, "staff"),
     queryCollection<Record<string, unknown>>(firestore, "staffUsernames"),
     queryCollection<Partial<ClassRecord>>(firestore, "classes"),
@@ -418,6 +427,9 @@ export async function collectSchoolBackupSnapshot(
   const announcements = announcementRows.map((row) => toSnapshotDoc(row.id, row.data));
   const subjects = subjectRows.map((row) => toSnapshotDoc(row.id, row.data));
   const classSchedules = classScheduleRows.map((row) => toSnapshotDoc(row.id, row.data));
+  const waTemplates = waTemplateRows.map((row) => toSnapshotDoc(row.id, row.data));
+  const waOutbox = waOutboxRows.map((row) => toSnapshotDoc(row.id, row.data));
+  const waHolds = waHoldRows.map((row) => toSnapshotDoc(row.id, row.data));
   const staff = staffRows.map((row) =>
     toSnapshotDoc(row.id, {
       uid: row.data.uid ?? row.id,
@@ -495,6 +507,9 @@ export async function collectSchoolBackupSnapshot(
     announcements,
     subjects,
     classSchedules,
+    waTemplates,
+    waOutbox,
+    waHolds,
     staff,
     staffUsernames: usernameRows.map((row) => toSnapshotDoc(row.id, row.data)),
     classes,
@@ -534,6 +549,9 @@ export async function collectSchoolBackupSnapshot(
     announcements: announcements.length,
     subjects: subjects.length,
     classSchedules: classSchedules.length,
+    waTemplates: waTemplates.length,
+    waOutbox: waOutbox.length,
+    waHolds: waHolds.length,
     attendanceEntries,
     attendanceChanges,
   };

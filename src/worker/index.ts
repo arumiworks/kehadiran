@@ -19,6 +19,7 @@ import { reportsRoutes } from "./routes/reports.ts";
 import { scheduleRoutes } from "./routes/schedule.ts";
 import { classSchedulesRoutes } from "./routes/schedules.ts";
 import { studentsRoutes } from "./routes/students.ts";
+import { adminWhatsappRoutes, waHoldRoutes } from "./routes/whatsapp.ts";
 
 const app = new Hono<WorkerAppEnv>()
   .basePath("/api")
@@ -40,6 +41,7 @@ const app = new Hono<WorkerAppEnv>()
   .route("/schedule", scheduleRoutes)
   .route("/schedules", classSchedulesRoutes)
   .route("/admin/backups", backupsRoutes)
+  .route("/admin/wa", adminWhatsappRoutes)
   .route("/admin", adminRoutes)
   .route("/assets", assetsRoutes)
   .route("/classes", classesRoutes)
@@ -48,6 +50,7 @@ const app = new Hono<WorkerAppEnv>()
   .route("/leaves", leavesRoutes)
   .route("/reports", reportsRoutes)
   .route("/exports", exportsRoutes)
+  .route("/wa", waHoldRoutes)
   .notFound((context) => {
     return context.json({ message: "Rute API tidak tersedia." }, 404);
   })

@@ -59,6 +59,7 @@ import {
   loadStudentsForAcademicYear,
 } from "./student-store.ts";
 import { hydrateStudentRecord } from "./students.ts";
+import { enqueueArrivalWaNotice } from "./whatsapp-store.ts";
 
 const MAX_BATCH_TX_ATTEMPTS = 4;
 
@@ -344,14 +345,20 @@ async function processSingleBatchItem(params: {
 
   for (let attempt = 1; attempt <= MAX_BATCH_TX_ATTEMPTS; attempt += 1) {
     try {
-      const txResult = await firestore.runTransaction<BatchScanItemResult>(async (tx) => {
+      const txResult = await firestore.runTransaction<{
+        result: BatchScanItemResult;
+        student: StudentRecord | null;
+      }>(async (tx) => {
         const indexSnap = await tx.get<Partial<StudentNisnIndexDoc>>(`studentNisns/${item.nisn}`);
         if (!indexSnap.exists || !indexSnap.data?.studentId) {
           return {
-            clientId: item.clientId,
-            ok: false,
-            code: "STUDENT_NOT_FOUND",
-            message: "NISN siswa tidak terdaftar.",
+            result: {
+              clientId: item.clientId,
+              ok: false,
+              code: "STUDENT_NOT_FOUND",
+              message: "NISN siswa tidak terdaftar.",
+            },
+            student: null,
           };
         }
 
@@ -365,20 +372,26 @@ async function processSingleBatchItem(params: {
 
         if (!studentSnap.exists || !studentSnap.data) {
           return {
-            clientId: item.clientId,
-            ok: false,
-            code: "STUDENT_NOT_FOUND",
-            message: "NISN siswa tidak terdaftar.",
+            result: {
+              clientId: item.clientId,
+              ok: false,
+              code: "STUDENT_NOT_FOUND",
+              message: "NISN siswa tidak terdaftar.",
+            },
+            student: null,
           };
         }
 
         const student = hydrateStudentRecord(studentId, studentSnap.data);
         if (!student.active) {
           return {
-            clientId: item.clientId,
-            ok: false,
-            code: "STUDENT_INACTIVE",
-            message: "Siswa berstatus nonaktif dan tidak dapat dicatat kehadirannya.",
+            result: {
+              clientId: item.clientId,
+              ok: false,
+              code: "STUDENT_INACTIVE",
+              message: "Siswa berstatus nonaktif dan tidak dapat dicatat kehadirannya.",
+            },
+            student: null,
           };
         }
 
@@ -399,10 +412,13 @@ async function processSingleBatchItem(params: {
           });
           if (!studentWindowCheck.ok) {
             return {
-              clientId: item.clientId,
-              ok: false,
-              code: studentWindowCheck.code,
-              message: studentWindowCheck.message,
+              result: {
+                clientId: item.clientId,
+                ok: false,
+                code: studentWindowCheck.code,
+                message: studentWindowCheck.message,
+              },
+              student: null,
             };
           }
         }
@@ -429,20 +445,26 @@ async function processSingleBatchItem(params: {
         // BR-SCN-03: Idempotency by clientScanId.
         if (existing && facts.scanEvent?.clientScanId === item.clientId) {
           return {
-            clientId: item.clientId,
-            ok: true,
-            outcome: "already_recorded",
-            entry: existing,
+            result: {
+              clientId: item.clientId,
+              ok: true,
+              outcome: "already_recorded",
+              entry: existing,
+            },
+            student: null,
           };
         }
 
         // BR-STS-04: Active correction (including legacy pre-P4 excused/sick) wins over late offline scans when no approved leave dominates.
         if (existing && (facts.correction || facts.legacyAbsenceStatus) && !approvedLeaveFact) {
           return {
-            clientId: item.clientId,
-            ok: true,
-            outcome: "already_recorded",
-            entry: existing,
+            result: {
+              clientId: item.clientId,
+              ok: true,
+              outcome: "already_recorded",
+              entry: existing,
+            },
+            student: null,
           };
         }
 
@@ -450,10 +472,13 @@ async function processSingleBatchItem(params: {
         if (existing && item.source === "qr_scan" && facts.scanEvent) {
           if (!isEarlierTimestamp(scanClock.nowIso, existing.recordedAt)) {
             return {
-              clientId: item.clientId,
-              ok: true,
-              outcome: "already_recorded",
-              entry: existing,
+              result: {
+                clientId: item.clientId,
+                ok: true,
+                outcome: "already_recorded",
+                entry: existing,
+              },
+              student: null,
             };
           }
         }
@@ -465,10 +490,13 @@ async function processSingleBatchItem(params: {
         ) {
           if (!isEarlierTimestamp(scanClock.nowIso, existing.recordedAt)) {
             return {
-              clientId: item.clientId,
-              ok: true,
-              outcome: "already_recorded",
-              entry: existing,
+              result: {
+                clientId: item.clientId,
+                ok: true,
+                outcome: "already_recorded",
+                entry: existing,
+              },
+              student: null,
             };
           }
         }
@@ -523,10 +551,13 @@ async function processSingleBatchItem(params: {
 
         if (materialized.kind !== "write") {
           return {
-            clientId: item.clientId,
-            ok: false,
-            code: "NOT_SCHOOL_DAY",
-            message: "Hari ini bukan hari sekolah.",
+            result: {
+              clientId: item.clientId,
+              ok: false,
+              code: "NOT_SCHOOL_DAY",
+              message: "Hari ini bukan hari sekolah.",
+            },
+            student: null,
           };
         }
 
@@ -575,31 +606,34 @@ async function processSingleBatchItem(params: {
         }
 
         return {
-          clientId: item.clientId,
-          ok: true,
-          outcome: "recorded",
-          entry: updated,
+          result: {
+            clientId: item.clientId,
+            ok: true,
+            outcome: "recorded",
+            entry: updated,
+          },
+          student,
         };
       });
 
       if (
-        txResult.ok &&
-        txResult.outcome === "recorded" &&
+        txResult.result.ok &&
+        txResult.result.outcome === "recorded" &&
         item.source === "qr_scan" &&
         hasClockDrift
       ) {
         const flagId = sanitizeDocId(
-          `${serverClock.dateKey}_${txResult.entry.studentId}_${item.clientId}`,
+          `${serverClock.dateKey}_${txResult.result.entry.studentId}_${item.clientId}`,
         );
         const flagRecord: FlaggedScanRecord = {
           id: flagId,
           dateKey: serverClock.dateKey,
-          studentId: txResult.entry.studentId,
-          nisn: txResult.entry.nisn,
-          studentName: txResult.entry.studentName,
-          classId: txResult.entry.classId,
-          className: txResult.entry.className,
-          academicYear: txResult.entry.academicYear,
+          studentId: txResult.result.entry.studentId,
+          nisn: txResult.result.entry.nisn,
+          studentName: txResult.result.entry.studentName,
+          classId: txResult.result.entry.classId,
+          className: txResult.result.entry.className,
+          academicYear: txResult.result.entry.academicYear,
           arrivalTime: scanClock.timeHHmm,
           clientScanId: item.clientId,
           actorUid: actor.uid,
@@ -625,7 +659,29 @@ async function processSingleBatchItem(params: {
         );
       }
 
-      return txResult;
+      if (
+        settings.waEnabled &&
+        txResult.result.ok &&
+        txResult.result.outcome === "recorded" &&
+        txResult.student
+      ) {
+        try {
+          await enqueueArrivalWaNotice({
+            firestore,
+            settings,
+            student: txResult.student,
+            entry: txResult.result.entry,
+            now: new Date(serverNowMs),
+          });
+        } catch (error) {
+          console.error(
+            "Gagal memasukkan notifikasi kedatangan batch ke antrean.",
+            error instanceof Error ? error.message : "unknown",
+          );
+        }
+      }
+
+      return txResult.result;
     } catch (error) {
       if (error instanceof FirestoreConflictError && attempt < MAX_BATCH_TX_ATTEMPTS) {
         continue;

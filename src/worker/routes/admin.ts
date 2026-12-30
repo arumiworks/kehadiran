@@ -181,6 +181,15 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
           input.publicRecapEnabled !== undefined
             ? input.publicRecapEnabled
             : (current.publicRecapEnabled ?? true),
+        waEnabled: input.waEnabled !== undefined ? input.waEnabled : (current.waEnabled ?? false),
+        waDelayMinutes:
+          input.waDelayMinutes !== undefined
+            ? input.waDelayMinutes
+            : (current.waDelayMinutes ?? 60),
+        waArrivalFloorPercent:
+          input.waArrivalFloorPercent !== undefined
+            ? input.waArrivalFloorPercent
+            : (current.waArrivalFloorPercent ?? 50),
       };
 
       await firestore.setDocument("settings/school", updated as unknown as Record<string, unknown>);
