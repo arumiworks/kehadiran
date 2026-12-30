@@ -47,6 +47,9 @@ const RESTORE_COLLECTIONS = [
   "attachmentAccessLogs",
   "activityLogs",
   "flaggedScans",
+  "announcements",
+  "subjects",
+  "classSchedules",
   "staff",
   "staffUsernames",
   "staffGoogleEmails",
@@ -135,6 +138,9 @@ function parseSnapshot(raw: Partial<SchoolBackupSnapshot> | null): SchoolBackupS
     attachmentAccessLogs: asDocArray(raw.attachmentAccessLogs),
     activityLogs: asDocArray(raw.activityLogs),
     flaggedScans: asDocArray(raw.flaggedScans),
+    announcements: asDocArray(raw.announcements),
+    subjects: asDocArray(raw.subjects),
+    classSchedules: asDocArray(raw.classSchedules),
     staff: asDocArray(raw.staff),
     staffUsernames: asDocArray(raw.staffUsernames),
     classes: asDocArray(raw.classes),
@@ -175,6 +181,9 @@ function countsFromSnapshot(
     attachmentAccessLogs: snapshot.attachmentAccessLogs.length,
     leaveAttachments,
     flaggedScans: snapshot.flaggedScans.length,
+    announcements: snapshot.announcements.length,
+    subjects: snapshot.subjects.length,
+    classSchedules: snapshot.classSchedules.length,
     attendanceEntries,
     attendanceChanges,
     photos,
@@ -393,6 +402,27 @@ function collectSnapshotWrites(
     remember(`flaggedScans/${flagged.id}`, {
       ...stripSnapshotMeta(flagged),
       id: flagged.id,
+    });
+  }
+  for (const announcement of snapshot.announcements) {
+    remember(`announcements/${announcement.id}`, {
+      ...stripSnapshotMeta(announcement),
+      id: announcement.id,
+    });
+  }
+  for (const subject of snapshot.subjects) {
+    remember(`subjects/${subject.id}`, {
+      ...stripSnapshotMeta(subject),
+      id: subject.id,
+    });
+  }
+  for (const classSchedule of snapshot.classSchedules) {
+    remember(`classSchedules/${classSchedule.id}`, {
+      ...stripSnapshotMeta(classSchedule),
+      classId:
+        typeof classSchedule.classId === "string" && classSchedule.classId
+          ? classSchedule.classId
+          : classSchedule.id,
     });
   }
   for (const person of snapshot.staff) {

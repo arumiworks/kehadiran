@@ -17,6 +17,7 @@ Back to [Progress](../PROGRESS.md). Older session verification notes and full hi
 - **Local scan gate (PR #48):** The device now keeps a homeroom correction that already has an arrival time. Only an absence with no arrival time can be overridden. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 214/214 tests**, `pnpm visuals`, `vite build`).
 - **Backup and restore honesty (PR #49):** Snapshot `photoUpdatedAt` is cleared when the photo file was not copied. A missing backup photo cancels restore before school data changes; a failure after writes rolls back to the safety backup. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 214/214 tests**, `pnpm visuals`, `vite build`). Merged in PR #49.
 - **Export archive period (PR #50):** Homeroom class recap and class-report archives now follow assignment dates, including a range that overlaps the assignment. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 212/212 tests**, `pnpm visuals`, `vite build`). Merged in PR #50.
+- **Living docs:** Corrected the duplicated decision-index phrases, the README repo name, the docs-only classifier description, the changelog image notes, and the dashboard plan's chart library note. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 211/211 tests**, `pnpm visuals`, `vite build`).
 
 ## Detailed milestone records (ABS-15 through ABS-33)
 

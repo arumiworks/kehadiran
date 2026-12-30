@@ -85,6 +85,9 @@ export type SchoolBackupSnapshot = {
   attachmentAccessLogs: SnapshotDoc[];
   activityLogs: SnapshotDoc[];
   flaggedScans: SnapshotDoc[];
+  announcements: SnapshotDoc[];
+  subjects: SnapshotDoc[];
+  classSchedules: SnapshotDoc[];
   staff: SnapshotDoc[];
   staffUsernames: SnapshotDoc[];
   classes: SnapshotDoc[];
@@ -275,6 +278,9 @@ export async function collectSchoolBackupSnapshot(
     attachmentAccessLogRows,
     activityLogRows,
     flaggedScanRows,
+    announcementRows,
+    subjectRows,
+    classScheduleRows,
     staffRows,
     usernameRows,
     classRows,
@@ -294,6 +300,9 @@ export async function collectSchoolBackupSnapshot(
     queryCollection<Record<string, unknown>>(firestore, "attachmentAccessLogs"),
     queryCollection<Record<string, unknown>>(firestore, "activityLogs"),
     queryCollection<Record<string, unknown>>(firestore, "flaggedScans"),
+    queryCollection<Record<string, unknown>>(firestore, "announcements"),
+    queryCollection<Record<string, unknown>>(firestore, "subjects"),
+    queryCollection<Record<string, unknown>>(firestore, "classSchedules"),
     queryCollection<StoredStaffDoc>(firestore, "staff"),
     queryCollection<Record<string, unknown>>(firestore, "staffUsernames"),
     queryCollection<Partial<ClassRecord>>(firestore, "classes"),
@@ -406,6 +415,9 @@ export async function collectSchoolBackupSnapshot(
   );
   const activityLogs = activityLogRows.map((row) => toSnapshotDoc(row.id, row.data));
   const flaggedScans = flaggedScanRows.map((row) => toSnapshotDoc(row.id, row.data));
+  const announcements = announcementRows.map((row) => toSnapshotDoc(row.id, row.data));
+  const subjects = subjectRows.map((row) => toSnapshotDoc(row.id, row.data));
+  const classSchedules = classScheduleRows.map((row) => toSnapshotDoc(row.id, row.data));
   const staff = staffRows.map((row) =>
     toSnapshotDoc(row.id, {
       uid: row.data.uid ?? row.id,
@@ -480,6 +492,9 @@ export async function collectSchoolBackupSnapshot(
     attachmentAccessLogs,
     activityLogs,
     flaggedScans,
+    announcements,
+    subjects,
+    classSchedules,
     staff,
     staffUsernames: usernameRows.map((row) => toSnapshotDoc(row.id, row.data)),
     classes,
@@ -516,6 +531,9 @@ export async function collectSchoolBackupSnapshot(
     leaveGroups: leaveGroups.length,
     attachmentAccessLogs: attachmentAccessLogs.length,
     flaggedScans: flaggedScans.length,
+    announcements: announcements.length,
+    subjects: subjects.length,
+    classSchedules: classSchedules.length,
     attendanceEntries,
     attendanceChanges,
   };

@@ -13,6 +13,13 @@ import {
 import type { LeaveListResponse, LeaveOptionsResponse, LeaveRequestRecord } from "@shared/leaves";
 import type { ActivityLogListResponse, AttachmentAccessLogListResponse } from "@shared/logs";
 import type {
+  AnnouncementRecord,
+  PublicOverview,
+  PublicSchedulesResponse,
+  StaffClassSchedulesResponse,
+  SubjectRecord,
+} from "@shared/public-info";
+import type {
   AttendanceReportResponse,
   SemesterRecapResponse,
   StudentHistoryResponse,
@@ -652,7 +659,251 @@ const attachmentLogs: AttachmentAccessLogListResponse = {
   availableActors: [{ uid: "staff-admin", name: "Rina Kusuma, S.Pd." }],
 };
 
+const announcementsFixture: AnnouncementRecord[] = [
+  {
+    id: "ann-1",
+    title: "Upacara bendera Senin pagi",
+    body: "Seluruh siswa hadir paling lambat pukul 06.45.\n\nGunakan seragam lengkap dan topi sekolah.",
+    isPublished: true,
+    publishStartAt: "2026-07-01",
+    publishEndAt: "2026-07-31",
+    createdBy: "staff-admin",
+    createdByName: "Rina Kusuma, S.Pd.",
+    createdAt: STAMP,
+    updatedAt: STAMP,
+  },
+];
+
+const subjectsFixture: SubjectRecord[] = [
+  {
+    id: "sub-mtk",
+    code: "MTK",
+    name: "Matematika",
+    active: true,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+  },
+  {
+    id: "sub-bin",
+    code: "BIN",
+    name: "Bahasa Indonesia",
+    active: true,
+    createdAt: STAMP,
+    updatedAt: STAMP,
+  },
+];
+
+const staffClassSchedulesFixture: StaffClassSchedulesResponse = {
+  academicYear: ACADEMIC_YEAR,
+  classes: [
+    { classId: "2026-2027_7a", className: "7A", grade: 7 },
+    { classId: "2026-2027_7b", className: "7B", grade: 7 },
+  ],
+  selectedClassId: "2026-2027_7a",
+  schedule: {
+    classId: "2026-2027_7a",
+    className: "7A",
+    grade: 7,
+    schoolYear: ACADEMIC_YEAR,
+    slots: [
+      {
+        dayOfWeek: 1,
+        period: 1,
+        startTime: "07:00",
+        endTime: "07:40",
+        subjectId: "sub-mtk",
+        subjectCode: "MTK",
+        subjectName: "Matematika",
+        teacherName: "Ibu Sari",
+      },
+      {
+        dayOfWeek: 1,
+        period: 2,
+        startTime: "07:40",
+        endTime: "08:20",
+        subjectId: "sub-bin",
+        subjectCode: "BIN",
+        subjectName: "Bahasa Indonesia",
+        teacherName: "Pak Dodi",
+      },
+    ],
+    updatedBy: "staff-admin",
+    updatedAt: STAMP,
+  },
+  schedules: [
+    {
+      classId: "2026-2027_7a",
+      className: "7A",
+      grade: 7,
+      schoolYear: ACADEMIC_YEAR,
+      slots: [
+        {
+          dayOfWeek: 1,
+          period: 1,
+          startTime: "07:00",
+          endTime: "07:40",
+          subjectId: "sub-mtk",
+          subjectCode: "MTK",
+          subjectName: "Matematika",
+          teacherName: "Ibu Sari",
+        },
+      ],
+      updatedBy: "staff-admin",
+      updatedAt: STAMP,
+    },
+    {
+      classId: "2026-2027_7b",
+      className: "7B",
+      grade: 7,
+      schoolYear: ACADEMIC_YEAR,
+      slots: [],
+      updatedBy: "staff-admin",
+      updatedAt: STAMP,
+    },
+  ],
+};
+
+const publicSchedulesFixture: PublicSchedulesResponse = {
+  schoolName: DEFAULT_SCHOOL_SETTINGS.schoolName,
+  academicYear: ACADEMIC_YEAR,
+  selectedClassId: "2026-2027_7a",
+  classes: [
+    { classId: "2026-2027_7a", className: "7A", grade: 7 },
+    { classId: "2026-2027_7b", className: "7B", grade: 7 },
+  ],
+  schedule: {
+    classId: "2026-2027_7a",
+    className: "7A",
+    grade: 7,
+    schoolYear: ACADEMIC_YEAR,
+    slots: [
+      {
+        dayOfWeek: 1,
+        period: 1,
+        startTime: "07:00",
+        endTime: "07:40",
+        subjectCode: "MTK",
+        subjectName: "Matematika",
+        teacherName: "Ibu Sari",
+      },
+    ],
+    updatedAt: STAMP,
+  },
+  schedules: [
+    {
+      classId: "2026-2027_7a",
+      className: "7A",
+      grade: 7,
+      schoolYear: ACADEMIC_YEAR,
+      slots: [
+        {
+          dayOfWeek: 1,
+          period: 1,
+          startTime: "07:00",
+          endTime: "07:40",
+          subjectCode: "MTK",
+          subjectName: "Matematika",
+          teacherName: "Ibu Sari",
+        },
+      ],
+      updatedAt: STAMP,
+    },
+  ],
+};
+
+const publicOverviewFixture: PublicOverview = {
+  school: {
+    schoolName: DEFAULT_SCHOOL_SETTINGS.schoolName,
+    schoolAddress: "Jl. Raya Dawe No. 10",
+    schoolCity: "Kudus",
+    academicYear: ACADEMIC_YEAR,
+    timezone: "Asia/Jakarta",
+    logoSquareUrl: "/brand/logo-smp-1-dawe-square.png",
+    logoLandscapeUrl: "/brand/logo-prima-landscape.png",
+    privacyNoticeText: DEFAULT_PRIVACY_NOTICE_TEXT,
+  },
+  publicRecapEnabled: true,
+  announcements: [
+    {
+      id: "ann-1",
+      title: "Upacara bendera Senin pagi",
+      body: "Seluruh siswa hadir paling lambat pukul 06.45.\n\nGunakan seragam lengkap dan topi sekolah.",
+      publishStartAt: "2026-07-01",
+      publishEndAt: "2026-07-31",
+      updatedAt: STAMP,
+    },
+  ],
+  todayAttendance: {
+    dateKey: TODAY,
+    weekday: "wed",
+    isSchoolDay: true,
+    closedReasonType: null,
+    closedReasonMessage: null,
+    holidayName: null,
+    isFinal: false,
+    todayNotFinalNotice: "Data hari ini belum final (pukul 07.20 WIB)",
+    openScanTime: "06:00",
+    arrivalStartTime: "07:00",
+    lateCutoff: "07:00",
+    closeScanTime: "08:00",
+    totals: {
+      activeStudents: 30,
+      hadir: 24,
+      terlambat: 2,
+      izin: 1,
+      sakit: 1,
+      dispensasi: 1,
+      alfa: 0,
+      belumHadir: 1,
+      effectiveSchoolStudents: 29,
+      attendancePercent: 93,
+    },
+    classes: [
+      {
+        classId: "2026-2027_7a",
+        className: "7A",
+        grade: 7,
+        activeStudents: 30,
+        hadir: 24,
+        terlambat: 2,
+        izin: 1,
+        sakit: 1,
+        dispensasi: 1,
+        alfa: 0,
+        belumHadir: 1,
+        effectiveSchoolStudents: 29,
+        attendancePercent: 93,
+        isClosed: false,
+        closedReason: null,
+      },
+      {
+        classId: "2026-2027_7b",
+        className: "7B",
+        grade: 7,
+        activeStudents: 0,
+        hadir: 0,
+        terlambat: 0,
+        izin: 0,
+        sakit: 0,
+        dispensasi: 0,
+        alfa: 0,
+        belumHadir: 0,
+        effectiveSchoolStudents: 0,
+        attendancePercent: null,
+        isClosed: true,
+        closedReason: "Kunjungan belajar 7B",
+      },
+    ],
+    generatedAt: STAMP,
+  },
+};
+
 export const API_RESPONSES: Record<string, unknown> = {
+  "/api/public/overview": publicOverviewFixture,
+  "/api/public/schedules": publicSchedulesFixture,
+  "/api/schedules/classes": staffClassSchedulesFixture,
+  "/api/admin/announcements": { announcements: announcementsFixture },
+  "/api/admin/subjects": { subjects: subjectsFixture },
   "/api/auth/setup-status": {
     configured: true,
     needsBootstrap: false,

@@ -7,7 +7,7 @@ import {
   UsernameLoginInputSchema,
 } from "@shared/schemas";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { BrandMark } from "@/components/brand-mark";
@@ -384,9 +384,14 @@ export function LoginPage() {
         ) : null}
 
         {!setupQuery.isPending ? (
-          <section aria-label="Pemberitahuan privasi" className="border-t border-border pt-4">
-            <p className="type-help text-muted-foreground">{privacyNoticeText}</p>
-          </section>
+          <div className="space-y-4">
+            <Button asChild variant="outline" className="w-full">
+              <Link to="/publik">Lihat info sekolah dan jadwal</Link>
+            </Button>
+            <section aria-label="Pemberitahuan privasi" className="border-t border-border pt-4">
+              <p className="type-help text-muted-foreground">{privacyNoticeText}</p>
+            </section>
+          </div>
         ) : null}
       </div>
 

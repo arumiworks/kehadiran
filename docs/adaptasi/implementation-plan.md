@@ -2,7 +2,7 @@
 
 This is batch 5 of the [Spensada adaptation](README.md). It breaks the complete approved specification (`D-96` through `D-122`) into **7 sequential, production-safe implementation phases** (`ADP-P1` through `ADP-P7`).
 
-**Implementation status (D-73, D-96, D-122):** **Phase 1 (`ADP-P1`), Phase 2 (`ADP-P2`), Phase 3 (`ADP-P3`), Phase 4 (`ADP-P4`), and Phase 5 (`ADP-P5`) DONE; Phases `ADP-P6` and `ADP-P7` WAITING.** Do **not** start coding `ADP-P6` or `ADP-P7` until the owner explicitly opens each phase. Every merge to `main` deploys directly to production (`docs/deployment.md`), so each phase ships as its own PR from `main` with full backward compatibility and verification.
+**Implementation status (D-73, D-96, D-122):** **Phase 1 (`ADP-P1`), Phase 2 (`ADP-P2`), Phase 3 (`ADP-P3`), Phase 4 (`ADP-P4`), Phase 5 (`ADP-P5`), and Phase 6 (`ADP-P6`) DONE; Phase `ADP-P7` WAITING.** Do **not** start coding `ADP-P7` until the owner explicitly opens it. Every merge to `main` deploys directly to production (`docs/deployment.md`), so each phase ships as its own PR from `main` with full backward compatibility and verification.
 
 ## 1. Phase overview and dependency order
 
@@ -23,7 +23,7 @@ flowchart LR
 | `ADP-P3` | Staff leave/sick/Dispensasi workflow, bulk Dispensasi, private R2 attachments + access audit, backup/restore parity          | D-102, D-109, D-113, D-119        | `ADP-P2`   | Done    |
 | `ADP-P4` | Strict status priority (leave wins + conflict marker), automatic Alfa after close, standardized reasons, sync telemetry      | D-105, D-107, D-108, D-114, D-120 | `ADP-P3`   | Done    |
 | `ADP-P5` | Updated Beranda/recap/XLSX/PDF/Option C flyer with Dispensasi, semester report card, student history, activity logs          | D-109, D-121                      | `ADP-P4`   | Done    |
-| `ADP-P6` | Public zero-PII pages (school info, announcements, today's class counts, class schedules) & Admin schedule/announcement CRUD | D-116, D-117                      | `ADP-P4`   | Waiting |
+| `ADP-P6` | Public zero-PII pages (school info, announcements, today's class counts, class schedules) & Admin schedule/announcement CRUD | D-116, D-117                      | `ADP-P4`   | Done    |
 | `ADP-P7` | Fonnte HTTPS outbox, templates, absent-notice delay/sync/50%-floor safeguards, and Admin/Duty Teacher hold banner            | D-106                             | `ADP-P4`   | Waiting |
 
 _(After `ADP-P4` ships, phases `ADP-P5`, `ADP-P6`, and `ADP-P7` are independent and may ship in any order the owner chooses.)_

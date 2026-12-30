@@ -14,6 +14,13 @@ import {
 import { normalizeClassId, normalizeEmail, normalizeUsername } from "../../shared/domain.ts";
 import { ActivityLogQuerySchema, AttachmentAccessLogQuerySchema } from "../../shared/logs.ts";
 import {
+  CreateAnnouncementInputSchema,
+  CreateSubjectInputSchema,
+  UpdateAnnouncementInputSchema,
+  UpdateSubjectInputSchema,
+  UpsertClassScheduleInputSchema,
+} from "../../shared/public-info.ts";
+import {
   CreateSpecialScheduleInputSchema,
   CreateWeeklyScheduleInputSchema,
   hydrateSpecialScheduleRecord,
@@ -52,6 +59,17 @@ import {
 import { inspectWorkerEnv } from "../lib/env.ts";
 import { internalStaffAuthEmail, upsertIdentityToolkitUser } from "../lib/firebase-auth.ts";
 import { FirestoreConflictError } from "../lib/firestore.ts";
+import {
+  createAnnouncement,
+  createSubject,
+  deleteAnnouncement,
+  deleteSubject,
+  loadAnnouncements,
+  loadSubjects,
+  updateAnnouncement,
+  updateSubject,
+  upsertClassSchedule,
+} from "../lib/public-info-store.ts";
 import { buildR2Key, getCacheControlForPrefix } from "../lib/r2.ts";
 import { rejectWritesDuringRestore } from "../lib/restore-lock.ts";
 import {
@@ -159,6 +177,10 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
           normalizeOptionalSettingText(input.privacyNoticeText, current.privacyNoticeText) ??
           DEFAULT_PRIVACY_NOTICE_TEXT,
         retentionPolicyStatus: "hold_until_policy",
+        publicRecapEnabled:
+          input.publicRecapEnabled !== undefined
+            ? input.publicRecapEnabled
+            : (current.publicRecapEnabled ?? true),
       };
 
       await firestore.setDocument("settings/school", updated as unknown as Record<string, unknown>);
@@ -1705,5 +1727,169 @@ export const adminRoutes = new Hono<WorkerAppEnv>()
       }
 
       return context.json(outcome.response, 200);
+    },
+  )
+  .get("/announcements", async (context) => {
+    const firestore = createWorkerFirestore(context.env);
+    if (!firestore) {
+      return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+    }
+
+    const announcements = await loadAnnouncements(firestore);
+    return context.json({ announcements }, 200);
+  })
+  .post(
+    "/announcements",
+    zValidator("json", CreateAnnouncementInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
+
+      const authStaff = context.get("authStaff");
+      const outcome = await createAnnouncement(firestore, context.req.valid("json"), authStaff);
+      if (!outcome.ok) {
+        return context.json({ message: outcome.message }, outcome.status);
+      }
+      return context.json({ announcement: outcome.data }, 201);
+    },
+  )
+  .patch(
+    "/announcements/:id",
+    zValidator("json", UpdateAnnouncementInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
+
+      const authStaff = context.get("authStaff");
+      const outcome = await updateAnnouncement(
+        firestore,
+        context.req.param("id"),
+        context.req.valid("json"),
+        authStaff,
+      );
+      if (!outcome.ok) {
+        return context.json({ message: outcome.message }, outcome.status);
+      }
+      return context.json({ announcement: outcome.data }, 200);
+    },
+  )
+  .delete("/announcements/:id", async (context) => {
+    const firestore = createWorkerFirestore(context.env);
+    if (!firestore) {
+      return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+    }
+
+    const authStaff = context.get("authStaff");
+    const outcome = await deleteAnnouncement(firestore, context.req.param("id"), authStaff);
+    if (!outcome.ok) {
+      return context.json({ message: outcome.message }, outcome.status);
+    }
+    return context.json({ ok: true as const, id: outcome.data.id }, 200);
+  })
+  .get("/subjects", async (context) => {
+    const firestore = createWorkerFirestore(context.env);
+    if (!firestore) {
+      return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+    }
+
+    const subjects = await loadSubjects(firestore);
+    return context.json({ subjects }, 200);
+  })
+  .post(
+    "/subjects",
+    zValidator("json", CreateSubjectInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
+
+      const authStaff = context.get("authStaff");
+      const outcome = await createSubject(firestore, context.req.valid("json"), authStaff);
+      if (!outcome.ok) {
+        return context.json({ message: outcome.message }, outcome.status);
+      }
+      return context.json({ subject: outcome.data }, 201);
+    },
+  )
+  .patch(
+    "/subjects/:id",
+    zValidator("json", UpdateSubjectInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
+
+      const authStaff = context.get("authStaff");
+      const outcome = await updateSubject(
+        firestore,
+        context.req.param("id"),
+        context.req.valid("json"),
+        authStaff,
+      );
+      if (!outcome.ok) {
+        return context.json({ message: outcome.message }, outcome.status);
+      }
+      return context.json({ subject: outcome.data }, 200);
+    },
+  )
+  .delete("/subjects/:id", async (context) => {
+    const firestore = createWorkerFirestore(context.env);
+    if (!firestore) {
+      return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+    }
+
+    const authStaff = context.get("authStaff");
+    const outcome = await deleteSubject(firestore, context.req.param("id"), authStaff);
+    if (!outcome.ok) {
+      return context.json({ message: outcome.message }, outcome.status);
+    }
+    return context.json({ ok: true as const, id: outcome.data.id }, 200);
+  })
+  .put(
+    "/schedules/classes/:classId",
+    zValidator("json", UpsertClassScheduleInputSchema, (result, context) => {
+      if (!result.success) {
+        return context.json({ message: formatValidationMessage(result.error.issues) }, 400);
+      }
+    }),
+    async (context) => {
+      const firestore = createWorkerFirestore(context.env);
+      if (!firestore) {
+        return context.json({ message: "Koneksi database Firestore belum terkonfigurasi." }, 503);
+      }
+
+      const authStaff = context.get("authStaff");
+      const outcome = await upsertClassSchedule(
+        firestore,
+        context.req.param("classId"),
+        context.req.valid("json"),
+        authStaff,
+      );
+      if (!outcome.ok) {
+        return context.json({ message: outcome.message }, outcome.status);
+      }
+      return context.json({ schedule: outcome.data }, 200);
     },
   );

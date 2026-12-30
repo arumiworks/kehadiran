@@ -30,7 +30,7 @@ export function TabsList({ className, ...props }: ComponentProps<typeof TabsPrim
     <TabsPrimitive.List
       data-slot="tabs-list"
       className={cn(
-        "app-scroller inline-flex w-full items-center gap-1 overflow-x-auto border-b border-border sm:w-fit sm:border-b-0 sm:rounded-md sm:bg-muted sm:p-1",
+        "app-scroller inline-flex w-full max-w-full items-center gap-1 overflow-x-auto border-b border-border sm:w-fit sm:border-b-0 sm:rounded-md sm:bg-muted sm:p-1",
         className,
       )}
       {...props}

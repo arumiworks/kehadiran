@@ -2115,4 +2115,225 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
       source: "qr_scan",
     });
   });
+
+  it("backs up and restores announcements, subjects, and classSchedules (ADP-P6)", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    putDoc("announcements/ann-p6-1", {
+      id: "ann-p6-1",
+      title: "Pengumuman Uji Cadangan",
+      body: "Isi pengumuman tersimpan di cadangan.",
+      isPublished: true,
+      publishStartAt: "2026-08-01",
+      publishEndAt: "2026-08-31",
+      createdBy: "staff-admin-rina",
+      createdAt: "2026-08-01T00:00:00.000Z",
+      updatedAt: "2026-08-01T00:00:00.000Z",
+    });
+    putDoc("subjects/sub-p6-mtk", {
+      id: "sub-p6-mtk",
+      code: "MTK",
+      name: "Matematika",
+      active: true,
+      createdAt: "2026-08-01T00:00:00.000Z",
+      updatedAt: "2026-08-01T00:00:00.000Z",
+    });
+    putDoc("classSchedules/2026-2027_7a", {
+      classId: "2026-2027_7a",
+      className: "7A",
+      grade: 7,
+      schoolYear: "2026/2027",
+      slots: [
+        {
+          dayOfWeek: 1,
+          period: 1,
+          startTime: "07:00",
+          endTime: "07:40",
+          subjectId: "sub-p6-mtk",
+          subjectCode: "MTK",
+          subjectName: "Matematika",
+          teacherName: "Ibu Rina",
+        },
+      ],
+      updatedBy: "staff-admin-rina",
+      updatedAt: "2026-08-01T00:00:00.000Z",
+    });
+
+    const created = await createBackup(adminHeaders);
+    expect(created.backup.counts.announcements).toBe(1);
+    expect(created.backup.counts.subjects).toBe(1);
+    expect(created.backup.counts.classSchedules).toBe(1);
+
+    docs.delete("announcements/ann-p6-1");
+    docs.delete("subjects/sub-p6-mtk");
+    docs.delete("classSchedules/2026-2027_7a");
+
+    vi.setSystemTime(new Date("2026-12-26T15:24:00.000Z"));
+    const restoreRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${created.backup.id}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restoreRes.status).toBe(200);
+    expect(readDoc("announcements/ann-p6-1")).toMatchObject({
+      title: "Pengumuman Uji Cadangan",
+      isPublished: true,
+    });
+    expect(readDoc("subjects/sub-p6-mtk")).toMatchObject({
+      code: "MTK",
+      name: "Matematika",
+    });
+    expect(readDoc("classSchedules/2026-2027_7a")).toMatchObject({
+      classId: "2026-2027_7a",
+      className: "7A",
+    });
+  });
+
+  it("restores a pre-P6 legacy backup without announcements, subjects, classSchedules, or publicRecapEnabled", async () => {
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    putDoc("announcements/ann-newer", {
+      id: "ann-newer",
+      title: "Pengumuman Baru",
+      body: "Harus terhapus saat kembali ke cadangan lama.",
+      isPublished: true,
+      publishStartAt: null,
+      publishEndAt: null,
+      createdBy: "staff-admin-rina",
+      createdAt: "2026-12-20T00:00:00.000Z",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+    });
+    putDoc("subjects/sub-newer", {
+      id: "sub-newer",
+      code: "IPA",
+      name: "IPA Baru",
+      active: true,
+      createdAt: "2026-12-20T00:00:00.000Z",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+    });
+    putDoc("classSchedules/2026-2027_7a", {
+      classId: "2026-2027_7a",
+      className: "7A",
+      grade: 7,
+      schoolYear: "2026/2027",
+      slots: [],
+      updatedBy: "staff-admin-rina",
+      updatedAt: "2026-12-20T00:00:00.000Z",
+    });
+
+    const { publicRecapEnabled: _omitPublicFlag, ...legacySchoolSettings } =
+      DEFAULT_SCHOOL_SETTINGS;
+
+    const legacyBackupId = "bulanan-2026-11";
+    const legacySnapshot = {
+      settings: {
+        school: {
+          ...legacySchoolSettings,
+          schoolName: SCHOOL_NAME,
+        },
+        bootstrap: { completed: true },
+      },
+      schoolDays: [],
+      schoolYears: [],
+      weeklySchedules: [],
+      specialSchedules: [],
+      todayScheduleOverrides: [],
+      leaveRequests: [],
+      leaveGroups: [],
+      attachmentAccessLogs: [],
+      activityLogs: [],
+      flaggedScans: [],
+      staff: [
+        {
+          id: "staff-admin-rina",
+          uid: "staff-admin-rina",
+          name: "Rina Kusuma, S.Pd.",
+          username: "admin.rina",
+          allowedGoogleEmail: null,
+          hasPassword: true,
+          roles: ["admin"],
+          active: true,
+          createdAt: "2026-07-01T00:00:00.000Z",
+          updatedAt: "2026-07-01T00:00:00.000Z",
+        },
+      ],
+      staffUsernames: [{ id: "admin.rina", uid: "staff-admin-rina" }],
+      classes: [],
+      classAssignments: [],
+      students: [],
+      studentNisns: [],
+      staffGoogleEmails: [],
+      attendanceDays: [],
+    };
+    const legacyManifest = {
+      id: legacyBackupId,
+      createdAt: "2026-11-30T15:00:00.000Z",
+      schoolDate: "2026-11-30",
+      trigger: "scheduled",
+      actorUid: null,
+      actorName: null,
+      academicYear: "2026/2027",
+      schoolName: SCHOOL_NAME,
+      counts: {
+        staff: 1,
+        students: 0,
+        classes: 0,
+        classAssignments: 0,
+        holidays: 0,
+        schoolYears: 0,
+        weeklySchedules: 0,
+        specialSchedules: 0,
+        todayScheduleOverrides: 0,
+        leaveRequests: 0,
+        leaveGroups: 0,
+        attachmentAccessLogs: 0,
+        flaggedScans: 0,
+        attendanceEntries: 0,
+        attendanceChanges: 0,
+      },
+      files: [
+        { name: "manifest.json", contentType: "application/json; charset=utf-8", bytes: 100 },
+        { name: "snapshot.json", contentType: "application/json; charset=utf-8", bytes: 500 },
+      ],
+    };
+
+    r2Objects.set(`backups/${legacyBackupId}/manifest.json`, {
+      data: new TextEncoder().encode(JSON.stringify(legacyManifest)).buffer,
+      metadata: { contentType: "application/json; charset=utf-8" },
+    });
+    r2Objects.set(`backups/${legacyBackupId}/snapshot.json`, {
+      data: new TextEncoder().encode(JSON.stringify(legacySnapshot)).buffer,
+      metadata: { contentType: "application/json; charset=utf-8" },
+    });
+
+    vi.setSystemTime(new Date("2026-12-26T15:26:00.000Z"));
+    const restoreRes = await app.request(
+      `${ORIGIN}/api/admin/backups/${legacyBackupId}/restore`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ confirmation: SCHOOL_NAME }),
+      },
+      env,
+    );
+    expect(restoreRes.status).toBe(200);
+    expect(docs.has("announcements/ann-newer")).toBe(false);
+    expect(docs.has("subjects/sub-newer")).toBe(false);
+    expect(docs.has("classSchedules/2026-2027_7a")).toBe(false);
+    expect(readDoc<SchoolSettings>("settings/school")?.publicRecapEnabled).toBe(true);
+  });
 });

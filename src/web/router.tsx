@@ -22,6 +22,12 @@ import { ScanPage } from "@/routes/scan-page";
 const AdminPage = lazy(() =>
   import("@/routes/admin-page").then((mod) => ({ default: mod.AdminPage })),
 );
+const PublicPage = lazy(() =>
+  import("@/routes/public-page").then((mod) => ({ default: mod.PublicPage })),
+);
+const SchedulesPage = lazy(() =>
+  import("@/routes/schedules-page").then((mod) => ({ default: mod.SchedulesPage })),
+);
 const AttendancePage = lazy(() =>
   import("@/routes/attendance-page").then((mod) => ({ default: mod.AttendancePage })),
 );
@@ -335,18 +341,90 @@ const calendarRoute = createRoute({
   ),
 });
 
+const ADMIN_TAB_VALUES = new Set([
+  "settings",
+  "staff",
+  "announcements",
+  "subjects",
+  "classSchedules",
+  "backups",
+  "activityLogs",
+  "attachmentLogs",
+]);
+
+type AdminTabParam =
+  | "settings"
+  | "staff"
+  | "announcements"
+  | "subjects"
+  | "classSchedules"
+  | "backups"
+  | "activityLogs"
+  | "attachmentLogs";
+
+const publicRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/publik",
+  validateSearch: (search: Record<string, unknown>): { classId?: string } => {
+    const classId =
+      typeof search.classId === "string" && search.classId.trim().length > 0
+        ? search.classId.trim()
+        : undefined;
+    return classId ? { classId } : {};
+  },
+  component: () => {
+    const search = publicRoute.useSearch();
+    return (
+      <LazyRoute fullPage>
+        <PublicPage initialClassId={search.classId} />
+      </LazyRoute>
+    );
+  },
+});
+
+const schedulesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/schedules",
+  validateSearch: (search: Record<string, unknown>): { classId?: string } => {
+    const classId =
+      typeof search.classId === "string" && search.classId.trim().length > 0
+        ? search.classId.trim()
+        : undefined;
+    return classId ? { classId } : {};
+  },
+  component: () => {
+    const search = schedulesRoute.useSearch();
+    return (
+      <ProtectedLayout>
+        {(session) => (
+          <LazyRoute>
+            <SchedulesPage session={session} initialClassId={search.classId} />
+          </LazyRoute>
+        )}
+      </ProtectedLayout>
+    );
+  },
+});
+
 const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/admin",
-  component: () => (
-    <ProtectedLayout allowedRoles={ROLE_CAPABILITY_GROUPS.manageAdmin}>
-      {(session) => (
-        <LazyRoute>
-          <AdminPage session={session} />
-        </LazyRoute>
-      )}
-    </ProtectedLayout>
-  ),
+  validateSearch: (search: Record<string, unknown>): { tab?: AdminTabParam } => {
+    const rawTab = typeof search.tab === "string" ? search.tab.trim() : "";
+    return ADMIN_TAB_VALUES.has(rawTab) ? { tab: rawTab as AdminTabParam } : {};
+  },
+  component: () => {
+    const search = adminRoute.useSearch();
+    return (
+      <ProtectedLayout allowedRoles={ROLE_CAPABILITY_GROUPS.manageAdmin}>
+        {(session) => (
+          <LazyRoute>
+            <AdminPage session={session} initialTab={search.tab} />
+          </LazyRoute>
+        )}
+      </ProtectedLayout>
+    );
+  },
 });
 
 const leavesRoute = createRoute({
@@ -365,6 +443,7 @@ const leavesRoute = createRoute({
 
 export const routeTree = rootRoute.addChildren([
   loginRoute,
+  publicRoute,
   ogLoginRoute,
   changelogCoverRoute,
   absensiRekapCoverRoute,
@@ -377,6 +456,7 @@ export const routeTree = rootRoute.addChildren([
   studentsRoute,
   reportsRoute,
   studentHistoryRoute,
+  schedulesRoute,
   calendarRoute,
   adminRoute,
 ]);
