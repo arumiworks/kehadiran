@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DayStatusSummarySchema } from "./calendar.ts";
+import { DayStatusSummarySchema, ScopedHolidayItemSchema } from "./calendar.ts";
 import {
   type AttendanceSource,
   AttendanceSourceSchema,
@@ -9,6 +9,7 @@ import {
   WeekdaySchema,
 } from "./domain.ts";
 import { ListLimitQuerySchema } from "./exports.ts";
+import { MAX_LATE_TOLERANCE_MINUTES, ScheduleSourceSchema } from "./schedule.ts";
 import { AcademicYearSchema, DateKeySchema, TimeHHmmSchema } from "./schemas.ts";
 import { SortDirectionSchema } from "./students.ts";
 
@@ -85,6 +86,9 @@ export const ATTENDANCE_REJECTION_CODES = [
   "STUDENT_NOT_FOUND",
   "STUDENT_INACTIVE",
   "NOT_SCHOOL_DAY",
+  "SCOPED_HOLIDAY",
+  "SCAN_NOT_OPEN",
+  "SCAN_CLOSED",
   "FORBIDDEN",
 ] as const;
 export const AttendanceRejectionCodeSchema = z.enum(ATTENDANCE_REJECTION_CODES);
@@ -114,6 +118,15 @@ export const AttendanceTodayContextSchema = z.object({
   academicYear: AcademicYearSchema,
   schoolName: z.string().min(1),
   lateThresholdTime: TimeHHmmSchema,
+  openScanTime: TimeHHmmSchema.optional(),
+  arrivalStartTime: TimeHHmmSchema.optional(),
+  lateToleranceMinutes: z.number().int().min(0).max(MAX_LATE_TOLERANCE_MINUTES).optional(),
+  lateCutoff: TimeHHmmSchema.optional(),
+  closeScanTime: TimeHHmmSchema.optional(),
+  scheduleSource: ScheduleSourceSchema.optional(),
+  scheduleName: z.string().nullable().optional(),
+  hasTodayOverride: z.boolean().optional(),
+  scopedHolidays: z.array(ScopedHolidayItemSchema).optional(),
   isSchoolDay: z.boolean(),
   closedReasonType: AttendanceClosedReasonTypeSchema.nullable(),
   closedReasonMessage: z.string().nullable(),
@@ -286,6 +299,7 @@ export const ATTENDANCE_CORRECTION_ERROR_CODES = [
   "INVALID_DATE",
   "ALREADY_RECORDED",
   "NOT_SCHOOL_DAY",
+  "SCOPED_HOLIDAY",
   "FUTURE_DATE",
 ] as const;
 export const AttendanceCorrectionErrorCodeSchema = z.enum(ATTENDANCE_CORRECTION_ERROR_CODES);

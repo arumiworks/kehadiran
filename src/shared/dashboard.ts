@@ -49,6 +49,7 @@ export const DailyAttendanceSummaryDocSchema = z.object({
   classes: z.array(DailySummaryClassBucketSchema),
   arrivalBuckets: z.array(DailyArrivalBucketSchema),
   arrivalBucketsByClass: z.record(z.string(), z.array(DailyArrivalBucketSchema)).optional(),
+  scopedClosedClasses: z.record(z.string(), z.string()).optional(),
   generatedAt: z.string().min(1),
 });
 export type DailyAttendanceSummaryDoc = z.infer<typeof DailyAttendanceSummaryDocSchema>;

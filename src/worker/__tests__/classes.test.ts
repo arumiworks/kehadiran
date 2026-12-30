@@ -5,6 +5,7 @@ import { app } from "../index.ts";
 import {
   clearGoogleTokenCache,
   decodeFirestoreFields,
+  encodeFirestoreFields,
   type FirestoreValue,
   type FirestoreWrite,
   type StructuredQuery,
@@ -406,6 +407,7 @@ describe("Classes API (/api/classes) CRUD, rename sync & RBAC", () => {
     const class7A = ((await create7A.json()) as { class: ClassSummary }).class;
     expect(class7A.id).toBe("2026-2027_7a");
     expect(class7A.name).toBe("7A");
+    expect(class7A.grade).toBe(7);
 
     const create8B = await app.request(
       `${ORIGIN}/api/classes`,
@@ -562,6 +564,7 @@ describe("Classes API (/api/classes) CRUD, rename sync & RBAC", () => {
     const renamed = ((await renameOk.json()) as { class: ClassSummary }).class;
     expect(renamed.id).toBe("2026-2027_vii-a");
     expect(renamed.name).toBe("VII-A");
+    expect(renamed.grade).toBe(7);
     expect(renamed.studentCount).toBe(1);
     expect(docs.has("classes/2026-2027_7a")).toBe(false);
     expect(docs.has("classes/2026-2027_vii-a")).toBe(true);
@@ -600,5 +603,86 @@ describe("Classes API (/api/classes) CRUD, rename sync & RBAC", () => {
     );
     expect(delEmpty.status).toBe(200);
     expect(docs.has("classes/2026-2027_8b")).toBe(false);
+  });
+
+  it("normalizes numeric grade on create/rename and falls back cleanly for legacy class docs (ADP-P2)", async () => {
+    const { tu } = await setupStaffSessions();
+
+    // Seed legacy class doc without grade field and Roman numeral name
+    docs.set("classes/2026-2027_ix-c", {
+      fields: encodeFirestoreFields({
+        id: "2026-2027_ix-c",
+        name: "IX-C",
+        academicYear: "2026/2027",
+        createdAt: "2026-07-01T00:00:00.000Z",
+        updatedAt: "2026-07-01T00:00:00.000Z",
+      }),
+    });
+
+    // Create class with explicit grade override on non-numeric name
+    const createCustom = await app.request(
+      `${ORIGIN}/api/classes`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: tu.cookie,
+          "x-csrf-token": tu.csrf,
+          Origin: ORIGIN,
+        },
+        body: JSON.stringify({ name: "Kelas Unggulan", grade: 8 }),
+      },
+      env,
+    );
+    expect(createCustom.status).toBe(201);
+    const customClass = ((await createCustom.json()) as { class: ClassSummary }).class;
+    expect(customClass.grade).toBe(8);
+
+    // Update grade in-place without changing ID
+    const patchGrade = await app.request(
+      `${ORIGIN}/api/classes/${customClass.id}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: tu.cookie,
+          "x-csrf-token": tu.csrf,
+          Origin: ORIGIN,
+        },
+        body: JSON.stringify({ name: "Kelas Unggulan", grade: 9 }),
+      },
+      env,
+    );
+    expect(patchGrade.status).toBe(200);
+    expect(((await patchGrade.json()) as { class: ClassSummary }).class.grade).toBe(9);
+
+    // Explicit null clears grade instead of re-inferring
+    const clearGrade = await app.request(
+      `${ORIGIN}/api/classes/${customClass.id}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: tu.cookie,
+          "x-csrf-token": tu.csrf,
+          Origin: ORIGIN,
+        },
+        body: JSON.stringify({ name: "Kelas Unggulan", grade: null }),
+      },
+      env,
+    );
+    expect(clearGrade.status).toBe(200);
+    expect(((await clearGrade.json()) as { class: ClassSummary }).class.grade).toBeNull();
+
+    // Legacy doc without grade falls back via inferGradeFromClassName ("IX-C" -> 9)
+    const listRes = await app.request(
+      `${ORIGIN}/api/classes`,
+      { headers: { Cookie: tu.cookie } },
+      env,
+    );
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as { classes: ClassSummary[] };
+    expect(listBody.classes.find((cls) => cls.id === "2026-2027_ix-c")?.grade).toBe(9);
+    expect(listBody.classes.find((cls) => cls.id === customClass.id)?.grade).toBeNull();
   });
 });

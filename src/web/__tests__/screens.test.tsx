@@ -421,4 +421,124 @@ describe("dialogs", () => {
     expect(primaryButtons(dialog)).toEqual(["Pilih berkas Excel"]);
     expectCleanScreen();
   });
+
+  it("switches all 3 /calendar tabs with scoped holidays and opens clean dialogs", async () => {
+    const baseFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const raw = input instanceof Request ? input.url : String(input);
+      const path = new URL(raw, "http://localhost").pathname;
+      if (path === "/api/admin/holidays" && (init?.method ?? "GET") === "GET") {
+        return Response.json({
+          holidays: [
+            {
+              date: "2026-08-17",
+              name: "Hari Kemerdekaan",
+              type: "holiday",
+              kind: "national",
+              source: "kalender",
+              groupId: null,
+              updatedAt: "2026-07-15T06:45:00+07:00",
+              updatedBy: "staff-admin",
+            },
+            {
+              date: "2026-09-10",
+              name: "Asesmen kelas 9",
+              type: "holiday",
+              kind: "school",
+              source: "manual",
+              groupId: null,
+              scope: "grade",
+              grades: [9],
+              scopedHolidays: [
+                {
+                  id: "scoped-g9",
+                  name: "Asesmen kelas 9",
+                  kind: "school",
+                  scope: "grade",
+                  grades: [9],
+                },
+                {
+                  id: "scoped-7b",
+                  name: "Kunjungan belajar 7B",
+                  kind: "school",
+                  scope: "class",
+                  classIds: ["2026-2027_7b"],
+                  classNames: ["7B"],
+                },
+              ],
+              updatedAt: "2026-07-15T06:45:00+07:00",
+              updatedBy: "staff-admin",
+            },
+          ],
+        });
+      }
+      return baseFetch(input, init);
+    });
+
+    await openScreen("/calendar", "Kalender sekolah");
+    await screen.findByText("Hari Kemerdekaan");
+    expect(screen.getByText("Asesmen kelas 9")).toBeTruthy();
+    expect(screen.getByText("Kelas 9")).toBeTruthy();
+    expect(screen.getByText("Kunjungan belajar 7B")).toBeTruthy();
+    expect(screen.getByText("Kelas 7B")).toBeTruthy();
+    expect(primaryButtons()).toEqual(["Tambah hari libur"]);
+    expectCleanScreen();
+
+    const addHolidayDialog = await openDialog("Tambah hari libur", "Tambah hari libur");
+    fireEvent.change(within(addHolidayDialog).getByLabelText("Cakupan libur"), {
+      target: { value: "grade" },
+    });
+    expect(within(addHolidayDialog).getByLabelText("Kelas 9")).toBeTruthy();
+    fireEvent.change(within(addHolidayDialog).getByLabelText("Cakupan libur"), {
+      target: { value: "class" },
+    });
+    await within(addHolidayDialog).findByLabelText("7A");
+    expect(primaryButtons(addHolidayDialog).length).toBeLessThanOrEqual(1);
+    expectCleanScreen();
+    fireEvent.click(within(addHolidayDialog).getByRole("button", { name: "Batal" }));
+
+    fireEvent.click(screen.getByRole("tab", { name: "Pola jam mingguan" }));
+    await screen.findByRole("table", { name: "Daftar pola jam mingguan" });
+    expect(primaryButtons()).toEqual(["Tambah pola mingguan"]);
+    expectCleanScreen();
+
+    const weeklyDialog = await openDialog("Tambah pola mingguan", "Tambah pola jam mingguan");
+    expect(within(weeklyDialog).getByLabelText("Berlaku mulai")).toBeTruthy();
+    expect(within(weeklyDialog).getByLabelText("Senin")).toBeTruthy();
+    expect(within(weeklyDialog).getByLabelText("Minggu")).toBeTruthy();
+    expect(primaryButtons(weeklyDialog).length).toBeLessThanOrEqual(1);
+    expectCleanScreen();
+    fireEvent.click(within(weeklyDialog).getByRole("button", { name: "Batal" }));
+
+    fireEvent.click(screen.getByRole("tab", { name: "Jadwal khusus" }));
+    const specialTable = await screen.findByRole("table", { name: "Daftar jadwal khusus" });
+    expect(within(specialTable).getByText("Jam masuk Ramadan")).toBeTruthy();
+    expect(primaryButtons()).toEqual(["Tambah jadwal khusus"]);
+    expectCleanScreen();
+
+    const specialDialog = await openDialog("Tambah jadwal khusus", "Tambah jadwal khusus");
+    expect(within(specialDialog).getByLabelText("Nama jadwal")).toBeTruthy();
+    expect(within(specialDialog).getByLabelText("Buka hari non-sekolah")).toBeTruthy();
+    expect(primaryButtons(specialDialog).length).toBeLessThanOrEqual(1);
+    expectCleanScreen();
+  });
+
+  it("opens Ubah jam hari ini modal from /calendar and /scan with one primary button", async () => {
+    await openScreen("/calendar", "Kalender sekolah");
+    await screen.findByText("Hari Kemerdekaan");
+    const calDialog = await openDialog("Ubah jam hari ini", "Ubah jam hari ini");
+    await within(calDialog).findByLabelText("Jam buka scan");
+    expect(within(calDialog).getByLabelText("Alasan perubahan")).toBeTruthy();
+    expect(within(calDialog).getByText("Batas tepat waktu: 07.00")).toBeTruthy();
+    expect(primaryButtons(calDialog)).toEqual(["Simpan jam hari ini"]);
+    expectCleanScreen();
+    cleanup();
+
+    await openScreen("/scan", "Pindai QR");
+    await screen.findAllByText("Aisyah Putri Ramadhani");
+    const scanDialog = await openDialog("Ubah jam hari ini", "Ubah jam hari ini");
+    await within(scanDialog).findByLabelText("Jam tutup scan");
+    expect(primaryButtons(scanDialog)).toEqual(["Simpan jam hari ini"]);
+    expectCleanScreen();
+  });
 });

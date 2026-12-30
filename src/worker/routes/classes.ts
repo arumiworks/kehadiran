@@ -4,6 +4,7 @@ import {
   type ClassRecord,
   type ClassSummary,
   CreateClassInputSchema,
+  inferGradeFromClassName,
   makeClassDocId,
   UpdateClassInputSchema,
 } from "../../shared/students.ts";
@@ -58,12 +59,14 @@ export const classesRoutes = new Hono<WorkerAppEnv>()
       const settings = await loadSchoolSettings(firestore);
       const input = context.req.valid("json");
       const cleanName = normalizeClassName(input.name);
+      const grade = input.grade !== undefined ? input.grade : inferGradeFromClassName(cleanName);
       const classId = makeClassDocId(settings.academicYear, cleanName);
       const nowIso = new Date().toISOString();
 
       const classDoc: ClassRecord = {
         id: classId,
         name: cleanName,
+        grade,
         academicYear: settings.academicYear,
         createdAt: nowIso,
         updatedAt: nowIso,
@@ -119,6 +122,7 @@ export const classesRoutes = new Hono<WorkerAppEnv>()
           firestore,
           classId,
           nextRawName: input.name,
+          grade: input.grade,
           actorUid: authStaff.uid,
         });
 

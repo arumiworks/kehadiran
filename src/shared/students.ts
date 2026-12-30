@@ -1,6 +1,24 @@
 import { z } from "zod";
-import { NisnSchema, normalizeClassId } from "./domain.ts";
+import {
+  inferGradeFromClassName,
+  NisnSchema,
+  normalizeClassGrade,
+  normalizeClassId,
+  SCHOOL_GRADE_LABELS,
+  SCHOOL_GRADES,
+  type SchoolGrade,
+  SchoolGradeSchema,
+} from "./domain.ts";
 import { AcademicYearSchema, DateKeySchema } from "./schemas.ts";
+
+export {
+  inferGradeFromClassName,
+  normalizeClassGrade,
+  SCHOOL_GRADE_LABELS,
+  SCHOOL_GRADES,
+  type SchoolGrade,
+  SchoolGradeSchema,
+};
 
 export const STUDENT_GENDERS = ["L", "P"] as const;
 export const StudentGenderSchema = z.enum(STUDENT_GENDERS);
@@ -45,6 +63,7 @@ export const ClassNameSchema = z
 export const ClassRecordSchema = z.object({
   id: z.string().min(1),
   name: ClassNameSchema,
+  grade: SchoolGradeSchema.nullable().optional(),
   academicYear: AcademicYearSchema,
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -59,11 +78,13 @@ export type ClassSummary = z.infer<typeof ClassSummarySchema>;
 
 export const CreateClassInputSchema = z.object({
   name: ClassNameSchema,
+  grade: SchoolGradeSchema.nullable().optional(),
 });
 export type CreateClassInput = z.infer<typeof CreateClassInputSchema>;
 
 export const UpdateClassInputSchema = z.object({
   name: ClassNameSchema,
+  grade: SchoolGradeSchema.nullable().optional(),
 });
 export type UpdateClassInput = z.infer<typeof UpdateClassInputSchema>;
 

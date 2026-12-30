@@ -4,8 +4,9 @@ import {
   dateKeyToWeekday,
   hydrateSchoolDayEntry,
   type ResolvedSchoolDayState,
-  resolveSchoolDayState,
+  resolveStudentHolidayForDate,
   type SchoolDayEntry,
+  type ScopedHolidayItem,
 } from "../../shared/calendar.ts";
 import {
   type DailyArrivalBucket,
@@ -17,14 +18,20 @@ import {
   type DashboardTodayOverview,
   type DashboardTrendPoint,
 } from "../../shared/dashboard.ts";
-import type { StaffRole } from "../../shared/domain.ts";
+import { normalizeClassGrade, type SchoolGrade, type StaffRole } from "../../shared/domain.ts";
 import {
   assignmentCoversAttendanceDate,
   assignmentMatchesClass,
 } from "../../shared/homeroom-scope.ts";
 import type { HomeroomAssignment, SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
 import type { ClassRecord, StudentRecord } from "../../shared/students.ts";
-import { hydrateAttendanceEntry, resolveSchoolClock } from "./attendance-store.ts";
+import {
+  hydrateAttendanceEntry,
+  loadScheduleSources,
+  resolveScheduleForDateFromSources,
+  resolveSchoolClock,
+  type ScheduleSources,
+} from "./attendance-store.ts";
 import { type FirestoreClient, registerTokenCacheResetHook } from "./firestore.ts";
 import { loadSchoolDaysInRange } from "./school-calendar.ts";
 import {
@@ -264,6 +271,57 @@ function compareClassBuckets(
   return cmp !== 0 ? cmp : left.classId.localeCompare(right.classId);
 }
 
+function computeScopedClosedClasses(
+  classes: readonly ClassRecord[],
+  students: readonly StudentRecord[],
+  scopedHolidays: readonly ScopedHolidayItem[],
+): Record<string, string> {
+  if (scopedHolidays.length === 0) {
+    return {};
+  }
+  const closed: Record<string, string> = {};
+  const seen = new Set<string>();
+
+  for (const cls of classes) {
+    seen.add(cls.id);
+    const match = resolveStudentHolidayForDate(scopedHolidays, {
+      classId: cls.id,
+      className: cls.name,
+      grade: normalizeClassGrade(cls.grade, cls.name),
+    });
+    if (match) {
+      closed[cls.id] = match.name;
+    }
+  }
+  for (const student of students) {
+    if (seen.has(student.classId)) {
+      continue;
+    }
+    seen.add(student.classId);
+    const match = resolveStudentHolidayForDate(scopedHolidays, {
+      classId: student.classId,
+      className: student.className,
+      grade: normalizeClassGrade(undefined, student.className),
+    });
+    if (match) {
+      closed[student.classId] = match.name;
+    }
+  }
+  return closed;
+}
+
+function canonicalScopedClosedClassesKey(
+  map: Readonly<Record<string, string>> | undefined,
+): string {
+  if (!map) {
+    return "";
+  }
+  return Object.keys(map)
+    .sort()
+    .map((key) => `${key}=${map[key] ?? ""}`)
+    .join("|");
+}
+
 export function computeDailyAttendanceSummary(options: {
   dateKey: string;
   settings: SchoolSettings;
@@ -272,8 +330,22 @@ export function computeDailyAttendanceSummary(options: {
   students: readonly StudentRecord[];
   entries: readonly AttendanceEntryRecord[];
   generatedAt?: string;
+  scopedHolidays?: readonly ScopedHolidayItem[];
+  lateCutoff?: string;
+  isSchoolDayOverride?: boolean;
 }): DailyAttendanceSummaryDoc {
   const { dateKey, settings, dayStatus, entries } = options;
+  const effectiveIsSchoolDay = options.isSchoolDayOverride ?? dayStatus.isSchoolDay;
+  const effectiveLateCutoff = options.lateCutoff ?? settings.lateThresholdTime;
+  const scopedHolidays = options.scopedHolidays ?? [];
+  const classGradeById = new Map<string, SchoolGrade | null>(
+    options.classes.map((cls) => [cls.id, cls.grade ?? null]),
+  );
+  const scopedClosedClasses = computeScopedClosedClasses(
+    options.classes,
+    options.students,
+    scopedHolidays,
+  );
   const buckets = new Map<string, DailySummaryClassBucket>();
   const recordedStudentIds = new Set<string>();
   const entriesByClass = new Map<string, AttendanceEntryRecord[]>();
@@ -323,13 +395,25 @@ export function computeDailyAttendanceSummary(options: {
     }
   }
 
-  if (dayStatus.isSchoolDay) {
+  if (effectiveIsSchoolDay) {
     for (const student of options.students) {
       if (!student.active) {
         continue;
       }
       if (recordedStudentIds.has(student.id)) {
         continue;
+      }
+      if (scopedHolidays.length > 0) {
+        const grade = normalizeClassGrade(classGradeById.get(student.classId), student.className);
+        if (
+          resolveStudentHolidayForDate(scopedHolidays, {
+            classId: student.classId,
+            className: student.className,
+            grade,
+          })
+        ) {
+          continue;
+        }
       }
       if (!isStudentJoinedOnOrBeforeDate(student, dateKey, settings.timezone)) {
         continue;
@@ -342,7 +426,7 @@ export function computeDailyAttendanceSummary(options: {
 
   const arrivalBucketsByClass: Record<string, DailyArrivalBucket[]> = {};
   for (const [classId, classEntries] of entriesByClass.entries()) {
-    const classBuckets = buildArrivalBuckets(classEntries, settings.lateThresholdTime);
+    const classBuckets = buildArrivalBuckets(classEntries, effectiveLateCutoff);
     if (classBuckets.length > 0) {
       arrivalBucketsByClass[classId] = classBuckets;
     }
@@ -351,14 +435,15 @@ export function computeDailyAttendanceSummary(options: {
   return {
     dateKey,
     academicYear: settings.academicYear,
-    isSchoolDay: dayStatus.isSchoolDay,
+    isSchoolDay: effectiveIsSchoolDay,
     closedReasonType: dayStatus.closedReasonType,
     holidayName: dayStatus.holidayName,
     holidayKind: dayStatus.holidayKind,
-    lateThresholdTime: settings.lateThresholdTime,
+    lateThresholdTime: effectiveLateCutoff,
     classes: [...buckets.values()].sort(compareClassBuckets),
-    arrivalBuckets: buildArrivalBuckets(entries, settings.lateThresholdTime),
+    arrivalBuckets: buildArrivalBuckets(entries, effectiveLateCutoff),
     arrivalBucketsByClass,
+    scopedClosedClasses,
     generatedAt: options.generatedAt ?? new Date().toISOString(),
   };
 }
@@ -388,13 +473,20 @@ async function loadSchoolDayEntryForDate(
 function cachedSummaryMatchesState(
   summary: DailyAttendanceSummaryDoc,
   settings: SchoolSettings,
-  dayStatus: ResolvedSchoolDayState,
+  effective: {
+    isSchoolDay: boolean;
+    holidayName: string | null;
+    lateCutoff: string;
+    scopedClosedClasses: Readonly<Record<string, string>>;
+  },
 ): boolean {
   return (
     summary.academicYear === settings.academicYear &&
-    summary.isSchoolDay === dayStatus.isSchoolDay &&
-    summary.holidayName === dayStatus.holidayName &&
-    summary.lateThresholdTime === settings.lateThresholdTime
+    summary.isSchoolDay === effective.isSchoolDay &&
+    summary.holidayName === effective.holidayName &&
+    summary.lateThresholdTime === effective.lateCutoff &&
+    canonicalScopedClosedClassesKey(summary.scopedClosedClasses) ===
+      canonicalScopedClosedClassesKey(effective.scopedClosedClasses)
   );
 }
 
@@ -410,6 +502,7 @@ export interface GetOrCreateDailySummaryOptions {
     loadStudents?: () => Promise<readonly StudentRecord[]>;
     schoolDay?: SchoolDayEntry | null;
     entries?: readonly AttendanceEntryRecord[];
+    scheduleSources?: ScheduleSources;
   };
 }
 
@@ -418,17 +511,51 @@ export async function getOrCreateDailySummary(
 ): Promise<DailyAttendanceSummaryDoc> {
   const { firestore, settings, dateKey, todayDateKey, useLiveCache, preloaded } = options;
 
-  const schoolDay =
+  const [schoolDay, scheduleSources] = await Promise.all([
     preloaded && "schoolDay" in preloaded
-      ? (preloaded.schoolDay ?? null)
-      : await loadSchoolDayEntryForDate(firestore, dateKey);
+      ? Promise.resolve(preloaded.schoolDay ?? null)
+      : loadSchoolDayEntryForDate(firestore, dateKey),
+    preloaded?.scheduleSources
+      ? Promise.resolve(preloaded.scheduleSources)
+      : loadScheduleSources(firestore, {
+          todayOverrideDateKey: dateKey === todayDateKey ? todayDateKey : undefined,
+        }),
+  ]);
 
-  const dayStatus = resolveSchoolDayState({
+  const effectiveSchedule = resolveScheduleForDateFromSources({
     dateKey,
+    todayDateKey,
     weekday: dateKeyToWeekday(dateKey),
-    effectiveDays: settings.effectiveDays,
+    settings,
     schoolDay,
+    sources: scheduleSources,
   });
+
+  const dayStatus: ResolvedSchoolDayState = {
+    isSchoolDay: effectiveSchedule.isSchoolDay,
+    isHoliday: effectiveSchedule.closedReasonType === "holiday",
+    isForcedOpen: effectiveSchedule.isForcedOpen,
+    holidayName: effectiveSchedule.holidayName,
+    holidayKind: effectiveSchedule.holidayKind,
+    closedReasonType: effectiveSchedule.closedReasonType,
+    closedReasonMessage: effectiveSchedule.closedReasonMessage,
+  };
+
+  let preloadedClasses: readonly ClassRecord[] | undefined = preloaded?.classes;
+  if (!preloadedClasses && effectiveSchedule.scopedHolidays.length > 0) {
+    preloadedClasses = await loadClassesForAcademicYear(firestore, settings.academicYear);
+  }
+  const cacheScopedClosedClasses = computeScopedClosedClasses(
+    preloadedClasses ?? [],
+    preloaded?.students ?? [],
+    effectiveSchedule.scopedHolidays,
+  );
+  const expectedState = {
+    isSchoolDay: effectiveSchedule.isSchoolDay,
+    holidayName: effectiveSchedule.holidayName,
+    lateCutoff: effectiveSchedule.lateCutoff,
+    scopedClosedClasses: cacheScopedClosedClasses,
+  };
 
   if (dateKey < todayDateKey) {
     try {
@@ -437,7 +564,7 @@ export async function getOrCreateDailySummary(
       );
       if (snap.exists && snap.data) {
         const parsed = DailyAttendanceSummaryDocSchema.safeParse(snap.data);
-        if (parsed.success && cachedSummaryMatchesState(parsed.data, settings, dayStatus)) {
+        if (parsed.success && cachedSummaryMatchesState(parsed.data, settings, expectedState)) {
           return parsed.data;
         }
       }
@@ -449,15 +576,15 @@ export async function getOrCreateDailySummary(
     if (
       cached &&
       cached.expiresAtMs > Date.now() &&
-      cachedSummaryMatchesState(cached.summary, settings, dayStatus)
+      cachedSummaryMatchesState(cached.summary, settings, expectedState)
     ) {
       return cached.summary;
     }
   }
 
   const [classes, students, entries] = await Promise.all([
-    preloaded?.classes
-      ? Promise.resolve(preloaded.classes)
+    preloadedClasses
+      ? Promise.resolve(preloadedClasses)
       : loadClassesForAcademicYear(firestore, settings.academicYear),
     preloaded?.students
       ? Promise.resolve(preloaded.students)
@@ -474,6 +601,9 @@ export async function getOrCreateDailySummary(
     classes,
     students,
     entries,
+    scopedHolidays: effectiveSchedule.scopedHolidays,
+    lateCutoff: effectiveSchedule.lateCutoff,
+    isSchoolDayOverride: effectiveSchedule.isSchoolDay,
   });
 
   if (dateKey < todayDateKey) {
@@ -502,19 +632,31 @@ export async function writeScheduledDailySummary(options: {
   const now = options.now ?? new Date();
   const settings = await loadSchoolSettings(options.firestore);
   const clock = resolveSchoolClock(now, settings.timezone);
-  const [schoolDay, classes, students, entries] = await Promise.all([
+  const [schoolDay, scheduleSources, classes, students, entries] = await Promise.all([
     loadSchoolDayEntryForDate(options.firestore, clock.dateKey),
+    loadScheduleSources(options.firestore, { todayOverrideDateKey: clock.dateKey }),
     loadClassesForAcademicYear(options.firestore, settings.academicYear),
     loadStudentsForAcademicYear(options.firestore, settings.academicYear),
     loadDayEntries(options.firestore, clock.dateKey),
   ]);
 
-  const dayStatus = resolveSchoolDayState({
+  const effectiveSchedule = resolveScheduleForDateFromSources({
     dateKey: clock.dateKey,
+    todayDateKey: clock.dateKey,
     weekday: clock.weekday,
-    effectiveDays: settings.effectiveDays,
+    settings,
     schoolDay,
+    sources: scheduleSources,
   });
+  const dayStatus: ResolvedSchoolDayState = {
+    isSchoolDay: effectiveSchedule.isSchoolDay,
+    isHoliday: effectiveSchedule.closedReasonType === "holiday",
+    isForcedOpen: effectiveSchedule.isForcedOpen,
+    holidayName: effectiveSchedule.holidayName,
+    holidayKind: effectiveSchedule.holidayKind,
+    closedReasonType: effectiveSchedule.closedReasonType,
+    closedReasonMessage: effectiveSchedule.closedReasonMessage,
+  };
 
   const summary = computeDailyAttendanceSummary({
     dateKey: clock.dateKey,
@@ -524,6 +666,9 @@ export async function writeScheduledDailySummary(options: {
     students,
     entries,
     generatedAt: now.toISOString(),
+    scopedHolidays: effectiveSchedule.scopedHolidays,
+    lateCutoff: effectiveSchedule.lateCutoff,
+    isSchoolDayOverride: effectiveSchedule.isSchoolDay,
   });
 
   await options.firestore.setDocument(
@@ -789,7 +934,7 @@ export async function buildDashboardResponse(options: {
   }
 
   const lookbackStart = addUtcDays(todayDateKey, -(MAX_TREND_LOOKBACK_DAYS - 1));
-  const [classes, assignments, schoolDaysByDate] = await Promise.all([
+  const [classes, assignments, schoolDaysByDate, scheduleSources] = await Promise.all([
     scope === "duty"
       ? Promise.resolve([] as ClassRecord[])
       : loadClassesForAcademicYear(firestore, settings.academicYear),
@@ -797,27 +942,32 @@ export async function buildDashboardResponse(options: {
       ? loadStaffHomeroomAssignments(firestore, settings.academicYear, staff.uid)
       : Promise.resolve([] as HomeroomAssignment[]),
     loadSchoolDaysInRange(firestore, scope === "duty" ? todayDateKey : lookbackStart, todayDateKey),
+    loadScheduleSources(firestore, { todayOverrideDateKey: todayDateKey }),
   ]);
 
   const todaySchoolDay = schoolDaysByDate.get(todayDateKey) ?? null;
-  const todayDayStatus = resolveSchoolDayState({
+  const todaySchedule = resolveScheduleForDateFromSources({
     dateKey: todayDateKey,
+    todayDateKey,
     weekday: clock.weekday,
-    effectiveDays: settings.effectiveDays,
+    settings,
     schoolDay: todaySchoolDay,
+    sources: scheduleSources,
   });
 
   const trendSchoolDateKeysDesc: string[] = [];
   if (scope !== "duty") {
     for (let offset = 0; offset < MAX_TREND_LOOKBACK_DAYS; offset += 1) {
       const dateKey = addUtcDays(todayDateKey, -offset);
-      const dayStatus = resolveSchoolDayState({
+      const daySchedule = resolveScheduleForDateFromSources({
         dateKey,
+        todayDateKey,
         weekday: dateKeyToWeekday(dateKey),
-        effectiveDays: settings.effectiveDays,
+        settings,
         schoolDay: schoolDaysByDate.get(dateKey) ?? null,
+        sources: scheduleSources,
       });
-      if (dayStatus.isSchoolDay) {
+      if (daySchedule.isSchoolDay) {
         trendSchoolDateKeysDesc.push(dateKey);
         if (trendSchoolDateKeysDesc.length >= TREND_SCHOOL_DAY_COUNT) {
           break;
@@ -866,14 +1016,15 @@ export async function buildDashboardResponse(options: {
       classes: scope === "duty" ? undefined : classes,
       loadStudents: loadStudentsLazy,
       schoolDay: todaySchoolDay,
+      scheduleSources,
     },
   });
 
   if (scope === "duty") {
-    const todayOverview = todayDayStatus.isSchoolDay
+    const todayOverview = todaySchedule.isSchoolDay
       ? sumClassBuckets(todaySummary.classes)
       : emptyTodayOverview();
-    const arrivalHistogram = todayDayStatus.isSchoolDay ? todaySummary.arrivalBuckets : [];
+    const arrivalHistogram = todaySchedule.isSchoolDay ? todaySummary.arrivalBuckets : [];
 
     return {
       ok: true,
@@ -882,10 +1033,10 @@ export async function buildDashboardResponse(options: {
         todayDateKey,
         todayWeekday: clock.weekday,
         academicYear: settings.academicYear,
-        lateThresholdTime: settings.lateThresholdTime,
-        isSchoolDay: todayDayStatus.isSchoolDay,
-        closedReasonType: todayDayStatus.closedReasonType,
-        holidayName: todayDayStatus.holidayName,
+        lateThresholdTime: todaySchedule.lateCutoff,
+        isSchoolDay: todaySchedule.isSchoolDay,
+        closedReasonType: todaySchedule.closedReasonType,
+        holidayName: todaySchedule.holidayName,
         selectedClassId: null,
         visibleClasses: [],
         today: todayOverview,
@@ -897,7 +1048,7 @@ export async function buildDashboardResponse(options: {
     };
   }
 
-  const classesToday = todayDayStatus.isSchoolDay
+  const classesToday = todaySchedule.isSchoolDay
     ? filterBucketsForDate({
         buckets: todaySummary.classes,
         scope,
@@ -908,12 +1059,12 @@ export async function buildDashboardResponse(options: {
       })
     : [];
 
-  const todayOverview = todayDayStatus.isSchoolDay
+  const todayOverview = todaySchedule.isSchoolDay
     ? sumClassBuckets(classesToday)
     : emptyTodayOverview();
 
   let arrivalHistogram: DailyArrivalBucket[] = [];
-  if (todayDayStatus.isSchoolDay) {
+  if (todaySchedule.isSchoolDay) {
     if (scope === "school" && !selectedClassId) {
       arrivalHistogram = todaySummary.arrivalBuckets;
     } else if (selectedClassId) {
@@ -922,7 +1073,7 @@ export async function buildDashboardResponse(options: {
       const lists = classesToday
         .map((bucket) => todaySummary.arrivalBucketsByClass?.[bucket.classId] ?? [])
         .filter((list) => list.length > 0);
-      arrivalHistogram = mergeArrivalBucketLists(lists, settings.lateThresholdTime);
+      arrivalHistogram = mergeArrivalBucketLists(lists, todaySchedule.lateCutoff);
     }
   }
 
@@ -942,6 +1093,7 @@ export async function buildDashboardResponse(options: {
           classes,
           loadStudents: loadStudentsLazy,
           schoolDay: schoolDaysByDate.get(dateKey) ?? null,
+          scheduleSources,
         },
       }),
     ),
@@ -990,10 +1142,10 @@ export async function buildDashboardResponse(options: {
       todayDateKey,
       todayWeekday: clock.weekday,
       academicYear: settings.academicYear,
-      lateThresholdTime: settings.lateThresholdTime,
-      isSchoolDay: todayDayStatus.isSchoolDay,
-      closedReasonType: todayDayStatus.closedReasonType,
-      holidayName: todayDayStatus.holidayName,
+      lateThresholdTime: todaySchedule.lateCutoff,
+      isSchoolDay: todaySchedule.isSchoolDay,
+      closedReasonType: todaySchedule.closedReasonType,
+      holidayName: todaySchedule.holidayName,
       selectedClassId,
       visibleClasses,
       today: todayOverview,

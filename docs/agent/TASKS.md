@@ -1,12 +1,11 @@
 # Attendance app task list
 
-Only open, in-progress, or blocked tasks live here. Completed tasks (ABS-01 through ABS-33, AUD-01 through AUD-08, ADP-01 through ADP-05, and ADP-P1) are archived in [Completed tasks](archive/TASKS-done.md).
+Only open, in-progress, or blocked tasks live here. Completed tasks (ABS-01 through ABS-33, AUD-01 through AUD-08, ADP-01 through ADP-05, ADP-P1, and ADP-P2) are archived in [Completed tasks](archive/TASKS-done.md).
 
-All Spensada adaptation documentation (`ADP-01` through `ADP-05`, `D-96` through `D-122`) is complete and **Phase 1 (`ADP-P1`) is done**. Remaining phases (`ADP-P2` through `ADP-P7`) stay postponed until the owner explicitly opens each phase below ([implementation plan](../adaptasi/implementation-plan.md), D-73, D-96, D-122).
+All Spensada adaptation documentation (`ADP-01` through `ADP-05`, `D-96` through `D-122`) is complete, and **Phase 1 (`ADP-P1`) and Phase 2 (`ADP-P2`) are done**. Remaining phases (`ADP-P3` through `ADP-P7`) stay postponed until the owner explicitly opens each phase below ([implementation plan](../adaptasi/implementation-plan.md), D-73, D-96, D-122).
 
 | ID     | Work                                                                                                | Status  | Owner and acceptance                                                                                              |
 | ------ | --------------------------------------------------------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| ADP-P2 | Versioned weekly arrival hours, special schedules, today override (Admin/Duty), grade/class holiday | Waiting | Agent, after ADP-P1 and owner approval (D-110, D-111, D-112). Arrival-only (D-105).                               |
 | ADP-P3 | Staff leave/sick/Dispensasi workflow, bulk Dispensasi, private R2 attachments + open log + backup   | Waiting | Agent, after ADP-P2 and owner approval (D-102, D-109, D-113, D-119).                                              |
 | ADP-P4 | Deterministic status engine, automatic Alfa after close, leave priority + marker, standard reasons  | Waiting | Agent, after ADP-P3 and owner approval (D-107, D-108, D-114, D-120). No emergency mode or 7-day backdate lock.    |
 | ADP-P5 | Reports, Dispensasi analytics, semester report card, student history, Option C flyer, activity logs | Waiting | Agent, after ADP-P4 and owner approval (D-109, D-121). XLSX, PDF, and JPG flyer only (no CSV).                    |

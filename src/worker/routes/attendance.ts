@@ -10,6 +10,7 @@ import {
   ScanAttendanceInputSchema,
 } from "../../shared/attendance.ts";
 import { BatchScanRequestSchema } from "../../shared/scan-offline.ts";
+import { hydrateTodayScheduleOverride } from "../../shared/schedule.ts";
 import {
   DateKeySchema,
   DEFAULT_SCHOOL_SETTINGS,
@@ -28,8 +29,10 @@ import { listAttendanceForViewer } from "../lib/attendance-list.ts";
 import {
   correctAttendanceEntry,
   getTodayAttendanceContext,
+  loadScheduleSources,
   recordDailyArrival,
   resolveSchoolClock,
+  type ScheduleSources,
 } from "../lib/attendance-store.ts";
 import {
   clearDashboardSummaryCache,
@@ -59,6 +62,8 @@ import {
 } from "../lib/school-data.ts";
 import { clearAuthCookies } from "../lib/session.ts";
 
+const scanScheduleSourcesMap = new WeakMap<Request, ScheduleSources>();
+
 function formatValidationMessage(issues: ReadonlyArray<{ message?: string }>): string {
   return issues[0]?.message || "Data kehadiran yang dikirim tidak valid.";
 }
@@ -73,20 +78,22 @@ function createScanPrefetchMiddleware(options: { checkRestoreLock: boolean }) {
     const now = new Date();
     const speculativeDateKey = formatSchoolDateKey(now, DEFAULT_SCHOOL_SETTINGS.timezone);
 
-    // Wave 1 (ABS-27): read staff profile, restore lock, school settings, and school day in parallel.
-    const [staffSnap, restoreLockSnap, settingsSnap, speculativeDaySnap] = await Promise.all([
-      sessionCheck.firestore.getDocument<StoredStaffDoc>(`staff/${sessionCheck.uid}`),
-      options.checkRestoreLock
-        ? sessionCheck.firestore.getDocument<Partial<RestoreLockDoc>>(RESTORE_LOCK_PATH)
-        : Promise.resolve<FirestoreDocumentResult<Partial<RestoreLockDoc>>>({
-            exists: false,
-            data: null,
-          }),
-      sessionCheck.firestore.getDocument<Partial<SchoolSettings>>("settings/school"),
-      sessionCheck.firestore.getDocument<Record<string, unknown>>(
-        `schoolDays/${speculativeDateKey}`,
-      ),
-    ]);
+    // Wave 1 (ABS-27 + ADP-P2): read staff profile, restore lock, school settings, school day, and schedule sources in parallel.
+    const [staffSnap, restoreLockSnap, settingsSnap, speculativeDaySnap, scheduleSources] =
+      await Promise.all([
+        sessionCheck.firestore.getDocument<StoredStaffDoc>(`staff/${sessionCheck.uid}`),
+        options.checkRestoreLock
+          ? sessionCheck.firestore.getDocument<Partial<RestoreLockDoc>>(RESTORE_LOCK_PATH)
+          : Promise.resolve<FirestoreDocumentResult<Partial<RestoreLockDoc>>>({
+              exists: false,
+              data: null,
+            }),
+        sessionCheck.firestore.getDocument<Partial<SchoolSettings>>("settings/school"),
+        sessionCheck.firestore.getDocument<Record<string, unknown>>(
+          `schoolDays/${speculativeDateKey}`,
+        ),
+        loadScheduleSources(sessionCheck.firestore, { todayOverrideDateKey: speculativeDateKey }),
+      ]);
 
     if (!staffSnap.exists || !staffSnap.data?.active) {
       clearAuthCookies(context);
@@ -113,13 +120,26 @@ function createScanPrefetchMiddleware(options: { checkRestoreLock: boolean }) {
 
     const settings = hydrateSchoolSettings(settingsSnap);
     const clock = resolveSchoolClock(now, settings.timezone);
-    const schoolDaySnap =
-      clock.dateKey === speculativeDateKey
-        ? speculativeDaySnap
-        : await sessionCheck.firestore.getDocument<Record<string, unknown>>(
-            `schoolDays/${clock.dateKey}`,
-          );
+    let schoolDaySnap = speculativeDaySnap;
+    let resolvedSources = scheduleSources;
+    if (clock.dateKey !== speculativeDateKey) {
+      const [actualDaySnap, actualOverrideSnap] = await Promise.all([
+        sessionCheck.firestore.getDocument<Record<string, unknown>>(`schoolDays/${clock.dateKey}`),
+        sessionCheck.firestore.getDocument<Record<string, unknown>>(
+          `todayScheduleOverrides/${clock.dateKey}`,
+        ),
+      ]);
+      schoolDaySnap = actualDaySnap;
+      resolvedSources = {
+        ...scheduleSources,
+        todayOverride:
+          actualOverrideSnap.exists && actualOverrideSnap.data
+            ? hydrateTodayScheduleOverride(clock.dateKey, actualOverrideSnap.data)
+            : null,
+      };
+    }
 
+    scanScheduleSourcesMap.set(context.req.raw, resolvedSources);
     context.set("scanPrefetch", {
       firestore: sessionCheck.firestore,
       settings,
@@ -172,6 +192,7 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
       settings: prefetched.settings,
       clock: prefetched.clock,
       schoolDaySnap: prefetched.schoolDaySnap,
+      scheduleSources: scanScheduleSourcesMap.get(context.req.raw),
     });
     return context.json(todayContext, 200);
   })
@@ -185,6 +206,7 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
       settings: prefetched.settings,
       clock: prefetched.clock,
       schoolDaySnap: prefetched.schoolDaySnap,
+      scheduleSources: scanScheduleSourcesMap.get(context.req.raw),
     });
     return context.json(roster, 200);
   })
@@ -220,6 +242,7 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
           settings: prefetched.settings,
           clock: prefetched.clock,
           schoolDaySnap: prefetched.schoolDaySnap,
+          scheduleSources: scanScheduleSourcesMap.get(context.req.raw),
         },
       });
 
@@ -264,6 +287,7 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
           settings: prefetched.settings,
           clock: prefetched.clock,
           schoolDaySnap: prefetched.schoolDaySnap,
+          scheduleSources: scanScheduleSourcesMap.get(context.req.raw),
         },
       });
 
@@ -311,6 +335,7 @@ export const attendanceRoutes = new Hono<WorkerAppEnv>()
           settings: prefetched.settings,
           clock: prefetched.clock,
           schoolDaySnap: prefetched.schoolDaySnap,
+          scheduleSources: scanScheduleSourcesMap.get(context.req.raw),
         },
       });
 

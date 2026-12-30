@@ -1,6 +1,13 @@
 import { z } from "zod";
 import rawKalenderJson from "./calendar/kalender.json" with { type: "json" };
-import { WEEKDAY_LABELS, type Weekday } from "./domain.ts";
+import {
+  inferGradeFromClassName,
+  normalizeClassId,
+  type SchoolGrade,
+  SchoolGradeSchema,
+  WEEKDAY_LABELS,
+  type Weekday,
+} from "./domain.ts";
 
 export const SCHOOL_DAY_TYPES = ["holiday", "open"] as const;
 export const SchoolDayTypeSchema = z.enum(SCHOOL_DAY_TYPES);
@@ -13,6 +20,16 @@ export type SchoolDayKind = z.infer<typeof SchoolDayKindSchema>;
 export const SCHOOL_DAY_SOURCES = ["kalender", "manual"] as const;
 export const SchoolDaySourceSchema = z.enum(SCHOOL_DAY_SOURCES);
 export type SchoolDaySource = z.infer<typeof SchoolDaySourceSchema>;
+
+export const HOLIDAY_SCOPES = ["school", "grade", "class"] as const;
+export const HolidayScopeSchema = z.enum(HOLIDAY_SCOPES);
+export type HolidayScope = z.infer<typeof HolidayScopeSchema>;
+
+export const HOLIDAY_SCOPE_LABELS: Record<HolidayScope, string> = {
+  school: "Seluruh sekolah",
+  grade: "Tingkat kelas",
+  class: "Kelas tertentu",
+};
 
 export const SCHOOL_DAY_KIND_LABELS: Record<SchoolDayKind, string> = {
   national: "Libur nasional",
@@ -51,6 +68,21 @@ const CalendarAcademicYearSchema = z
     return Number(endRaw) === Number(startRaw) + 1;
   }, "Tahun akhir harus tepat 1 tahun setelah tahun awal.");
 
+export const ScopedHolidayItemSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1).max(120),
+  kind: SchoolDayKindSchema,
+  scope: z.enum(["grade", "class"]),
+  grades: z.array(SchoolGradeSchema).optional(),
+  classIds: z.array(z.string().trim().min(1)).optional(),
+  classNames: z.array(z.string().trim().min(1)).optional(),
+  groupId: z.string().nullable().optional(),
+  source: SchoolDaySourceSchema.optional(),
+  updatedAt: z.string().optional(),
+  updatedBy: z.string().optional(),
+});
+export type ScopedHolidayItem = z.infer<typeof ScopedHolidayItemSchema>;
+
 export const SchoolDayEntrySchema = z.object({
   date: CalendarDateKeySchema,
   name: z.string().trim().min(2).max(120),
@@ -59,6 +91,11 @@ export const SchoolDayEntrySchema = z.object({
   source: SchoolDaySourceSchema,
   groupId: z.string().nullable(),
   customized: z.boolean().optional(),
+  scope: HolidayScopeSchema.optional(),
+  grades: z.array(SchoolGradeSchema).optional(),
+  classIds: z.array(z.string().trim().min(1)).optional(),
+  classNames: z.array(z.string().trim().min(1)).optional(),
+  scopedHolidays: z.array(ScopedHolidayItemSchema).optional(),
   updatedAt: z.string(),
   updatedBy: z.string(),
 });
@@ -146,6 +183,9 @@ export const UpsertSchoolDayInputSchema = z
     name: z.string().trim().min(2, "Nama hari minimal 2 karakter.").max(120),
     type: SchoolDayTypeSchema.optional(),
     kind: SchoolDayKindSchema.optional(),
+    scope: HolidayScopeSchema.optional(),
+    grades: z.array(SchoolGradeSchema).optional(),
+    classIds: z.array(z.string().trim().min(1)).optional(),
   })
   .superRefine((data, ctx) => {
     const start = data.startDate ?? data.date;
@@ -172,6 +212,33 @@ export const UpsertSchoolDayInputSchema = z
         path: ["endDate"],
         message: `Rentang hari libur paling lama ${MAX_HOLIDAY_RANGE_DAYS} hari.`,
       });
+    }
+    const resolvedType = data.type ?? "holiday";
+    const resolvedScope = data.scope ?? "school";
+    if (resolvedType === "open" && resolvedScope !== "school") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["scope"],
+        message: "Tanda tetap masuk hanya berlaku untuk seluruh sekolah.",
+      });
+    }
+    if (resolvedType === "holiday" && resolvedScope === "grade") {
+      if (!data.grades || data.grades.length === 0) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["grades"],
+          message: "Pilih minimal satu tingkat kelas (7, 8, atau 9).",
+        });
+      }
+    }
+    if (resolvedType === "holiday" && resolvedScope === "class") {
+      if (!data.classIds || data.classIds.length === 0) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["classIds"],
+          message: "Pilih minimal satu kelas.",
+        });
+      }
     }
   });
 export type UpsertSchoolDayInput = z.infer<typeof UpsertSchoolDayInputSchema>;
@@ -305,8 +372,98 @@ export function resolveAcademicYearDateRange(academicYear: string): {
   };
 }
 
+function normalizeGradeList(raw: unknown): SchoolGrade[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const seen = new Set<SchoolGrade>();
+  for (const item of raw) {
+    if (item === 7 || item === 8 || item === 9) {
+      seen.add(item);
+    } else if (typeof item === "string") {
+      const num = Number(item.trim());
+      if (num === 7 || num === 8 || num === 9) {
+        seen.add(num);
+      }
+    }
+  }
+  return Array.from(seen).sort((a, b) => a - b);
+}
+
+function normalizeStringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item === "string") {
+      const trimmed = item.trim();
+      if (trimmed.length > 0) {
+        seen.add(trimmed);
+      }
+    }
+  }
+  return Array.from(seen);
+}
+
+function normalizeScopedHolidaysArray(raw: unknown): ScopedHolidayItem[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const items: ScopedHolidayItem[] = [];
+  for (const candidate of raw) {
+    if (!candidate || typeof candidate !== "object") {
+      continue;
+    }
+    const obj = candidate as Record<string, unknown>;
+    const scope = obj.scope === "grade" || obj.scope === "class" ? obj.scope : null;
+    if (!scope) {
+      continue;
+    }
+    const id = typeof obj.id === "string" && obj.id.trim().length > 0 ? obj.id.trim() : "";
+    const name = typeof obj.name === "string" && obj.name.trim().length > 0 ? obj.name.trim() : "";
+    if (!id || !name) {
+      continue;
+    }
+    const kind: SchoolDayKind =
+      obj.kind === "national" ||
+      obj.kind === "joint_leave" ||
+      obj.kind === "regional" ||
+      obj.kind === "school"
+        ? obj.kind
+        : "school";
+    const grades = normalizeGradeList(obj.grades);
+    const classIds = normalizeStringList(obj.classIds);
+    const classNames = normalizeStringList(obj.classNames);
+    const groupId =
+      typeof obj.groupId === "string" && obj.groupId.trim().length > 0
+        ? obj.groupId.trim()
+        : obj.groupId === null
+          ? null
+          : undefined;
+    const source: SchoolDaySource | undefined =
+      obj.source === "kalender" ? "kalender" : obj.source === "manual" ? "manual" : undefined;
+
+    items.push({
+      id,
+      name,
+      kind,
+      scope,
+      ...(grades.length > 0 ? { grades } : {}),
+      ...(classIds.length > 0 ? { classIds } : {}),
+      ...(classNames.length > 0 ? { classNames } : {}),
+      ...(groupId !== undefined ? { groupId } : {}),
+      ...(source !== undefined ? { source } : {}),
+      ...(typeof obj.updatedAt === "string" ? { updatedAt: obj.updatedAt } : {}),
+      ...(typeof obj.updatedBy === "string" ? { updatedBy: obj.updatedBy } : {}),
+    });
+  }
+  return items;
+}
+
 /**
- * Normalizes legacy `schoolDays/{date}` documents (which may omit `kind`, `source`, `groupId`, or `type`).
+ * Normalizes legacy `schoolDays/{date}` documents (which may omit `kind`, `source`, `groupId`, `type`, or scoped fields).
+ * Omits scoped properties when absent on legacy documents so legacy hydration stays exact.
  */
 export function hydrateSchoolDayEntry(docId: string, raw: Record<string, unknown>): SchoolDayEntry {
   const rawDate =
@@ -327,6 +484,15 @@ export function hydrateSchoolDayEntry(docId: string, raw: Record<string, unknown
   const updatedAt = typeof raw.updatedAt === "string" ? raw.updatedAt : "";
   const updatedBy = typeof raw.updatedBy === "string" ? raw.updatedBy : "";
 
+  const rawScope =
+    raw.scope === "school" || raw.scope === "grade" || raw.scope === "class"
+      ? raw.scope
+      : undefined;
+  const grades = normalizeGradeList(raw.grades);
+  const classIds = normalizeStringList(raw.classIds);
+  const classNames = normalizeStringList(raw.classNames);
+  const scopedHolidays = normalizeScopedHolidaysArray(raw.scopedHolidays);
+
   return {
     date: rawDate,
     name: rawName.length >= 2 ? rawName : type === "open" ? "Tetap masuk" : "Hari libur sekolah",
@@ -335,9 +501,176 @@ export function hydrateSchoolDayEntry(docId: string, raw: Record<string, unknown
     source,
     groupId,
     ...(customized ? { customized: true } : {}),
+    ...(rawScope !== undefined ? { scope: rawScope } : {}),
+    ...(grades.length > 0 ? { grades } : {}),
+    ...(classIds.length > 0 ? { classIds } : {}),
+    ...(classNames.length > 0 ? { classNames } : {}),
+    ...(scopedHolidays.length > 0 ? { scopedHolidays } : {}),
     updatedAt,
     updatedBy,
   };
+}
+
+export function getSchoolDayScope(
+  entry: Pick<SchoolDayEntry, "scope"> | null | undefined,
+): HolidayScope {
+  return entry?.scope ?? "school";
+}
+
+export function getScopedHolidays(entry: SchoolDayEntry | null | undefined): ScopedHolidayItem[] {
+  if (!entry) {
+    return [];
+  }
+  if (entry.scopedHolidays && entry.scopedHolidays.length > 0) {
+    return entry.scopedHolidays;
+  }
+  if (entry.type === "holiday" && (entry.scope === "grade" || entry.scope === "class")) {
+    return [
+      {
+        id: entry.groupId ?? entry.date,
+        name: entry.name,
+        kind: entry.kind,
+        scope: entry.scope,
+        ...(entry.grades && entry.grades.length > 0 ? { grades: entry.grades } : {}),
+        ...(entry.classIds && entry.classIds.length > 0 ? { classIds: entry.classIds } : {}),
+        ...(entry.classNames && entry.classNames.length > 0
+          ? { classNames: entry.classNames }
+          : {}),
+        groupId: entry.groupId,
+        source: entry.source,
+        updatedAt: entry.updatedAt,
+        updatedBy: entry.updatedBy,
+      },
+    ];
+  }
+  return [];
+}
+
+export interface StudentHolidayTarget {
+  classId: string;
+  className: string;
+  grade?: SchoolGrade | null;
+}
+
+export interface ResolvedStudentHoliday {
+  name: string;
+  scope: HolidayScope;
+  scopeLabel: string;
+  kind: SchoolDayKind;
+}
+
+export function formatHolidayScopeTargetLabel(input: {
+  scope: HolidayScope;
+  grades?: readonly SchoolGrade[];
+  classIds?: readonly string[];
+  classNames?: readonly string[];
+  matchedGrade?: SchoolGrade | null;
+  matchedClassName?: string;
+}): string {
+  if (input.scope === "school") {
+    return "seluruh sekolah";
+  }
+  if (input.scope === "grade") {
+    const sortedGrades = Array.from(new Set(input.grades ?? [])).sort((a, b) => a - b);
+    if (sortedGrades.length > 0) {
+      return `kelas ${sortedGrades.join(", ")}`;
+    }
+    return input.matchedGrade ? `kelas ${input.matchedGrade}` : "tingkat terpilih";
+  }
+  const names = (input.classNames ?? []).map((item) => item.trim()).filter(Boolean);
+  if (names.length > 0) {
+    return `kelas ${names.join(", ")}`;
+  }
+  if (input.matchedClassName && input.matchedClassName.trim().length > 0) {
+    return `kelas ${input.matchedClassName.trim()}`;
+  }
+  const ids = (input.classIds ?? []).map((item) => item.trim()).filter(Boolean);
+  return ids.length > 0 ? `kelas ${ids.join(", ")}` : "kelas terpilih";
+}
+
+function matchesClassHolidayTarget(
+  item: Pick<ScopedHolidayItem, "classIds" | "classNames">,
+  student: Pick<StudentHolidayTarget, "classId" | "className">,
+): boolean {
+  const studentClassKey = normalizeClassId(student.className);
+  const studentClassId = student.classId.trim();
+  const classIds = item.classIds ?? [];
+  const classNames = item.classNames ?? [];
+
+  if (classIds.some((id) => id === studentClassId)) {
+    return true;
+  }
+  if (studentClassKey.length > 0) {
+    if (classNames.some((name) => normalizeClassId(name) === studentClassKey)) {
+      return true;
+    }
+    if (classIds.some((id) => normalizeClassId(id) === studentClassKey)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * BR-KAL-02: Checks whether a student is covered by a school-wide, grade-level, or class-level holiday.
+ */
+export function resolveStudentHolidayForDate(
+  schoolDayOrScoped: SchoolDayEntry | readonly ScopedHolidayItem[] | null | undefined,
+  student: StudentHolidayTarget,
+): ResolvedStudentHoliday | null {
+  if (!schoolDayOrScoped) {
+    return null;
+  }
+
+  let scopedItems: readonly ScopedHolidayItem[];
+  if (Array.isArray(schoolDayOrScoped)) {
+    scopedItems = schoolDayOrScoped;
+  } else {
+    const entry = schoolDayOrScoped as SchoolDayEntry;
+    if (entry.type === "holiday" && getSchoolDayScope(entry) === "school") {
+      return {
+        name: entry.name && entry.name.trim().length > 0 ? entry.name.trim() : "Hari libur sekolah",
+        scope: "school",
+        scopeLabel: "seluruh sekolah",
+        kind: entry.kind,
+      };
+    }
+    scopedItems = getScopedHolidays(entry);
+  }
+
+  const studentGrade = student.grade ?? inferGradeFromClassName(student.className);
+  for (const item of scopedItems) {
+    if (item.scope === "grade") {
+      if (studentGrade !== null && (item.grades ?? []).includes(studentGrade)) {
+        return {
+          name: item.name,
+          scope: "grade",
+          scopeLabel: formatHolidayScopeTargetLabel({
+            scope: "grade",
+            grades: item.grades,
+            matchedGrade: studentGrade,
+          }),
+          kind: item.kind,
+        };
+      }
+      continue;
+    }
+    if (item.scope === "class" && matchesClassHolidayTarget(item, student)) {
+      return {
+        name: item.name,
+        scope: "class",
+        scopeLabel: formatHolidayScopeTargetLabel({
+          scope: "class",
+          classIds: item.classIds,
+          classNames: item.classNames,
+          matchedClassName: student.className,
+        }),
+        kind: item.kind,
+      };
+    }
+  }
+
+  return null;
 }
 
 export interface ResolvedSchoolDayState {
@@ -351,16 +684,17 @@ export interface ResolvedSchoolDayState {
 }
 
 /**
- * Single shared rule deciding whether a school date is open or closed (ABS-23, D-74):
+ * Single shared rule deciding whether a school date is open or closed (ABS-23, D-74, D-111):
  * 1. Explicit `open` wins (works on joint-leave days or Sundays).
- * 2. Explicit `holiday` closes the day.
+ * 2. Explicit school-wide `holiday` (`scope === "school"` or omitted legacy) closes the day.
+ *    Grade-only or class-only holidays leave the school day open for unaffected students.
  * 3. Otherwise, effective weekdays decide.
  */
 export function resolveSchoolDayState(options: {
   dateKey: string;
   weekday?: Weekday;
   effectiveDays: readonly Weekday[];
-  schoolDay?: Pick<SchoolDayEntry, "type" | "name" | "kind"> | null;
+  schoolDay?: Pick<SchoolDayEntry, "type" | "name" | "kind" | "scope"> | null;
 }): ResolvedSchoolDayState {
   const weekday = options.weekday ?? dateKeyToWeekday(options.dateKey);
   const entry = options.schoolDay ?? null;
@@ -377,7 +711,7 @@ export function resolveSchoolDayState(options: {
     };
   }
 
-  if (entry?.type === "holiday") {
+  if (entry?.type === "holiday" && getSchoolDayScope(entry) === "school") {
     const holidayName =
       entry.name && entry.name.trim().length > 0 ? entry.name.trim() : "Hari libur sekolah";
     return {

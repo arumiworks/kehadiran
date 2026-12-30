@@ -9,10 +9,10 @@ import type {
 } from "../../shared/attendance.ts";
 import {
   type DayStatusSummary,
-  hydrateSchoolDayEntry,
-  resolveSchoolDayState,
+  resolveStudentHolidayForDate,
+  type ScopedHolidayItem,
 } from "../../shared/calendar.ts";
-import type { Weekday } from "../../shared/domain.ts";
+import { normalizeClassGrade, type SchoolGrade, type Weekday } from "../../shared/domain.ts";
 import type { HomeroomAssignment, StaffProfile } from "../../shared/schemas.ts";
 import type { ClassRecord, SortDirection, StudentRecord } from "../../shared/students.ts";
 import { normalizeStudentName } from "../../shared/students.ts";
@@ -23,7 +23,11 @@ import {
   resolveClassIdFilter,
   resolveVisibleClasses,
 } from "./attendance-access.ts";
-import { hydrateAttendanceEntry } from "./attendance-store.ts";
+import {
+  hydrateAttendanceEntry,
+  loadScheduleSources,
+  resolveScheduleForDateFromSources,
+} from "./attendance-store.ts";
 import type { FirestoreClient } from "./firestore.ts";
 import {
   decodeStudentCursor,
@@ -104,8 +108,11 @@ export function buildAttendanceListRows(options: {
   entries: readonly AttendanceEntryRecord[];
   includeUnrecorded?: boolean;
   canRecordAbsenceDay?: boolean;
+  scopedHolidays?: readonly ScopedHolidayItem[];
+  classGradeById?: ReadonlyMap<string, SchoolGrade | null>;
 }): AttendanceListRow[] {
   const includeUnrecorded = options.includeUnrecorded ?? true;
+  const scopedHolidays = options.scopedHolidays ?? [];
   const entriesByStudentId = new Map(options.entries.map((entry) => [entry.studentId, entry]));
   const rows: AttendanceListRow[] = [];
   const seenStudentIds = new Set<string>();
@@ -147,6 +154,22 @@ export function buildAttendanceListRows(options: {
 
     if (!includeUnrecorded || !student.active) {
       continue;
+    }
+
+    if (scopedHolidays.length > 0) {
+      const grade = normalizeClassGrade(
+        options.classGradeById?.get(student.classId),
+        student.className,
+      );
+      if (
+        resolveStudentHolidayForDate(scopedHolidays, {
+          classId: student.classId,
+          className: student.className,
+          grade,
+        })
+      ) {
+        continue;
+      }
     }
 
     if (
@@ -354,30 +377,38 @@ export async function listAttendanceForViewer(options: {
 }): Promise<
   { ok: true; response: AttendanceListResponse } | { ok: false; status: 400 | 403; message: string }
 > {
-  const [classes, students, entries, schoolDaySnap] = await Promise.all([
+  const [classes, students, entries, schoolDaySnap, scheduleSources] = await Promise.all([
     loadClassesForAcademicYear(options.firestore, options.academicYear),
     loadStudentsForAcademicYear(options.firestore, options.academicYear),
     loadAttendanceEntriesForDate(options.firestore, options.dateKey),
     options.firestore.getDocument<Record<string, unknown>>(`schoolDays/${options.dateKey}`),
+    loadScheduleSources(options.firestore, {
+      todayOverrideDateKey:
+        options.dateKey === options.todayDateKey ? options.todayDateKey : undefined,
+    }),
   ]);
 
-  const hydratedDay =
-    schoolDaySnap.exists && schoolDaySnap.data
-      ? hydrateSchoolDayEntry(options.dateKey, schoolDaySnap.data)
-      : null;
-  const resolvedState = resolveSchoolDayState({
+  const effectiveSchedule = resolveScheduleForDateFromSources({
     dateKey: options.dateKey,
-    effectiveDays: options.effectiveDays,
-    schoolDay: hydratedDay,
+    todayDateKey: options.todayDateKey,
+    settings: {
+      effectiveDays: options.effectiveDays,
+      lateThresholdTime: "07:00",
+    },
+    schoolDaySnap,
+    sources: scheduleSources,
   });
+  const classGradeById = new Map<string, SchoolGrade | null>(
+    classes.map((cls) => [cls.id, cls.grade ?? null]),
+  );
   const isFuture = options.dateKey > options.todayDateKey;
   const dayStatus: DayStatusSummary = {
-    isSchoolDay: resolvedState.isSchoolDay,
+    isSchoolDay: effectiveSchedule.isSchoolDay,
     isFuture,
-    isForcedOpen: resolvedState.isForcedOpen,
-    closedReasonType: resolvedState.closedReasonType,
-    holidayName: resolvedState.holidayName,
-    holidayKind: resolvedState.holidayKind,
+    isForcedOpen: effectiveSchedule.isForcedOpen,
+    closedReasonType: effectiveSchedule.closedReasonType,
+    holidayName: effectiveSchedule.holidayName,
+    holidayKind: effectiveSchedule.holidayKind,
   };
 
   const visibleClasses = resolveVisibleClasses({
@@ -424,6 +455,8 @@ export async function listAttendanceForViewer(options: {
     entries,
     includeUnrecorded: dayStatus.isSchoolDay && !isFuture,
     canRecordAbsenceDay: dayStatus.isSchoolDay && !isFuture,
+    scopedHolidays: effectiveSchedule.scopedHolidays,
+    classGradeById,
   });
 
   const canCorrectAny =

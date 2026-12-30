@@ -9,6 +9,7 @@ import {
   type ImportPreviewInput,
   type ImportPreviewResult,
   type ImportPreviewRow,
+  inferGradeFromClassName,
   makeClassDocId,
   type NormalizedImportStudent,
   normalizeStudentName,
@@ -29,6 +30,7 @@ import { buildR2Key, getCacheControlForPrefix } from "./r2.ts";
 import { formatSchoolDateKey } from "./school-data.ts";
 import {
   chunkArray,
+  hydrateClassRecord,
   idCollator,
   loadClassesForAcademicYear,
   normalizeClassName,
@@ -612,12 +614,13 @@ export async function commitStudentImport(options: {
       await firestore.runTransaction(async (tx) => {
         const snap = await tx.get<Partial<ClassRecord>>(`classes/${classId}`);
         if (snap.exists && snap.data) {
-          classMap.set(classId, hydrateClassFromSnap(classId, snap.data));
+          classMap.set(classId, hydrateClassRecord(classId, snap.data));
           return;
         }
         const classDoc: ClassRecord = {
           id: classId,
           name: className,
+          grade: inferGradeFromClassName(className),
           academicYear: staged.academicYear,
           createdAt: committedAt,
           updatedAt: committedAt,
@@ -633,7 +636,7 @@ export async function commitStudentImport(options: {
       if (error instanceof FirestoreConflictError) {
         const snap = await firestore.getDocument<Partial<ClassRecord>>(`classes/${classId}`);
         if (snap.exists && snap.data) {
-          classMap.set(classId, hydrateClassFromSnap(classId, snap.data));
+          classMap.set(classId, hydrateClassRecord(classId, snap.data));
         }
       } else {
         throw error;
@@ -841,15 +844,5 @@ export async function commitStudentImport(options: {
       createdClasses,
       conflicts,
     },
-  };
-}
-
-function hydrateClassFromSnap(docId: string, raw: Partial<ClassRecord>): ClassRecord {
-  return {
-    id: raw.id ?? docId,
-    name: normalizeClassName(String(raw.name ?? "")),
-    academicYear: String(raw.academicYear ?? ""),
-    createdAt: String(raw.createdAt ?? ""),
-    updatedAt: String(raw.updatedAt ?? ""),
   };
 }

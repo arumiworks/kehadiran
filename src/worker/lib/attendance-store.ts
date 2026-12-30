@@ -13,14 +13,27 @@ import type {
 import {
   hydrateSchoolDayEntry,
   resolveSchoolDayState,
+  type SchoolDayEntry,
   type SchoolDayKind,
 } from "../../shared/calendar.ts";
 import {
   type AttendanceSource,
   type AttendanceStatus,
   evaluateArrivalStatus,
+  normalizeClassGrade,
   type Weekday,
 } from "../../shared/domain.ts";
+import {
+  type EffectiveArrivalSchedule,
+  evaluateScanWindow,
+  hydrateSpecialScheduleRecord,
+  hydrateTodayScheduleOverride,
+  hydrateWeeklyScheduleVersion,
+  resolveEffectiveArrivalSchedule,
+  type SpecialScheduleRecord,
+  type TodayScheduleOverride,
+  type WeeklyScheduleVersion,
+} from "../../shared/schedule.ts";
 import type { SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
 import type { StudentNisnIndexDoc, StudentRecord } from "../../shared/students.ts";
 import { canCorrectAttendanceClass } from "./attendance-access.ts";
@@ -51,6 +64,87 @@ export interface SchoolDayStatus {
   holidayKind: SchoolDayKind | null;
   closedReasonType: AttendanceClosedReasonType | null;
   closedReasonMessage: string | null;
+}
+
+export interface ScheduleSources {
+  weeklySchedules: WeeklyScheduleVersion[];
+  specialSchedules: SpecialScheduleRecord[];
+  todayOverride: TodayScheduleOverride | null;
+}
+
+export async function loadScheduleSources(
+  firestore: FirestoreClient,
+  options?: { todayOverrideDateKey?: string },
+): Promise<ScheduleSources> {
+  const todayOverrideDateKey = options?.todayOverrideDateKey?.trim();
+  const [weeklyRows, specialRows, overrideSnap] = await Promise.all([
+    firestore.runQuery<Record<string, unknown>>({ from: [{ collectionId: "weeklySchedules" }] }),
+    firestore.runQuery<Record<string, unknown>>({ from: [{ collectionId: "specialSchedules" }] }),
+    todayOverrideDateKey
+      ? firestore.getDocument<Record<string, unknown>>(
+          `todayScheduleOverrides/${todayOverrideDateKey}`,
+        )
+      : Promise.resolve<FirestoreDocumentResult<Record<string, unknown>>>({
+          exists: false,
+          data: null,
+        }),
+  ]);
+
+  const weeklySchedules: WeeklyScheduleVersion[] = [];
+  for (const row of weeklyRows) {
+    const hydrated = hydrateWeeklyScheduleVersion(row.id, row.data);
+    if (hydrated) {
+      weeklySchedules.push(hydrated);
+    }
+  }
+
+  const specialSchedules: SpecialScheduleRecord[] = [];
+  for (const row of specialRows) {
+    const hydrated = hydrateSpecialScheduleRecord(row.id, row.data);
+    if (hydrated) {
+      specialSchedules.push(hydrated);
+    }
+  }
+
+  const todayOverride =
+    overrideSnap.exists && overrideSnap.data && todayOverrideDateKey
+      ? hydrateTodayScheduleOverride(todayOverrideDateKey, overrideSnap.data)
+      : null;
+
+  return {
+    weeklySchedules,
+    specialSchedules,
+    todayOverride,
+  };
+}
+
+export function resolveScheduleForDateFromSources(options: {
+  dateKey: string;
+  todayDateKey?: string;
+  weekday?: Weekday;
+  settings: { effectiveDays: readonly Weekday[]; lateThresholdTime: string };
+  schoolDay?: SchoolDayEntry | null;
+  schoolDaySnap?: FirestoreDocumentResult<Record<string, unknown>>;
+  sources: ScheduleSources;
+}): EffectiveArrivalSchedule {
+  const hydratedSchoolDay =
+    options.schoolDay !== undefined
+      ? options.schoolDay
+      : options.schoolDaySnap?.exists && options.schoolDaySnap.data
+        ? hydrateSchoolDayEntry(options.dateKey, options.schoolDaySnap.data)
+        : null;
+
+  return resolveEffectiveArrivalSchedule({
+    dateKey: options.dateKey,
+    todayDateKey: options.todayDateKey,
+    weekday: options.weekday,
+    effectiveDays: options.settings.effectiveDays,
+    legacyLateThresholdTime: options.settings.lateThresholdTime,
+    schoolDay: hydratedSchoolDay,
+    weeklySchedules: options.sources.weeklySchedules,
+    specialSchedules: options.sources.specialSchedules,
+    todayOverride: options.sources.todayOverride,
+  });
 }
 
 export function resolveSchoolClock(now: Date, timeZone: string): SchoolClockSnapshot {
@@ -154,24 +248,36 @@ export async function getTodayAttendanceContext(
     settings: SchoolSettings;
     clock: SchoolClockSnapshot;
     schoolDaySnap: FirestoreDocumentResult<Record<string, unknown>>;
+    scheduleSources?: ScheduleSources;
   },
 ): Promise<AttendanceTodayContext> {
   let settings: SchoolSettings;
   let clock: SchoolClockSnapshot;
-  let dayStatus: SchoolDayStatus;
+  let schoolDaySnapPromise: Promise<FirestoreDocumentResult<Record<string, unknown>>>;
+  let scheduleSourcesPromise: Promise<ScheduleSources>;
 
   if (prefetched) {
     settings = prefetched.settings;
     clock = prefetched.clock;
-    dayStatus = resolveSchoolDayStatusFromSnap(settings, clock, prefetched.schoolDaySnap);
+    schoolDaySnapPromise = Promise.resolve(prefetched.schoolDaySnap);
+    scheduleSourcesPromise = prefetched.scheduleSources
+      ? Promise.resolve(prefetched.scheduleSources)
+      : loadScheduleSources(firestore, { todayOverrideDateKey: clock.dateKey });
   } else {
     settings = await loadSchoolSettings(firestore);
     clock = resolveSchoolClock(now, settings.timezone);
-    dayStatus = await resolveSchoolDayStatus(firestore, settings, clock);
+    schoolDaySnapPromise = firestore.getDocument<Record<string, unknown>>(
+      `schoolDays/${clock.dateKey}`,
+    );
+    scheduleSourcesPromise = loadScheduleSources(firestore, {
+      todayOverrideDateKey: clock.dateKey,
+    });
   }
 
   const parentPath = `attendanceDays/${clock.dateKey}`;
-  const [present, late, entryRows] = await Promise.all([
+  const [schoolDaySnap, scheduleSources, present, late, entryRows] = await Promise.all([
+    schoolDaySnapPromise,
+    scheduleSourcesPromise,
     firestore.countQuery(
       {
         from: [{ collectionId: "entries" }],
@@ -208,6 +314,15 @@ export async function getTodayAttendanceContext(
     ),
   ]);
 
+  const effectiveSchedule = resolveScheduleForDateFromSources({
+    dateKey: clock.dateKey,
+    todayDateKey: clock.dateKey,
+    weekday: clock.weekday,
+    settings,
+    schoolDaySnap,
+    sources: scheduleSources,
+  });
+
   const entries = entryRows
     .map((row) => hydrateAttendanceEntry(row.id, row.data))
     .sort((a, b) => {
@@ -225,11 +340,20 @@ export async function getTodayAttendanceContext(
     timezone: settings.timezone,
     academicYear: settings.academicYear,
     schoolName: settings.schoolName,
-    lateThresholdTime: settings.lateThresholdTime,
-    isSchoolDay: dayStatus.isSchoolDay,
-    closedReasonType: dayStatus.closedReasonType,
-    closedReasonMessage: dayStatus.closedReasonMessage,
-    holidayName: dayStatus.holidayName,
+    lateThresholdTime: effectiveSchedule.lateCutoff,
+    openScanTime: effectiveSchedule.openScanTime,
+    arrivalStartTime: effectiveSchedule.arrivalStartTime,
+    lateToleranceMinutes: effectiveSchedule.lateToleranceMinutes,
+    lateCutoff: effectiveSchedule.lateCutoff,
+    closeScanTime: effectiveSchedule.closeScanTime,
+    scheduleSource: effectiveSchedule.scheduleSource,
+    scheduleName: effectiveSchedule.scheduleName,
+    hasTodayOverride: effectiveSchedule.hasTodayOverride,
+    scopedHolidays: effectiveSchedule.scopedHolidays,
+    isSchoolDay: effectiveSchedule.isSchoolDay,
+    closedReasonType: effectiveSchedule.closedReasonType,
+    closedReasonMessage: effectiveSchedule.closedReasonMessage,
+    holidayName: effectiveSchedule.holidayName,
     counts: {
       present,
       late,
@@ -250,6 +374,7 @@ export interface RecordDailyArrivalParams {
     settings: SchoolSettings;
     clock: SchoolClockSnapshot;
     schoolDaySnap: FirestoreDocumentResult<Record<string, unknown>>;
+    scheduleSources?: ScheduleSources;
   };
 }
 
@@ -278,30 +403,53 @@ export async function recordDailyArrival(
 
   let settings: SchoolSettings;
   let clock: SchoolClockSnapshot;
-  let dayStatus: SchoolDayStatus;
+  let schoolDaySnap: FirestoreDocumentResult<Record<string, unknown>>;
+  let scheduleSources: ScheduleSources;
 
   if (params.prefetched) {
     settings = params.prefetched.settings;
     clock = params.prefetched.clock;
-    dayStatus = resolveSchoolDayStatusFromSnap(settings, clock, params.prefetched.schoolDaySnap);
+    schoolDaySnap = params.prefetched.schoolDaySnap;
+    scheduleSources = params.prefetched.scheduleSources
+      ? params.prefetched.scheduleSources
+      : await loadScheduleSources(firestore, { todayOverrideDateKey: clock.dateKey });
   } else {
     settings = await loadSchoolSettings(firestore);
     clock = resolveSchoolClock(params.now ?? new Date(), settings.timezone);
-    dayStatus = await resolveSchoolDayStatus(firestore, settings, clock);
+    [schoolDaySnap, scheduleSources] = await Promise.all([
+      firestore.getDocument<Record<string, unknown>>(`schoolDays/${clock.dateKey}`),
+      loadScheduleSources(firestore, { todayOverrideDateKey: clock.dateKey }),
+    ]);
   }
 
-  if (!dayStatus.isSchoolDay) {
+  const effectiveSchedule = resolveScheduleForDateFromSources({
+    dateKey: clock.dateKey,
+    todayDateKey: clock.dateKey,
+    weekday: clock.weekday,
+    settings,
+    schoolDaySnap,
+    sources: scheduleSources,
+  });
+
+  const windowCheck = evaluateScanWindow({
+    timeHHmm: clock.timeHHmm,
+    source,
+    schedule: effectiveSchedule,
+  });
+  if (!windowCheck.ok) {
     return {
       kind: "rejected",
       httpStatus: 422,
       error: {
-        code: "NOT_SCHOOL_DAY",
-        message:
-          dayStatus.closedReasonMessage ??
-          "Pencatatan kehadiran ditolak karena hari ini bukan hari sekolah aktif.",
+        code: windowCheck.code,
+        message: windowCheck.message,
       },
     };
   }
+
+  const hasGradeScopedHoliday = effectiveSchedule.scopedHolidays.some(
+    (item) => item.scope === "grade",
+  );
 
   for (let attempt = 1; attempt <= MAX_ATTENDANCE_TX_ATTEMPTS; attempt += 1) {
     try {
@@ -351,6 +499,33 @@ export async function recordDailyArrival(
           };
         }
 
+        if (effectiveSchedule.scopedHolidays.length > 0) {
+          const classSnap = hasGradeScopedHoliday
+            ? await tx.get<Record<string, unknown>>(`classes/${student.classId}`)
+            : null;
+          const grade = normalizeClassGrade(classSnap?.data?.grade, student.className);
+          const studentWindowCheck = evaluateScanWindow({
+            timeHHmm: clock.timeHHmm,
+            source,
+            schedule: effectiveSchedule,
+            student: {
+              classId: student.classId,
+              className: student.className,
+              grade,
+            },
+          });
+          if (!studentWindowCheck.ok) {
+            return {
+              kind: "rejected",
+              httpStatus: 422,
+              error: {
+                code: studentWindowCheck.code,
+                message: studentWindowCheck.message,
+              },
+            };
+          }
+        }
+
         if (existingSnap.exists && existingSnap.data) {
           const existing = hydrateAttendanceEntry(student.id, existingSnap.data);
           const isAbsenceRecord = existing.source === "correction" && existing.arrivalTime === null;
@@ -365,12 +540,12 @@ export async function recordDailyArrival(
             };
           }
 
-          const status = evaluateArrivalStatus(clock.timeHHmm, settings.lateThresholdTime);
+          const status = evaluateArrivalStatus(clock.timeHHmm, effectiveSchedule.lateCutoff);
           const updated: AttendanceEntryRecord = {
             ...existing,
             status,
             arrivalTime: clock.timeHHmm,
-            lateThresholdTime: settings.lateThresholdTime,
+            lateThresholdTime: effectiveSchedule.lateCutoff,
             source,
             reason: trimmedReason,
             recordedAt: clock.nowIso,
@@ -428,7 +603,7 @@ export async function recordDailyArrival(
           };
         }
 
-        const status = evaluateArrivalStatus(clock.timeHHmm, settings.lateThresholdTime);
+        const status = evaluateArrivalStatus(clock.timeHHmm, effectiveSchedule.lateCutoff);
         const entry: AttendanceEntryRecord = {
           id: student.id,
           dateKey: clock.dateKey,
@@ -440,7 +615,7 @@ export async function recordDailyArrival(
           academicYear: student.academicYear || settings.academicYear,
           status,
           arrivalTime: clock.timeHHmm,
-          lateThresholdTime: settings.lateThresholdTime,
+          lateThresholdTime: effectiveSchedule.lateCutoff,
           source,
           reason: trimmedReason,
           recordedAt: clock.nowIso,
