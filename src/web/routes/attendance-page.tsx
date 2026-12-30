@@ -11,8 +11,9 @@ import { rowNumberForIndex } from "@shared/row-numbers";
 import { formatTimeDot } from "@shared/schedule";
 import type { SortDirection } from "@shared/students";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
-import { FileText, Pencil, Plus } from "lucide-react";
+import { FileSpreadsheet, FileText, Pencil, Plus } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import { AttendanceStatus } from "@/components/attendance-status";
@@ -43,7 +44,10 @@ import {
   todayDateKeyInTimeZone,
 } from "./attendance/format";
 import { RecordAbsenceDialog, type RecordAbsenceTarget } from "./attendance/record-absence-dialog";
-import { downloadClassReportPdf } from "./attendance/run-class-report-export";
+import {
+  downloadClassReportPdf,
+  downloadClassReportXlsx,
+} from "./attendance/run-class-report-export";
 
 const attendanceTableFeatures = tableFeatures({});
 const columnHelper = createColumnHelper<typeof attendanceTableFeatures, AttendanceListRow>();
@@ -114,7 +118,7 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
   const [cancelManualReason, setCancelManualReason] = useState("");
   const [cancelManualError, setCancelManualError] = useState<string | null>(null);
   const [absenceTarget, setAbsenceTarget] = useState<RecordAbsenceTarget | null>(null);
-  const [exportBusy, setExportBusy] = useState(false);
+  const [exportBusy, setExportBusy] = useState<"xlsx" | "pdf" | null>(null);
 
   const prevInitialDateKey = useRef(initialDateKey);
   useEffect(() => {
@@ -311,7 +315,14 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
           header: "Nama siswa",
           cell: ({ row }) => (
             <div className="min-w-44">
-              <p className="text-foreground">{row.original.studentName}</p>
+              <Link
+                to="/reports/students/$studentId"
+                params={{ studentId: row.original.studentId }}
+                search={{ from: "attendance" }}
+                className="text-foreground underline-offset-4 hover:underline"
+              >
+                {row.original.studentName}
+              </Link>
               <p className="type-help text-muted-foreground tabular-nums">
                 NISN {row.original.nisn}
               </p>
@@ -397,11 +408,11 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
     return "Belum ada siswa pada tanggal ini.";
   })();
 
-  const handleDownload = async () => {
-    setExportBusy(true);
+  const handleDownload = async (kind: "xlsx" | "pdf") => {
+    setExportBusy(kind);
     try {
       const selectedClass = visibleClasses.find((item) => item.classId === classFilter);
-      await downloadClassReportPdf({
+      const exportOptions = {
         session,
         dateKey: queryDateKey,
         classId: classFilter === "all" ? null : classFilter,
@@ -412,13 +423,22 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
         status: statusFilter,
         sort: sortField,
         dir: sortDir,
-      });
+      };
+      if (kind === "xlsx") {
+        await downloadClassReportXlsx(exportOptions);
+      } else {
+        await downloadClassReportPdf(exportOptions);
+      }
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "PDF laporan kelas gagal disusun. Coba lagi.",
+        error instanceof Error
+          ? error.message
+          : kind === "xlsx"
+            ? "Excel laporan kelas gagal disusun. Coba lagi."
+            : "PDF laporan kelas gagal disusun. Coba lagi.",
       );
     } finally {
-      setExportBusy(false);
+      setExportBusy(null);
     }
   };
 
@@ -444,14 +464,24 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
       <PageHeader
         title="Absensi kelas"
         actions={
-          <Button
-            variant="outline"
-            disabled={exportBusy || listQuery.isPending}
-            onClick={() => void handleDownload()}
-          >
-            <FileText aria-hidden="true" />
-            {exportBusy ? "Menyusun PDF…" : "Unduh PDF"}
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              disabled={exportBusy !== null || listQuery.isPending}
+              onClick={() => void handleDownload("xlsx")}
+            >
+              <FileSpreadsheet aria-hidden="true" />
+              {exportBusy === "xlsx" ? "Menyusun Excel…" : "Unduh Excel"}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={exportBusy !== null || listQuery.isPending}
+              onClick={() => void handleDownload("pdf")}
+            >
+              <FileText aria-hidden="true" />
+              {exportBusy === "pdf" ? "Menyusun PDF…" : "Unduh PDF"}
+            </Button>
+          </>
         }
       >
         {formatAttendanceDate(resolvedDateKey)}
@@ -652,7 +682,14 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
                       <div className="min-w-0">
                         <p className="type-item tabular-nums">
                           {rowNumberForIndex(index, currentPage, currentPageSize)}.{" "}
-                          {item.studentName}
+                          <Link
+                            to="/reports/students/$studentId"
+                            params={{ studentId: item.studentId }}
+                            search={{ from: "attendance" }}
+                            className="text-foreground underline-offset-4 hover:underline"
+                          >
+                            {item.studentName}
+                          </Link>
                         </p>
                         <p className="type-body text-muted-foreground">Kelas {item.className}</p>
                       </div>

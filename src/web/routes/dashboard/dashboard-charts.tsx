@@ -16,10 +16,11 @@ import {
 const STATUS_SERIES = [
   { key: "present", label: "Hadir", color: DASHBOARD_STATUS_COLORS.present },
   { key: "late", label: "Terlambat", color: DASHBOARD_STATUS_COLORS.late },
+  { key: "dispensasi", label: "Dispensasi", color: DASHBOARD_STATUS_COLORS.dispensasi },
   { key: "excused", label: "Izin", color: DASHBOARD_STATUS_COLORS.excused },
   { key: "sick", label: "Sakit", color: DASHBOARD_STATUS_COLORS.sick },
   { key: "absent", label: "Alfa", color: DASHBOARD_STATUS_COLORS.absent },
-  { key: "unrecorded", label: "Belum ada catatan", color: DASHBOARD_STATUS_COLORS.unrecorded },
+  { key: "unrecorded", label: "Belum hadir", color: DASHBOARD_STATUS_COLORS.unrecorded },
 ] as const;
 
 const STATUS_CHART_CONFIG: ChartConfig = Object.fromEntries(
@@ -27,8 +28,8 @@ const STATUS_CHART_CONFIG: ChartConfig = Object.fromEntries(
 );
 
 const TREND_CHART_CONFIG: ChartConfig = {
-  arrivedPercent: {
-    label: "Persentase datang",
+  trendPercent: {
+    label: "Kehadiran",
     color: DASHBOARD_STATUS_COLORS.present,
   },
 };
@@ -45,8 +46,7 @@ const ARRIVAL_CHART_CONFIG: ChartConfig = {
 };
 
 const PERCENT_FORMATTER = new Intl.NumberFormat("id-ID", {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
+  maximumFractionDigits: 0,
 });
 
 function formatPercent(value: number): string {
@@ -85,7 +85,10 @@ interface ClassStackedBarChartProps {
 }
 
 export function ClassStackedBarChart({ classes, onSelectClass }: ClassStackedBarChartProps) {
-  const data = useMemo(() => [...classes], [classes]);
+  const data = useMemo(
+    () => classes.map((cls) => ({ ...cls, dispensasi: cls.dispensasi ?? 0 })),
+    [classes],
+  );
   const chartHeight = Math.max(220, classes.length * 36 + 68);
 
   return (
@@ -174,13 +177,20 @@ interface AttendanceTrendLineChartProps {
 }
 
 export function AttendanceTrendLineChart({ points }: AttendanceTrendLineChartProps) {
-  const data = useMemo(() => [...points], [points]);
+  const data = useMemo(
+    () =>
+      points.map((point) => ({
+        ...point,
+        trendPercent: point.attendancePercent ?? point.arrivedPercent,
+      })),
+    [points],
+  );
 
   return (
     <ChartContainer
       config={TREND_CHART_CONFIG}
       className="h-70"
-      aria-label="Grafik garis persentase kedatangan 30 hari sekolah terakhir"
+      aria-label="Grafik garis persentase kehadiran 30 hari sekolah terakhir"
     >
       <LineChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 4 }}>
         <CartesianGrid vertical={false} stroke="var(--border)" />
@@ -210,8 +220,8 @@ export function AttendanceTrendLineChart({ points }: AttendanceTrendLineChartPro
         />
         <Line
           type="linear"
-          dataKey="arrivedPercent"
-          name="Persentase datang"
+          dataKey="trendPercent"
+          name="Kehadiran"
           stroke={DASHBOARD_STATUS_COLORS.present}
           strokeWidth={2}
           dot={{ r: 4, fill: DASHBOARD_STATUS_COLORS.present }}

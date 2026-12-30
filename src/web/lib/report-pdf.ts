@@ -4,7 +4,18 @@ import {
   type AttendanceListRow,
 } from "@shared/attendance";
 import type { ClosedDaySummary } from "@shared/calendar";
-import type { AttendanceReportRow, AttendanceReportTotals } from "@shared/reports";
+import { WEEKDAY_LABELS } from "@shared/domain";
+import {
+  type AttendanceReportRow,
+  type AttendanceReportTotals,
+  computeAbsenceTotal,
+  computeAttendancePercent,
+  type HomeroomSigner,
+  type SemesterRecapRow,
+  type SemesterRecapTotals,
+  type StudentHistoryDayRow,
+  type StudentHistoryTotals,
+} from "@shared/reports";
 import { type ClassSummary, STUDENT_GENDER_LABELS, type StudentRecord } from "@shared/students";
 import { DEFAULT_LANDSCAPE_LOGO_SRC } from "@/lib/brand-assets";
 
@@ -289,6 +300,89 @@ function formatClosedDaysNote(closedDays: readonly ClosedDaySummary[]): string {
   return `Hari libur tidak dihitung (${closedDays.length} hari): ${preview}${more}.`;
 }
 
+function formatPercentCell(value: number | null | undefined): string {
+  if (value === null || value === undefined) {
+    return "—";
+  }
+  return `${value}%`;
+}
+
+function getPdfLastY(pdf: PdfDoc, fallback: number): number {
+  const candidate = (pdf as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable
+    ?.finalY;
+  return typeof candidate === "number" && Number.isFinite(candidate) ? candidate : fallback;
+}
+
+function drawHomeroomSignatureBlock(
+  pdf: PdfDoc,
+  options: {
+    fontName: PdfFontFamily;
+    signer: HomeroomSigner | null | undefined;
+    schoolCity?: string | null;
+    dateLabel: string;
+  },
+): void {
+  if (!options.signer) {
+    return;
+  }
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  let startY = getPdfLastY(pdf, 40) + 10;
+  if (startY + 36 > pageHeight - 12) {
+    pdf.addPage();
+    startY = 20;
+  }
+  const blockX = pageWidth - 78;
+  const cityPrefix = options.schoolCity?.trim() ? `${options.schoolCity.trim()}, ` : "";
+
+  pdf.setFont(options.fontName, "normal");
+  pdf.setFontSize(9);
+  pdf.setTextColor(...INK);
+  pdf.text(`${cityPrefix}${options.dateLabel}`, blockX, startY);
+  pdf.text("Wali kelas,", blockX, startY + 5);
+
+  pdf.setFont(options.fontName, "bold");
+  pdf.text(options.signer.name, blockX, startY + 21);
+
+  if (options.signer.nip?.trim()) {
+    pdf.setFont(options.fontName, "normal");
+    pdf.setFontSize(8.5);
+    pdf.setTextColor(...MUTED);
+    pdf.text(`NIP ${options.signer.nip.trim()}`, blockX, startY + 26);
+  }
+}
+
+function deriveRecapRowMetrics(row: AttendanceReportRow) {
+  const dispensasi = row.dispensasi ?? 0;
+  const belumHadir = row.belumHadir ?? row.unrecorded;
+  const effective =
+    row.effectiveSchoolStudents ??
+    row.present + row.late + row.excused + row.sick + dispensasi + row.absent;
+  const absences = row.absences ?? computeAbsenceTotal(row);
+  const attendancePercent =
+    row.attendancePercent !== undefined
+      ? row.attendancePercent
+      : computeAttendancePercent({ present: row.present, late: row.late, dispensasi }, effective);
+  return { dispensasi, belumHadir, effective, absences, attendancePercent };
+}
+
+function deriveRecapTotalsMetrics(totals: AttendanceReportTotals) {
+  const dispensasi = totals.dispensasi ?? 0;
+  const belumHadir = totals.belumHadir ?? totals.unrecorded;
+  const effective =
+    totals.effectiveSchoolStudents ??
+    totals.present + totals.late + totals.excused + totals.sick + dispensasi + totals.absent;
+  const absences = totals.absences ?? computeAbsenceTotal(totals);
+  const attendancePercent =
+    totals.attendancePercent !== undefined
+      ? totals.attendancePercent
+      : computeAttendancePercent(
+          { present: totals.present, late: totals.late, dispensasi },
+          effective,
+        );
+  return { dispensasi, belumHadir, effective, absences, attendancePercent };
+}
+
 export async function buildRecapPdfBlob(input: {
   schoolName: string;
   academicYear: string;
@@ -300,64 +394,85 @@ export async function buildRecapPdfBlob(input: {
   totals: AttendanceReportTotals;
   rows: AttendanceReportRow[];
   closedDays?: ClosedDaySummary[];
+  isFinal?: boolean;
+  todayNotFinalNotice?: string | null;
+  schoolCity?: string | null;
+  homeroomSigner?: HomeroomSigner | null;
 }): Promise<Blob> {
   const { jsPDF, autoTable } = await loadPdfLibs();
   const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
   const fontName = await applyPdfFont(pdf);
-  const baseScope = `Tahun ajaran ${input.academicYear} · ${formatExportPeriod(input.fromDate, input.toDate)} · ${input.classLabel}`;
-  const scope =
-    input.closedDays && input.closedDays.length > 0
-      ? `${baseScope}\n${formatClosedDaysNote(input.closedDays)}`
-      : baseScope;
+  const scopeParts = [
+    `Tahun ajaran ${input.academicYear} · ${formatExportPeriod(input.fromDate, input.toDate)} · ${input.classLabel}`,
+  ];
+  if (input.todayNotFinalNotice) {
+    scopeParts.push(input.todayNotFinalNotice);
+  }
+  if (input.closedDays && input.closedDays.length > 0) {
+    scopeParts.push(formatClosedDaysNote(input.closedDays));
+  }
   const startY = drawPdfHeader(pdf, {
     fontName,
     logoDataUrl: input.logoDataUrl,
     schoolName: input.schoolName,
     title: "Rekap kehadiran",
-    scope,
+    scope: scopeParts.join("\n"),
     generatedAtLabel: input.generatedAtLabel,
   });
+
+  const totalsMetrics = deriveRecapTotalsMetrics(input.totals);
+  const showBelumHadir =
+    input.isFinal === false ||
+    totalsMetrics.belumHadir > 0 ||
+    input.rows.some((row) => (row.belumHadir ?? row.unrecorded) > 0);
+
+  const head = [
+    "No.",
+    "Tanggal",
+    "Kelas",
+    "Hadir",
+    "Terlambat",
+    "Izin",
+    "Sakit",
+    "Dispensasi",
+    "Alfa",
+    ...(showBelumHadir ? ["Belum hadir"] : []),
+    "Ketidakhadiran",
+    "Kehadiran (%)",
+    "Total kedatangan",
+  ];
+
+  const columnStyles: Record<number, { cellWidth?: number; halign: "right" }> = {
+    0: { cellWidth: 11, halign: "right" },
+  };
+  for (let col = 3; col < head.length; col += 1) {
+    columnStyles[col] = { halign: "right" };
+  }
 
   autoTable(pdf, {
     ...buildTableStyles(fontName),
     startY,
     margin: { top: 14, right: 14, bottom: 14, left: 14 },
-    columnStyles: {
-      0: { cellWidth: 12, halign: "right" },
-      3: { halign: "right" },
-      4: { halign: "right" },
-      5: { halign: "right" },
-      6: { halign: "right" },
-      7: { halign: "right" },
-      8: { halign: "right" },
-      9: { halign: "right" },
-    },
-    head: [
-      [
-        "No.",
-        "Tanggal",
-        "Kelas",
-        "Hadir",
-        "Terlambat",
-        "Izin",
-        "Sakit",
-        "Alfa",
-        "Belum ada catatan",
-        "Total kedatangan",
-      ],
-    ],
-    body: input.rows.map((row, index) => [
-      String(index + 1),
-      formatExportDate(row.dateKey),
-      row.className,
-      String(row.present),
-      String(row.late),
-      String(row.excused),
-      String(row.sick),
-      String(row.absent),
-      String(row.unrecorded),
-      String(row.totalArrivals),
-    ]),
+    columnStyles,
+    head: [head],
+    body: input.rows.map((row, index) => {
+      const m = deriveRecapRowMetrics(row);
+      return [
+        String(index + 1),
+        formatExportDate(row.dateKey),
+        row.className,
+        String(row.present),
+        String(row.late),
+        String(row.excused),
+        String(row.sick),
+        String(m.dispensasi),
+        String(row.absent),
+        ...(showBelumHadir ? [String(m.belumHadir)] : []),
+        String(m.absences),
+        formatPercentCell(m.attendancePercent),
+        String(row.totalArrivals),
+      ];
+    }),
     foot: [
       [
         "",
@@ -367,28 +482,37 @@ export async function buildRecapPdfBlob(input: {
         String(input.totals.late),
         String(input.totals.excused),
         String(input.totals.sick),
+        String(totalsMetrics.dispensasi),
         String(input.totals.absent),
-        String(input.totals.unrecorded),
+        ...(showBelumHadir ? [String(totalsMetrics.belumHadir)] : []),
+        String(totalsMetrics.absences),
+        formatPercentCell(totalsMetrics.attendancePercent),
         String(input.totals.totalArrivals),
       ],
     ],
     showFoot: "lastPage",
   });
 
+  drawHomeroomSignatureBlock(pdf, {
+    fontName,
+    signer: input.homeroomSigner,
+    schoolCity: input.schoolCity,
+    dateLabel: formatExportDate(input.toDate),
+  });
   addPageNumbers(pdf, fontName);
   return pdfBlob(pdf);
 }
 
 function classReportStatusLabel(row: AttendanceListRow): string {
   if (row.kind === "unrecorded" || row.status === null) {
-    return "Belum ada catatan";
+    return "Belum hadir";
   }
   return ATTENDANCE_STATUS_LABELS[row.status];
 }
 
 function classReportSourceLabel(row: AttendanceListRow): string {
   if (row.kind === "unrecorded") {
-    return "Belum ada catatan";
+    return "Belum hadir";
   }
   return ATTENDANCE_SOURCE_LABELS[row.source];
 }
@@ -401,16 +525,25 @@ export async function buildClassReportPdfBlob(input: {
   generatedAtLabel: string;
   logoDataUrl: string;
   rows: AttendanceListRow[];
+  todayNotFinalNotice?: string | null;
+  schoolCity?: string | null;
+  homeroomSigner?: HomeroomSigner | null;
 }): Promise<Blob> {
   const { jsPDF, autoTable } = await loadPdfLibs();
   const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
   const fontName = await applyPdfFont(pdf);
+  const scopeParts = [
+    `Tahun ajaran ${input.academicYear} · ${formatExportDate(input.dateKey)} · ${input.classLabel}`,
+  ];
+  if (input.todayNotFinalNotice) {
+    scopeParts.push(input.todayNotFinalNotice);
+  }
   const startY = drawPdfHeader(pdf, {
     fontName,
     logoDataUrl: input.logoDataUrl,
     schoolName: input.schoolName,
     title: "Laporan kehadiran kelas",
-    scope: `Tahun ajaran ${input.academicYear} · ${formatExportDate(input.dateKey)} · ${input.classLabel}`,
+    scope: scopeParts.join("\n"),
     generatedAtLabel: input.generatedAtLabel,
   });
 
@@ -419,19 +552,241 @@ export async function buildClassReportPdfBlob(input: {
     startY,
     margin: { top: 14, right: 14, bottom: 14, left: 14 },
     columnStyles: {
-      0: { cellWidth: 12, halign: "right" },
+      0: { cellWidth: 11, halign: "right" },
+      1: { cellWidth: 26 },
+      4: { cellWidth: 22 },
     },
-    head: [["No.", "Nama", "NISN", "Status", "Jam datang", "Sumber"]],
+    head: [
+      ["No.", "NISN", "Nama", "Status", "Jam masuk", "Sumber", "Keterangan", "Perlu diperiksa"],
+    ],
     body: input.rows.map((row, index) => [
       String(index + 1),
-      row.studentName,
       row.nisn,
+      row.studentName,
       classReportStatusLabel(row),
       formatExportTime(row.arrivalTime),
       classReportSourceLabel(row),
+      row.kind === "recorded" ? (row.reason ?? "") : "",
+      row.kind === "recorded" && row.hasLeaveScanConflict ? "Ada izin dan scan masuk" : "",
     ]),
   });
 
+  drawHomeroomSignatureBlock(pdf, {
+    fontName,
+    signer: input.homeroomSigner,
+    schoolCity: input.schoolCity,
+    dateLabel: formatExportDate(input.dateKey),
+  });
+  addPageNumbers(pdf, fontName);
+  return pdfBlob(pdf);
+}
+
+/**
+ * LP-03: Rekap rapor semester PDF dengan blok tanda tangan wali kelas opsional.
+ */
+export async function buildSemesterRecapPdfBlob(input: {
+  schoolName: string;
+  academicYear: string;
+  semesterLabel: string;
+  className: string;
+  fromDate: string;
+  toDate: string;
+  generatedAtLabel: string;
+  logoDataUrl: string;
+  ongoingNotice?: string | null;
+  todayNotFinalNotice?: string | null;
+  schoolCity?: string | null;
+  homeroomSigner?: HomeroomSigner | null;
+  rows: SemesterRecapRow[];
+  totals: SemesterRecapTotals;
+}): Promise<Blob> {
+  const { jsPDF, autoTable } = await loadPdfLibs();
+  const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
+  const fontName = await applyPdfFont(pdf);
+  const scopeParts = [
+    `Tahun ajaran ${input.academicYear} · Kelas ${input.className} · ${formatExportPeriod(input.fromDate, input.toDate)}`,
+  ];
+  if (input.ongoingNotice) {
+    scopeParts.push(input.ongoingNotice);
+  }
+  if (input.todayNotFinalNotice) {
+    scopeParts.push(input.todayNotFinalNotice);
+  }
+  const startY = drawPdfHeader(pdf, {
+    fontName,
+    logoDataUrl: input.logoDataUrl,
+    schoolName: input.schoolName,
+    title: `Rekap rapor semester ${input.semesterLabel}`,
+    scope: scopeParts.join("\n"),
+    generatedAtLabel: input.generatedAtLabel,
+  });
+
+  autoTable(pdf, {
+    ...buildTableStyles(fontName),
+    startY,
+    margin: { top: 14, right: 14, bottom: 14, left: 14 },
+    columnStyles: {
+      0: { cellWidth: 11, halign: "right" },
+      1: { cellWidth: 26 },
+      2: { cellWidth: 22 },
+      4: { halign: "right" },
+      5: { halign: "right" },
+      6: { halign: "right" },
+      7: { halign: "right" },
+      8: { halign: "right" },
+      9: { halign: "right" },
+    },
+    head: [
+      [
+        "No.",
+        "NISN",
+        "NIS",
+        "Nama",
+        "Sakit",
+        "Izin",
+        "Alfa",
+        "Hari sekolah",
+        "Dispensasi",
+        "Kehadiran (%)",
+        "Keterangan",
+      ],
+    ],
+    body: input.rows.map((row, index) => [
+      String(index + 1),
+      row.nisn,
+      row.nis ?? "",
+      row.studentName,
+      String(row.sick),
+      String(row.excused),
+      String(row.absent),
+      String(row.effectiveSchoolDays),
+      String(row.dispensasi),
+      formatPercentCell(row.attendancePercent),
+      row.note,
+    ]),
+    foot: [
+      [
+        "",
+        "",
+        "",
+        "Jumlah",
+        String(input.totals.sick),
+        String(input.totals.excused),
+        String(input.totals.absent),
+        String(input.totals.effectiveSchoolDays),
+        String(input.totals.dispensasi),
+        formatPercentCell(input.totals.attendancePercent),
+        "",
+      ],
+    ],
+    showFoot: "lastPage",
+  });
+
+  drawHomeroomSignatureBlock(pdf, {
+    fontName,
+    signer: input.homeroomSigner,
+    schoolCity: input.schoolCity,
+    dateLabel: formatExportDate(input.toDate),
+  });
+  addPageNumbers(pdf, fontName);
+  return pdfBlob(pdf);
+}
+
+function historyStatusLabel(status: StudentHistoryDayRow["status"]): string {
+  if (status === "belum_hadir") {
+    return "Belum hadir";
+  }
+  return ATTENDANCE_STATUS_LABELS[status];
+}
+
+function historySourceLabel(source: StudentHistoryDayRow["source"]): string {
+  if (source === "belum_hadir") {
+    return "Belum hadir";
+  }
+  return ATTENDANCE_SOURCE_LABELS[source];
+}
+
+/**
+ * LP-05: Riwayat kehadiran siswa per hari dalam format PDF.
+ */
+export async function buildStudentHistoryPdfBlob(input: {
+  schoolName: string;
+  studentName: string;
+  nisn: string;
+  className: string;
+  fromDate: string;
+  toDate: string;
+  generatedAtLabel: string;
+  logoDataUrl: string;
+  todayNotFinalNotice?: string | null;
+  schoolCity?: string | null;
+  homeroomSigner?: HomeroomSigner | null;
+  totals: StudentHistoryTotals;
+  rows: StudentHistoryDayRow[];
+}): Promise<Blob> {
+  const { jsPDF, autoTable } = await loadPdfLibs();
+  const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4", compress: true });
+  const fontName = await applyPdfFont(pdf);
+  const scopeParts = [
+    `${input.studentName} · NISN ${input.nisn} · Kelas saat ini ${input.className}`,
+    `${formatExportPeriod(input.fromDate, input.toDate)} · Hadir ${input.totals.present} · Terlambat ${input.totals.late} · Dispensasi ${input.totals.dispensasi} · Izin ${input.totals.excused} · Sakit ${input.totals.sick} · Alfa ${input.totals.absent} · Kehadiran ${formatPercentCell(input.totals.attendancePercent)}`,
+  ];
+  if (input.todayNotFinalNotice) {
+    scopeParts.push(input.todayNotFinalNotice);
+  }
+  const startY = drawPdfHeader(pdf, {
+    fontName,
+    logoDataUrl: input.logoDataUrl,
+    schoolName: input.schoolName,
+    title: "Riwayat kehadiran siswa",
+    scope: scopeParts.join("\n"),
+    generatedAtLabel: input.generatedAtLabel,
+  });
+
+  autoTable(pdf, {
+    ...buildTableStyles(fontName),
+    startY,
+    margin: { top: 14, right: 14, bottom: 14, left: 14 },
+    columnStyles: {
+      0: { cellWidth: 11, halign: "right" },
+      2: { cellWidth: 16 },
+      3: { cellWidth: 14 },
+      5: { cellWidth: 20 },
+    },
+    head: [
+      [
+        "No.",
+        "Tanggal",
+        "Hari",
+        "Kelas",
+        "Status",
+        "Jam masuk",
+        "Sumber",
+        "Izin/Sakit/Dispensasi",
+        "Koreksi",
+        "Perlu diperiksa",
+      ],
+    ],
+    body: input.rows.map((row, index) => [
+      String(index + 1),
+      formatExportDate(row.dateKey),
+      WEEKDAY_LABELS[row.weekday],
+      row.className,
+      historyStatusLabel(row.status),
+      formatExportTime(row.arrivalTime),
+      historySourceLabel(row.source),
+      row.leaveSummary ?? "",
+      row.correctionSummary ?? "",
+      row.hasLeaveScanConflict ? "Ada izin dan scan masuk" : "",
+    ]),
+  });
+
+  drawHomeroomSignatureBlock(pdf, {
+    fontName,
+    signer: input.homeroomSigner,
+    schoolCity: input.schoolCity,
+    dateLabel: formatExportDate(input.toDate),
+  });
   addPageNumbers(pdf, fontName);
   return pdfBlob(pdf);
 }

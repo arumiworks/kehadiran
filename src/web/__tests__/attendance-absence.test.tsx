@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import type { AttendanceEntryRecord, AttendanceListResponse } from "@shared/attendance";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AttendancePage } from "@/routes/attendance-page";
@@ -249,9 +257,24 @@ describe("AttendancePage absence recording (ABS-32)", () => {
 
   function renderPage(initialDateKey = DATE_KEY, roles: Parameters<typeof session>[0] = ["admin"]) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const rootRoute = createRootRoute({ component: () => <Outlet /> });
+    const indexRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/",
+      component: () => <AttendancePage session={session(roles)} initialDateKey={initialDateKey} />,
+    });
+    const historyRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: "/reports/students/$studentId",
+      component: () => null,
+    });
+    const router = createRouter({
+      routeTree: rootRoute.addChildren([indexRoute, historyRoute]),
+      history: createMemoryHistory({ initialEntries: ["/"] }),
+    });
     render(
       <QueryClientProvider client={client}>
-        <AttendancePage session={session(roles)} initialDateKey={initialDateKey} />
+        <RouterProvider router={router} />
       </QueryClientProvider>,
     );
     return client;

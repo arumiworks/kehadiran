@@ -11,7 +11,12 @@ import {
   type StaffRole,
 } from "@shared/domain";
 import type { LeaveListResponse, LeaveOptionsResponse, LeaveRequestRecord } from "@shared/leaves";
-import type { AttendanceReportResponse } from "@shared/reports";
+import type { ActivityLogListResponse, AttachmentAccessLogListResponse } from "@shared/logs";
+import type {
+  AttendanceReportResponse,
+  SemesterRecapResponse,
+  StudentHistoryResponse,
+} from "@shared/reports";
 import type { AttendanceRosterResponse } from "@shared/scan-offline";
 import {
   DEFAULT_WEEKLY_SCHEDULE_DAYS,
@@ -282,8 +287,13 @@ const reportCounts = {
   late: 1,
   excused: 0,
   sick: 0,
+  dispensasi: 0,
   absent: 0,
   unrecorded: 1,
+  belumHadir: 1,
+  effectiveSchoolStudents: 1,
+  absences: 0,
+  attendancePercent: 100,
   recordedCount: 1,
   totalArrivals: 1,
 };
@@ -297,6 +307,11 @@ const report: AttendanceReportResponse = {
   filteredCount: 1,
   totals: reportCounts,
   visibleClasses,
+  isFinal: true,
+  todayNotFinalNotice: null,
+  schoolCity: "Kudus",
+  homeroomSigner: { name: "Rina Kusuma, S.Pd.", nip: "198705142010012003" },
+  scopedClosedReason: null,
 };
 
 const backupCounts = {
@@ -469,6 +484,174 @@ const leaveOptions: LeaveOptionsResponse = {
   },
 };
 
+const semesterRecap: SemesterRecapResponse = {
+  schoolYears: [
+    {
+      id: "2026-2027",
+      name: ACADEMIC_YEAR,
+      isActive: true,
+      oddSemesterStart: "2026-07-13",
+      oddSemesterEnd: "2026-12-19",
+      evenSemesterStart: "2027-01-04",
+      evenSemesterEnd: "2027-06-19",
+    },
+  ],
+  selectedSchoolYearId: "2026-2027",
+  academicYear: ACADEMIC_YEAR,
+  semester: "odd",
+  semesterLabel: "Ganjil",
+  fromDate: "2026-07-13",
+  toDate: TODAY,
+  semesterEndDate: "2026-12-19",
+  isOngoing: true,
+  ongoingNotice: "Semester belum selesai (s.d. 15 Juli 2026)",
+  isFinal: true,
+  todayNotFinalNotice: null,
+  selectedClassId: "2026-2027_7a",
+  selectedClassName: "7A",
+  visibleClasses,
+  homeroomSigner: { name: "Rina Kusuma, S.Pd.", nip: "198705142010012003" },
+  schoolCity: "Kudus",
+  rows: [
+    {
+      studentId: "student-1",
+      nisn: "0091234561",
+      nis: "26001",
+      studentName: "Aisyah Putri Ramadhani",
+      sick: 1,
+      excused: 0,
+      absent: 0,
+      dispensasi: 1,
+      present: 1,
+      late: 0,
+      belumHadir: 0,
+      effectiveSchoolDays: 3,
+      absences: 1,
+      attendancePercent: 67,
+      previousClassNames: ["7B"],
+      note: "Pindah dari 7B",
+    },
+  ],
+  totals: {
+    sick: 1,
+    excused: 0,
+    absent: 0,
+    dispensasi: 1,
+    present: 1,
+    late: 0,
+    belumHadir: 0,
+    effectiveSchoolDays: 3,
+    absences: 1,
+    attendancePercent: 67,
+  },
+  closedDaysCount: 0,
+};
+
+const studentHistory: StudentHistoryResponse = {
+  student: {
+    id: "student-1",
+    nisn: "0091234561",
+    nis: "26001",
+    name: "Aisyah Putri Ramadhani",
+    classId: "2026-2027_7a",
+    className: "7A",
+    active: true,
+  },
+  fromDate: "2026-07-13",
+  toDate: TODAY,
+  isFinal: true,
+  todayNotFinalNotice: null,
+  homeroomSigner: { name: "Rina Kusuma, S.Pd.", nip: "198705142010012003" },
+  schoolCity: "Kudus",
+  totals: {
+    effectiveSchoolDays: 2,
+    present: 1,
+    late: 0,
+    excused: 0,
+    sick: 0,
+    dispensasi: 1,
+    absent: 0,
+    belumHadir: 0,
+    absences: 0,
+    attendancePercent: 100,
+  },
+  rows: [
+    {
+      dateKey: TODAY,
+      weekday: "wed",
+      classId: "2026-2027_7a",
+      className: "7A",
+      status: "present",
+      arrivalTime: "06:40",
+      source: "qr_scan",
+      leaveSummary: "Dispensasi: Lomba Sains",
+      correctionSummary: null,
+      reason: null,
+      hasLeaveScanConflict: true,
+    },
+    {
+      dateKey: "2026-07-14",
+      weekday: "tue",
+      classId: "2026-2027_7a",
+      className: "7A",
+      status: "dispensasi",
+      arrivalTime: null,
+      source: "leave",
+      leaveSummary: "Dispensasi: Upacara Kecamatan",
+      correctionSummary: null,
+      reason: "Upacara Kecamatan",
+      hasLeaveScanConflict: false,
+    },
+  ],
+  closedDays: [],
+};
+
+const activityLogs: ActivityLogListResponse = {
+  items: [
+    {
+      id: "log-1",
+      action: "export_report",
+      actionLabel: "Ekspor laporan",
+      actorUid: "staff-admin",
+      actorName: "Rina Kusuma, S.Pd.",
+      targetType: "export",
+      targetId: "exp-1",
+      classId: "2026-2027_7a",
+      metadata: {
+        kind: "semester_recap_xlsx",
+        filename: "rekap-rapor-2026-2027-ganjil-7a.xlsx",
+        rowCount: 30,
+      },
+      createdAt: STAMP,
+    },
+  ],
+  nextCursor: null,
+  totalCount: 1,
+  availableActions: ["export_report"],
+  availableActors: [{ uid: "staff-admin", name: "Rina Kusuma, S.Pd." }],
+};
+
+const attachmentLogs: AttachmentAccessLogListResponse = {
+  items: [
+    {
+      id: "att-log-1",
+      attachmentId: "att-1",
+      leaveId: "leave-1",
+      groupId: null,
+      studentId: "student-1",
+      studentName: "Aisyah Putri Ramadhani",
+      actorUid: "staff-admin",
+      actorName: "Rina Kusuma, S.Pd.",
+      ipAddress: "203.0.113.10",
+      isDownload: false,
+      createdAt: STAMP,
+    },
+  ],
+  nextCursor: null,
+  totalCount: 1,
+  availableActors: [{ uid: "staff-admin", name: "Rina Kusuma, S.Pd." }],
+};
+
 export const API_RESPONSES: Record<string, unknown> = {
   "/api/auth/setup-status": {
     configured: true,
@@ -485,6 +668,10 @@ export const API_RESPONSES: Record<string, unknown> = {
   "/api/leaves": leaveList,
   "/api/leaves/options": leaveOptions,
   "/api/reports/attendance": report,
+  "/api/reports/semester-recap": semesterRecap,
+  "/api/reports/student-history/student-1": studentHistory,
+  "/api/admin/logs/activity": activityLogs,
+  "/api/admin/logs/attachments": attachmentLogs,
   "/api/classes": { classes, academicYear: ACADEMIC_YEAR },
   "/api/students": {
     students,

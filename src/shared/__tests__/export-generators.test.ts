@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
 import type { AttendanceListRow } from "@shared/attendance";
 import type { AttendanceReportRow, AttendanceReportTotals } from "@shared/reports";
 import ExcelJS from "exceljs";
@@ -17,10 +18,17 @@ import {
   buildClassesPdfBlob,
   buildClassReportPdfBlob,
   buildRecapPdfBlob,
+  buildSemesterRecapPdfBlob,
+  buildStudentHistoryPdfBlob,
   buildStudentsPdfBlob,
   resetPdfFontCacheForTest,
 } from "@/lib/report-pdf";
-import { buildRecapXlsxBlob } from "@/lib/report-xlsx";
+import {
+  buildClassReportXlsxBlob,
+  buildRecapXlsxBlob,
+  buildSemesterRecapXlsxBlob,
+  buildStudentHistoryXlsxBlob,
+} from "@/lib/report-xlsx";
 
 const TINY_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
@@ -30,9 +38,10 @@ const TOTALS: AttendanceReportTotals = {
   late: 1,
   excused: 1,
   sick: 0,
+  dispensasi: 1,
   absent: 1,
   unrecorded: 2,
-  recordedCount: 6,
+  recordedCount: 7,
   totalArrivals: 4,
 };
 
@@ -45,9 +54,10 @@ const RECAP_ROWS: AttendanceReportRow[] = [
     late: 1,
     excused: 0,
     sick: 0,
+    dispensasi: 1,
     absent: 1,
     unrecorded: 1,
-    recordedCount: 4,
+    recordedCount: 5,
     totalArrivals: 3,
   },
   {
@@ -58,6 +68,7 @@ const RECAP_ROWS: AttendanceReportRow[] = [
     late: 0,
     excused: 1,
     sick: 0,
+    dispensasi: 0,
     absent: 0,
     unrecorded: 1,
     recordedCount: 2,
@@ -67,7 +78,7 @@ const RECAP_ROWS: AttendanceReportRow[] = [
 
 function recordedRow(
   partial: Pick<AttendanceListRow, "id" | "nisn" | "studentName"> & {
-    status: "present" | "late" | "excused" | "sick" | "absent";
+    status: "present" | "late" | "excused" | "sick" | "dispensasi" | "absent";
     arrivalTime: string | null;
   },
 ): AttendanceListRow {
@@ -127,7 +138,10 @@ describe("Generator ekspor ABS-09", () => {
     expect(headerValues[1]).toBe("No.");
     expect(headerValues).toContain("Hadir");
     expect(headerValues).toContain("Terlambat");
-    expect(headerValues).toContain("Belum ada catatan");
+    expect(headerValues).toContain("Dispensasi");
+    expect(headerValues).toContain("Belum hadir");
+    expect(headerValues).toContain("Ketidakhadiran");
+    expect(headerValues).toContain("Kehadiran (%)");
     expect(headerValues).toContain("Total kedatangan");
     expect(headerValues.join(" ")).not.toMatch(/NISN/i);
 
@@ -161,6 +175,8 @@ describe("Generator ekspor ABS-09", () => {
       generatedAtLabel: "17 Agustus 2026, 10.00",
       totals: TOTALS,
       rows: RECAP_ROWS,
+      isFinal: false,
+      todayNotFinalNotice: "Data hari ini belum final (pukul 07.30 WIB)",
       closedDays: [
         {
           dateKey: "2026-08-16",
@@ -173,6 +189,7 @@ describe("Generator ekspor ABS-09", () => {
     const closedWb = new ExcelJS.Workbook();
     await closedWb.xlsx.load(await withClosedBlob.arrayBuffer());
     const closedSheet = closedWb.getWorksheet("Rekap kehadiran");
+    expect(String(closedSheet?.getCell("A4").value ?? "")).toContain("Data hari ini belum final");
     expect(String(closedSheet?.getCell("A5").value ?? "")).toContain("Hari libur tidak dihitung");
   });
 
@@ -185,14 +202,18 @@ describe("Generator ekspor ABS-09", () => {
       logoDataUrl: TINY_PNG,
       totals: TOTALS,
       classRows: RECAP_ROWS,
+      isFinal: false,
+      todayNotFinalNotice: "Data hari ini belum final (pukul 07.30 WIB)",
     });
 
     const joined = copy.allText.join("\n");
     expect(joined).toContain("17 Agustus 2026");
+    expect(joined).toContain("Data hari ini belum final (pukul 07.30 WIB)");
     expect(joined).toContain("Hadir 3");
     expect(joined).toContain("Terlambat 1");
+    expect(joined).toContain("Dispensasi 1");
     expect(joined).toContain("Total kedatangan 4");
-    expect(joined).toContain("Belum ada catatan 2");
+    expect(joined).toContain("Belum hadir 2");
     expect(joined).toContain("Alfa 1");
     expect(joined).toContain("7A:");
     expect(joined).toContain("7B:");
@@ -397,6 +418,7 @@ function makeClassRows(count: number): {
     late: 0,
     excused: 0,
     sick: 0,
+    dispensasi: 0,
     absent: 0,
     unrecorded: 0,
     recordedCount: 0,
@@ -409,11 +431,12 @@ function makeClassRows(count: number): {
     const className = `${grade}${section}`;
     const present = 25 + (index % 4);
     const late = 1 + (index % 3);
+    const dispensasi = index % 4 === 0 ? 1 : 0;
     const excused = index % 2 === 0 ? 1 : 0;
     const sick = index % 3 === 0 ? 1 : 0;
     const absent = index % 7 === 0 ? 1 : 0;
     const unrecorded = index % 5 === 0 ? 1 : 0;
-    const recordedCount = present + late + excused + sick + absent;
+    const recordedCount = present + late + dispensasi + excused + sick + absent;
     const totalArrivals = present + late;
     rows.push({
       dateKey: "2026-06-04",
@@ -423,6 +446,7 @@ function makeClassRows(count: number): {
       late,
       excused,
       sick,
+      dispensasi,
       absent,
       unrecorded,
       recordedCount,
@@ -432,6 +456,7 @@ function makeClassRows(count: number): {
     totals.late += late;
     totals.excused += excused;
     totals.sick += sick;
+    totals.dispensasi += dispensasi;
     totals.absent += absent;
     totals.unrecorded += unrecorded;
     totals.recordedCount += recordedCount;
@@ -476,16 +501,18 @@ function assertCleanLayout(layout: ReturnType<typeof computeFlyerLayout>): void 
   }
 }
 
-describe("Flyer Opsi C dan PDF Carbon IBM Plex Sans (ABS-31)", () => {
+describe("Flyer Opsi C dan PDF IBM Plex Sans (ABS-31 / ADP-P5)", () => {
   it("menyamakan total flyer dengan rekap dan memuat metadata Opsi C tanpa nama atau NISN", () => {
     const { rows, totals } = makeClassRows(24);
-    const totalStudents =
+    const effectiveStudents =
       totals.present +
       totals.late +
+      totals.dispensasi +
       totals.excused +
       totals.sick +
-      totals.absent +
-      totals.unrecorded;
+      totals.absent;
+    const totalStudents = effectiveStudents + totals.unrecorded;
+    const attendedCount = totals.present + totals.late + totals.dispensasi;
     const copy = buildFlyerCopy({
       schoolName: "SMP Negeri 1 Dawe Kudus",
       dateKey: "2026-06-04",
@@ -500,16 +527,17 @@ describe("Flyer Opsi C dan PDF Carbon IBM Plex Sans (ABS-31)", () => {
     expect(copy.statusLines).toEqual([
       { label: "Hadir", value: String(totals.present) },
       { label: "Terlambat", value: String(totals.late) },
+      { label: "Dispensasi", value: String(totals.dispensasi) },
       { label: "Izin", value: String(totals.excused) },
       { label: "Sakit", value: String(totals.sick) },
       { label: "Alfa", value: String(totals.absent) },
-      { label: "Belum ada catatan", value: String(totals.unrecorded) },
+      { label: "Belum hadir", value: String(totals.unrecorded) },
     ]);
     expect(copy.totalArrivalsLine).toBe(`Total kedatangan ${totals.totalArrivals}`);
-    expect(copy.arrivalSummaryLine).toBe(
-      `${totals.totalArrivals} dari ${totalStudents} siswa datang`,
+    expect(copy.arrivalSummaryLine).toBe(`${attendedCount} dari ${effectiveStudents} siswa hadir`);
+    expect(copy.proportionCaption).toBe(
+      `Proporsi dari ${totalStudents} siswa aktif (Belum hadir ${totals.unrecorded})`,
     );
-    expect(copy.proportionCaption).toBe(`Proporsi dari ${totalStudents} siswa aktif`);
     expect(copy.classCountLabel).toBe("24 kelas");
     expect(copy.generatedAtLine).toBe("Dibuat 4 Juni 2026, 08.15 WIB");
     expect(copy.allText.join("\n")).not.toMatch(/NISN/i);
@@ -529,7 +557,7 @@ describe("Flyer Opsi C dan PDF Carbon IBM Plex Sans (ABS-31)", () => {
     });
     expect(singleLayout.tableColumns).toBe(0);
     expect(singleLayout.height).toBe(FLYER_BASE_HEIGHT);
-    expect(singleLayout.singleStatusRows).toHaveLength(6);
+    expect(singleLayout.singleStatusRows).toHaveLength(7);
     assertCleanLayout(singleLayout);
 
     for (const [count, expectedCols, expectExpanded] of [
@@ -557,6 +585,19 @@ describe("Flyer Opsi C dan PDF Carbon IBM Plex Sans (ABS-31)", () => {
         expect(layout.height).toBe(FLYER_BASE_HEIGHT);
       }
       assertCleanLayout(layout);
+
+      // Finalized layout (no Belum hadir) also sums cleanly
+      const finalLayout = computeFlyerLayout({
+        schoolName: "SMP Negeri 1 Dawe Kudus",
+        dateKey: "2026-06-04",
+        dateLabel: "Kamis, 4 Juni 2026",
+        scopeLabel: "Semua kelas",
+        logoDataUrl: TINY_PNG,
+        totals: { ...sample.totals, unrecorded: 0 },
+        classRows: sample.rows.map((r) => ({ ...r, unrecorded: 0 })),
+        isFinal: true,
+      });
+      assertCleanLayout(finalLayout);
     }
 
     const withBreaks = makeClassRows(24);
@@ -577,7 +618,7 @@ describe("Flyer Opsi C dan PDF Carbon IBM Plex Sans (ABS-31)", () => {
     expect(row9a?.gradeBreak).toBe(true);
   });
 
-  it("menangani batas persentase nol datang, semua datang, 999 dari 1000, dan sekolah kosong", () => {
+  it("menangani batas persentase D-109 (87.5% -> 88%, 87.4% -> 87%, nol hari -> —)", () => {
     const baseInput = {
       schoolName: "SMP Negeri 1 Dawe Kudus",
       dateKey: "2026-06-04",
@@ -594,6 +635,7 @@ describe("Flyer Opsi C dan PDF Carbon IBM Plex Sans (ABS-31)", () => {
         late: 0,
         excused: 1,
         sick: 1,
+        dispensasi: 0,
         absent: 0,
         unrecorded: 8,
         recordedCount: 2,
@@ -605,38 +647,57 @@ describe("Flyer Opsi C dan PDF Carbon IBM Plex Sans (ABS-31)", () => {
     const allArrived = buildFlyerCopy({
       ...baseInput,
       totals: {
-        present: 28,
+        present: 27,
         late: 2,
         excused: 0,
         sick: 0,
+        dispensasi: 1,
         absent: 0,
         unrecorded: 0,
         recordedCount: 30,
-        totalArrivals: 30,
+        totalArrivals: 29,
       },
     });
     expect(allArrived.arrivalPercentLabel).toBe("100%");
 
-    const almostAll = buildFlyerCopy({
+    const roundUp = buildFlyerCopy({
       ...baseInput,
       totals: {
-        present: 999,
-        late: 0,
-        excused: 1,
+        present: 800,
+        late: 70,
+        excused: 125,
         sick: 0,
+        dispensasi: 5,
         absent: 0,
         unrecorded: 0,
         recordedCount: 1000,
-        totalArrivals: 999,
+        totalArrivals: 870,
       },
     });
-    expect(almostAll.arrivalPercentLabel).toBe("99,9%");
+    expect(roundUp.arrivalPercentLabel).toBe("88%");
+
+    const roundDown = buildFlyerCopy({
+      ...baseInput,
+      totals: {
+        present: 800,
+        late: 70,
+        excused: 126,
+        sick: 0,
+        dispensasi: 4,
+        absent: 0,
+        unrecorded: 0,
+        recordedCount: 1000,
+        totalArrivals: 870,
+      },
+    });
+    expect(roundDown.arrivalPercentLabel).toBe("87%");
 
     const emptyTotals: AttendanceReportTotals = {
       present: 0,
       late: 0,
       excused: 0,
       sick: 0,
+      dispensasi: 0,
       absent: 0,
       unrecorded: 0,
       recordedCount: 0,
@@ -644,8 +705,171 @@ describe("Flyer Opsi C dan PDF Carbon IBM Plex Sans (ABS-31)", () => {
     };
     const emptyCopy = buildFlyerCopy({ ...baseInput, totals: emptyTotals, classRows: [] });
     const emptyLayout = computeFlyerLayout({ ...baseInput, totals: emptyTotals, classRows: [] });
-    expect(emptyCopy.arrivalPercentLabel).toBe("0%");
+    expect(emptyCopy.arrivalPercentLabel).toBe("—");
     expect(emptyLayout.bar.segments).toEqual([]);
+  });
+
+  it("membuat XLSX/PDF LP-03, LP-04, dan LP-05 dengan perlindungan quotePrefix dan tanda tangan NIP", async () => {
+    const classXlsx = await buildClassReportXlsxBlob({
+      schoolName: "SMP Negeri 1 Dawe Kudus",
+      academicYear: "2026/2027",
+      dateKey: "2026-08-18",
+      classLabel: "Kelas 7A",
+      generatedAtLabel: "18 Agustus 2026, 08.15",
+      rows: [
+        {
+          ...recordedRow({
+            id: "stu-1",
+            nisn: "0091234561",
+            studentName: '=HYPERLINK("https://example.invalid")',
+            status: "dispensasi",
+            arrivalTime: null,
+          }),
+          hasLeaveScanConflict: true,
+          reason: "Lomba OSN",
+        } as AttendanceListRow,
+      ],
+    });
+    const classWb = new ExcelJS.Workbook();
+    await classWb.xlsx.load(await classXlsx.arrayBuffer());
+    const classSheet = classWb.getWorksheet("Laporan kelas");
+    expect(classSheet?.getRow(7).getCell(3).value).toBe('\'=HYPERLINK("https://example.invalid")');
+    expect(classSheet?.getRow(7).getCell(2).numFmt).toBe("@");
+    expect(classSheet?.getRow(7).getCell(8).value).toBe("Ada izin dan scan masuk");
+
+    const semesterRows = [
+      {
+        studentId: "stu-bima",
+        nisn: "0091234562",
+        nis: "2607002",
+        studentName: "Bima Prasetyo",
+        sick: 1,
+        excused: 0,
+        absent: 0,
+        dispensasi: 1,
+        present: 5,
+        late: 1,
+        belumHadir: 0,
+        effectiveSchoolDays: 8,
+        absences: 1,
+        attendancePercent: 88,
+        previousClassNames: ["7A"],
+        note: "Pindah dari 7A",
+      },
+    ];
+    const semesterTotals = {
+      sick: 1,
+      excused: 0,
+      absent: 0,
+      dispensasi: 1,
+      present: 5,
+      late: 1,
+      belumHadir: 0,
+      effectiveSchoolDays: 8,
+      absences: 1,
+      attendancePercent: 88,
+    };
+    const semesterXlsx = await buildSemesterRecapXlsxBlob({
+      schoolName: "SMP Negeri 1 Dawe Kudus",
+      academicYear: "2026/2027",
+      semesterLabel: "Ganjil",
+      className: "7B",
+      fromDate: "2026-07-15",
+      toDate: "2026-08-18",
+      generatedAtLabel: "18 Agustus 2026, 09.00",
+      ongoingNotice: "Semester belum selesai (s.d. 18 Agustus 2026)",
+      rows: semesterRows,
+      totals: semesterTotals,
+    });
+    const semWb = new ExcelJS.Workbook();
+    await semWb.xlsx.load(await semesterXlsx.arrayBuffer());
+    const semSheet = semWb.getWorksheet("Rekap rapor semester");
+    expect(semSheet?.getRow(6).getCell(1).value).toBe("No.");
+    expect(semSheet?.getRow(7).getCell(10).value).toBe("88%");
+    expect(semSheet?.getRow(7).getCell(11).value).toBe("Pindah dari 7A");
+
+    const semesterPdf = await buildSemesterRecapPdfBlob({
+      schoolName: "SMP Negeri 1 Dawe Kudus",
+      academicYear: "2026/2027",
+      semesterLabel: "Ganjil",
+      className: "7B",
+      fromDate: "2026-07-15",
+      toDate: "2026-08-18",
+      generatedAtLabel: "18 Agustus 2026, 09.00",
+      logoDataUrl: TINY_PNG,
+      schoolCity: "Kudus",
+      homeroomSigner: { name: "Hendro Wijaya, S.Pd.", nip: "19850101 201001 1 001" },
+      rows: semesterRows,
+      totals: semesterTotals,
+    });
+    expect(semesterPdf.type).toBe("application/pdf");
+    const semPdfBuf = Buffer.from(await semesterPdf.arrayBuffer());
+    const semPdfLatin1 = semPdfBuf.toString("latin1");
+    expect(semPdfLatin1.startsWith("%PDF-")).toBe(true);
+    const streamMatch = /stream\r?\n([\s\S]*?)\r?\nendstream/.exec(semPdfLatin1);
+    const decompressed = streamMatch?.[1]
+      ? inflateSync(Buffer.from(streamMatch[1], "latin1")).toString("latin1")
+      : semPdfLatin1;
+    expect(decompressed).toContain("19850101 201001 1 001");
+    expect(decompressed).toContain("Hendro Wijaya, S.Pd.");
+    expect(decompressed).toContain("Kudus,");
+
+    const historyRows = [
+      {
+        dateKey: "2026-08-18",
+        weekday: "tue" as const,
+        classId: "2026-2027_7b",
+        className: "7B",
+        status: "sick" as const,
+        arrivalTime: "06:50",
+        source: "leave" as const,
+        leaveSummary: "Sakit (Disetujui): Surat dokter",
+        correctionSummary: null,
+        reason: "Surat dokter",
+        hasLeaveScanConflict: true,
+      },
+    ];
+    const historyTotals = {
+      effectiveSchoolDays: 1,
+      present: 0,
+      late: 0,
+      excused: 0,
+      sick: 1,
+      dispensasi: 0,
+      absent: 0,
+      belumHadir: 0,
+      absences: 1,
+      attendancePercent: 0,
+    };
+    const historyXlsx = await buildStudentHistoryXlsxBlob({
+      schoolName: "SMP Negeri 1 Dawe Kudus",
+      studentName: "Bima Prasetyo",
+      nisn: "0091234562",
+      className: "7B",
+      fromDate: "2026-08-18",
+      toDate: "2026-08-18",
+      generatedAtLabel: "18 Agustus 2026, 09.00",
+      totals: historyTotals,
+      rows: historyRows,
+    });
+    expect(historyXlsx.size).toBeGreaterThan(0);
+
+    const historyPdf = await buildStudentHistoryPdfBlob({
+      schoolName: "SMP Negeri 1 Dawe Kudus",
+      studentName: "Bima Prasetyo",
+      nisn: "0091234562",
+      className: "7B",
+      fromDate: "2026-08-18",
+      toDate: "2026-08-18",
+      generatedAtLabel: "18 Agustus 2026, 09.00",
+      logoDataUrl: TINY_PNG,
+      schoolCity: "Kudus",
+      homeroomSigner: { name: "Hendro Wijaya, S.Pd.", nip: "19850101 201001 1 001" },
+      totals: historyTotals,
+      rows: historyRows,
+    });
+    expect(historyPdf.type).toBe("application/pdf");
+    expect(historyPdf.size).toBeGreaterThan(0);
   });
 
   it("menyematkan font IBM Plex Sans TTF asli ke dalam PDF rekap", async () => {
@@ -688,6 +912,8 @@ describe("Flyer Opsi C dan PDF Carbon IBM Plex Sans (ABS-31)", () => {
         logoDataUrl: TINY_PNG,
         totals: TOTALS,
         rows: RECAP_ROWS,
+        schoolCity: "Kudus",
+        homeroomSigner: { name: "Rina Kusuma, S.Pd.", nip: "19820202 200901 2 002" },
       });
       expect(blob.type).toBe("application/pdf");
       const raw = Buffer.from(await blob.arrayBuffer()).toString("latin1");

@@ -5,7 +5,12 @@ import {
   inclusiveDayCount,
   listDateKeysInclusive,
 } from "../../shared/calendar.ts";
-import { hasSchoolWideReportsByRole, type StaffRole, WEEKDAY_LABELS } from "../../shared/domain.ts";
+import {
+  hasSchoolWideReportsByRole,
+  normalizeClassGrade,
+  type StaffRole,
+  WEEKDAY_LABELS,
+} from "../../shared/domain.ts";
 import {
   assignmentCoversAttendanceDate,
   assignmentMatchesClass,
@@ -16,8 +21,14 @@ import type {
   AttendanceReportRow,
   AttendanceReportSortField,
   AttendanceReportTotals,
+  HomeroomSigner,
 } from "../../shared/reports.ts";
-import { REPORT_MAX_RANGE_DAYS } from "../../shared/reports.ts";
+import {
+  computeAbsenceTotal,
+  computeAttendancePercent,
+  formatTodayNotFinalNotice,
+  REPORT_MAX_RANGE_DAYS,
+} from "../../shared/reports.ts";
 import type { HomeroomAssignment, SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
 import type { ClassRecord, SortDirection } from "../../shared/students.ts";
 import {
@@ -26,9 +37,14 @@ import {
   resolveSchoolClock,
 } from "./attendance-store.ts";
 import { getOrCreateDailySummary } from "./attendance-summary.ts";
+import type { StoredStaffDoc } from "./auth.ts";
 import type { FirestoreClient } from "./firestore.ts";
 import { loadSchoolDaysInRange } from "./school-calendar.ts";
-import { loadSchoolSettings, loadStaffHomeroomAssignments } from "./school-data.ts";
+import {
+  loadActiveHomeroomAssignments,
+  loadSchoolSettings,
+  loadStaffHomeroomAssignments,
+} from "./school-data.ts";
 import {
   idCollator,
   loadClassesForAcademicYear,
@@ -55,8 +71,13 @@ function emptyTotals(): AttendanceReportTotals {
     late: 0,
     excused: 0,
     sick: 0,
+    dispensasi: 0,
     absent: 0,
     unrecorded: 0,
+    belumHadir: 0,
+    effectiveSchoolStudents: 0,
+    absences: 0,
+    attendancePercent: null,
     recordedCount: 0,
     totalArrivals: 0,
   };
@@ -221,13 +242,69 @@ function resolveVisibleClasses(options: {
   });
 }
 
+async function loadHomeroomSignerMap(
+  firestore: FirestoreClient,
+  academicYear: string,
+  classes: readonly ClassRecord[],
+): Promise<Map<string, HomeroomSigner>> {
+  const signerByClassId = new Map<string, HomeroomSigner>();
+  try {
+    const [activeAssignments, staffRows] = await Promise.all([
+      loadActiveHomeroomAssignments(firestore, academicYear),
+      firestore.runQuery<Partial<StoredStaffDoc>>({ from: [{ collectionId: "staff" }] }),
+    ]);
+    const staffByUid = new Map<string, { name: string; nip: string | null }>();
+    for (const row of staffRows) {
+      const uid = row.data.uid ?? row.id;
+      if (typeof row.data.name === "string" && row.data.name.trim().length > 0) {
+        staffByUid.set(uid, {
+          name: row.data.name.trim(),
+          nip:
+            typeof row.data.nip === "string" && row.data.nip.trim().length > 0
+              ? row.data.nip.trim()
+              : null,
+        });
+      }
+    }
+    for (const assignment of activeAssignments) {
+      const staff = staffByUid.get(assignment.staffUid);
+      if (!staff) {
+        continue;
+      }
+      const matchedClass = classes.find((cls) =>
+        assignmentMatchesClass(assignment, cls.id, cls.name, academicYear),
+      );
+      if (matchedClass && !signerByClassId.has(matchedClass.id)) {
+        signerByClassId.set(matchedClass.id, staff);
+      }
+      if (!signerByClassId.has(assignment.classId)) {
+        signerByClassId.set(assignment.classId, staff);
+      }
+    }
+  } catch {
+    // Best-effort lookup so mocks without staff/assignment queries keep working.
+  }
+  return signerByClassId;
+}
+
 function addRowToTotals(totals: AttendanceReportTotals, row: AttendanceReportRow): void {
+  const dispensasi = row.dispensasi ?? 0;
+  const belumHadir = row.belumHadir ?? row.unrecorded;
+  const effectiveSchoolStudents =
+    row.effectiveSchoolStudents ??
+    row.present + row.late + row.excused + row.sick + dispensasi + row.absent;
+  const absences = row.absences ?? computeAbsenceTotal(row);
+
   totals.present += row.present;
   totals.late += row.late;
   totals.excused += row.excused;
   totals.sick += row.sick;
+  totals.dispensasi = (totals.dispensasi ?? 0) + dispensasi;
   totals.absent += row.absent;
   totals.unrecorded += row.unrecorded;
+  totals.belumHadir = (totals.belumHadir ?? 0) + belumHadir;
+  totals.effectiveSchoolStudents = (totals.effectiveSchoolStudents ?? 0) + effectiveSchoolStudents;
+  totals.absences = (totals.absences ?? 0) + absences;
   totals.recordedCount += row.recordedCount;
   totals.totalArrivals += row.totalArrivals;
 }
@@ -242,7 +319,7 @@ function getReportSortValue(
   if (sortField === "className") {
     return row.className;
   }
-  return String(row[sortField]);
+  return String(row[sortField] ?? 0);
 }
 
 function compareReportRows(
@@ -262,7 +339,7 @@ function compareReportRows(
       return factor * primary;
     }
   } else {
-    const primary = left[sortField] - right[sortField];
+    const primary = (left[sortField] ?? 0) - (right[sortField] ?? 0);
     if (primary !== 0) {
       return factor * primary;
     }
@@ -317,6 +394,7 @@ function paginateReportRows(options: {
             late: sortField === "late" ? Number(cursor.v) : row.late,
             excused: sortField === "excused" ? Number(cursor.v) : row.excused,
             sick: sortField === "sick" ? Number(cursor.v) : row.sick,
+            dispensasi: sortField === "dispensasi" ? Number(cursor.v) : (row.dispensasi ?? 0),
             absent: sortField === "absent" ? Number(cursor.v) : row.absent,
             unrecorded: sortField === "unrecorded" ? Number(cursor.v) : row.unrecorded,
             recordedCount: row.recordedCount,
@@ -371,6 +449,9 @@ export async function buildAttendanceReport(options: {
     loadScheduleSources(firestore, { todayOverrideDateKey: todayClock.dateKey }),
   ]);
 
+  const classById = new Map<string, ClassRecord>(classes.map((cls) => [cls.id, cls]));
+  const signerByClassId = await loadHomeroomSignerMap(firestore, settings.academicYear, classes);
+
   let studentsPromise: ReturnType<typeof loadStudentsForAcademicYear> | null = null;
   const loadStudentsLazy = () => {
     if (!studentsPromise) {
@@ -402,6 +483,12 @@ export async function buildAttendanceReport(options: {
     }
   }
 
+  const matchedFilterClass = classIdFilter
+    ? (visibleClasses.find((item) =>
+        classFilterMatches(classIdFilter, item.classId, item.className, settings.academicYear),
+      ) ?? null)
+    : null;
+
   const sortField: AttendanceReportSortField = query.sort ?? "dateKey";
   const direction: SortDirection = query.dir ?? (sortField === "dateKey" ? "desc" : "asc");
   const resolvedLimit = resolvePagedListLimit(query.limit, DEFAULT_REPORT_LIMIT, MAX_REPORT_LIMIT);
@@ -422,6 +509,9 @@ export async function buildAttendanceReport(options: {
 
   const rows: AttendanceReportRow[] = [];
   const closedDays: ClosedDaySummary[] = [];
+  let isFinal = true;
+  let todayNotFinalNotice: string | null = null;
+  let scopedClosedReason: string | null = null;
 
   for (const dateKey of dateKeys) {
     if (dateKey > todayClock.dateKey) {
@@ -463,6 +553,32 @@ export async function buildAttendanceReport(options: {
       },
     });
 
+    if (
+      dateKey === todayClock.dateKey &&
+      effectiveSchedule.isSchoolDay &&
+      summary.isFinal === false
+    ) {
+      isFinal = false;
+      todayNotFinalNotice = formatTodayNotFinalNotice(todayClock.timeHHmm, settings.timezone);
+    }
+
+    if (
+      range.fromDate === range.toDate &&
+      matchedFilterClass &&
+      effectiveSchedule.isSchoolDay &&
+      summary.scopedClosedClasses?.[matchedFilterClass.classId]
+    ) {
+      scopedClosedReason = summary.scopedClosedClasses[matchedFilterClass.classId] ?? null;
+      if (scopedClosedReason && closedDays.length === 0) {
+        closedDays.push({
+          dateKey,
+          reasonType: "holiday",
+          name: scopedClosedReason,
+          kind: "school",
+        });
+      }
+    }
+
     if (!effectiveSchedule.isSchoolDay && summary.classes.length === 0) {
       continue;
     }
@@ -481,22 +597,41 @@ export async function buildAttendanceReport(options: {
         continue;
       }
 
+      const dispensasi = bucket.dispensasi ?? 0;
       const recordedCount =
-        bucket.present + bucket.late + bucket.excused + bucket.sick + bucket.absent;
+        bucket.present + bucket.late + bucket.excused + bucket.sick + dispensasi + bucket.absent;
       if (recordedCount === 0 && bucket.unrecorded === 0) {
         continue;
       }
+      const belumHadir = bucket.belumHadir ?? bucket.unrecorded;
+      const effectiveSchoolStudents = bucket.effectiveSchoolStudents ?? recordedCount;
+      const absences = computeAbsenceTotal(bucket);
+      const attendancePercent = computeAttendancePercent(
+        { present: bucket.present, late: bucket.late, dispensasi },
+        effectiveSchoolStudents,
+      );
+      const clsRecord = classById.get(bucket.classId);
+      const grade = normalizeClassGrade(clsRecord?.grade, bucket.className);
+      const homeroomTeacherName = signerByClassId.get(bucket.classId)?.name ?? null;
 
       rows.push({
         dateKey,
         classId: bucket.classId,
         className: bucket.className,
+        grade,
+        homeroomTeacherName,
+        activeStudentCount: bucket.activeStudents,
         present: bucket.present,
         late: bucket.late,
         excused: bucket.excused,
         sick: bucket.sick,
+        dispensasi,
         absent: bucket.absent,
         unrecorded: bucket.unrecorded,
+        belumHadir,
+        effectiveSchoolStudents,
+        absences,
+        attendancePercent,
         recordedCount,
         totalArrivals: bucket.present + bucket.late,
       });
@@ -513,6 +648,10 @@ export async function buildAttendanceReport(options: {
   for (const row of filtered) {
     addRowToTotals(totals, row);
   }
+  totals.attendancePercent = computeAttendancePercent(
+    { present: totals.present, late: totals.late, dispensasi: totals.dispensasi ?? 0 },
+    totals.effectiveSchoolStudents ?? 0,
+  );
 
   const paged = listAll
     ? { page: filtered, nextCursor: null }
@@ -523,6 +662,10 @@ export async function buildAttendanceReport(options: {
         limit,
         cursor: decodedCursor,
       });
+
+  const homeroomSigner = matchedFilterClass
+    ? (signerByClassId.get(matchedFilterClass.classId) ?? null)
+    : null;
 
   return {
     ok: true,
@@ -536,6 +679,11 @@ export async function buildAttendanceReport(options: {
       totals,
       visibleClasses,
       closedDays,
+      isFinal,
+      todayNotFinalNotice,
+      schoolCity: settings.schoolCity ?? null,
+      homeroomSigner,
+      scopedClosedReason,
     },
   };
 }

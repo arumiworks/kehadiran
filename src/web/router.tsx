@@ -34,6 +34,9 @@ const CalendarPage = lazy(() =>
 const ReportsPage = lazy(() =>
   import("@/routes/reports-page").then((mod) => ({ default: mod.ReportsPage })),
 );
+const StudentHistoryPage = lazy(() =>
+  import("@/routes/student-history-page").then((mod) => ({ default: mod.StudentHistoryPage })),
+);
 const StudentsPage = lazy(() =>
   import("@/routes/students-page").then((mod) => ({ default: mod.StudentsPage })),
 );
@@ -269,6 +272,55 @@ const reportsRoute = createRoute({
   ),
 });
 
+const studentHistoryRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/reports/students/$studentId",
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): {
+    fromDate?: string;
+    toDate?: string;
+    from?: "reports" | "attendance" | "students";
+  } => {
+    const fromDate =
+      typeof search.fromDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search.fromDate)
+        ? search.fromDate
+        : undefined;
+    const toDate =
+      typeof search.toDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(search.toDate)
+        ? search.toDate
+        : undefined;
+    const from =
+      search.from === "attendance" || search.from === "students" || search.from === "reports"
+        ? search.from
+        : undefined;
+    return {
+      ...(fromDate ? { fromDate } : {}),
+      ...(toDate ? { toDate } : {}),
+      ...(from ? { from } : {}),
+    };
+  },
+  component: () => {
+    const { studentId } = studentHistoryRoute.useParams();
+    const search = studentHistoryRoute.useSearch();
+    return (
+      <ProtectedLayout allowedRoles={ROLE_CAPABILITY_GROUPS.viewReports}>
+        {(session) => (
+          <LazyRoute>
+            <StudentHistoryPage
+              session={session}
+              studentId={studentId}
+              initialFromDate={search.fromDate}
+              initialToDate={search.toDate}
+              from={search.from}
+            />
+          </LazyRoute>
+        )}
+      </ProtectedLayout>
+    );
+  },
+});
+
 const calendarRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/calendar",
@@ -324,6 +376,7 @@ export const routeTree = rootRoute.addChildren([
   leavesRoute,
   studentsRoute,
   reportsRoute,
+  studentHistoryRoute,
   calendarRoute,
   adminRoute,
 ]);

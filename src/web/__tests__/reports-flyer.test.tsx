@@ -24,6 +24,7 @@ const ACTIVE_REPORT: AttendanceReportResponse = {
       late: 2,
       excused: 1,
       sick: 0,
+      dispensasi: 0,
       absent: 0,
       unrecorded: 0,
       recordedCount: 30,
@@ -37,6 +38,7 @@ const ACTIVE_REPORT: AttendanceReportResponse = {
     late: 2,
     excused: 1,
     sick: 0,
+    dispensasi: 0,
     absent: 0,
     unrecorded: 0,
     recordedCount: 30,
@@ -58,6 +60,7 @@ function makeClosedReport(closedDay: ClosedDaySummary): AttendanceReportResponse
       late: 0,
       excused: 0,
       sick: 0,
+      dispensasi: 0,
       absent: 0,
       unrecorded: 0,
       recordedCount: 0,
@@ -146,6 +149,28 @@ describe("Flyer rekap pada halaman /reports (ABS-31)", () => {
     expectCleanCopy();
   });
 
+  it("menonaktifkan tombol Unduh flyer ketika kelas terdampak libur khusus", async () => {
+    const scopedReport: AttendanceReportResponse = {
+      ...ACTIVE_REPORT,
+      rows: [],
+      filteredCount: 0,
+      scopedClosedReason: "Flyer tidak dibuat karena Kelas 7A libur khusus (Rapat Guru).",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(scopedReport)),
+    );
+    renderReportsPage();
+    const button = await screen.findByRole("button", { name: "Unduh flyer" });
+    await waitFor(() =>
+      expect(
+        screen.getByText("Flyer tidak dibuat karena Kelas 7A libur khusus (Rapat Guru)."),
+      ).toBeTruthy(),
+    );
+    expect(button).toHaveProperty("disabled", true);
+    expectCleanCopy();
+  });
+
   it("menonaktifkan tombol Unduh flyer pada mode rentang tanggal", async () => {
     vi.stubGlobal(
       "fetch",
@@ -198,5 +223,41 @@ describe("Flyer rekap pada halaman /reports (ABS-31)", () => {
         },
       }),
     ).rejects.toThrow("Flyer tidak dibuat pada hari libur (Hari Kemerdekaan).");
+  });
+
+  it("menolak downloadFlyerJpg ketika scopedClosedReason terisi", async () => {
+    const scopedReport: AttendanceReportResponse = {
+      ...ACTIVE_REPORT,
+      scopedClosedReason: "Flyer tidak dibuat karena Kelas 7A libur khusus.",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.includes("/api/reports/attendance")) {
+          return Response.json(scopedReport);
+        }
+        return new Response(new Uint8Array([137, 80, 78, 71]), {
+          status: 200,
+          headers: { "Content-Type": "image/png" },
+        });
+      }),
+    );
+
+    await expect(
+      downloadFlyerJpg({
+        session: session(["admin"]),
+        filters: {
+          periodMode: "single",
+          dateKey: "2026-06-04",
+          fromDate: "2026-06-04",
+          toDate: "2026-06-04",
+          classId: "2025-2026_7a",
+          classLabel: "Kelas 7A",
+          sort: "dateKey",
+          dir: "desc",
+        },
+      }),
+    ).rejects.toThrow("Flyer tidak dibuat karena Kelas 7A libur khusus.");
   });
 });

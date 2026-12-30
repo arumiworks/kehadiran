@@ -15,6 +15,7 @@ export const DASHBOARD_STATUS_COLORS = {
   late: "#ba4e00",
   excused: "#00539a",
   sick: "#8a3ffc",
+  dispensasi: "#0f766e",
   absent: "#da1e28",
   unrecorded: "#6f6f6f",
 } as const;
@@ -30,6 +31,8 @@ export const DailySummaryClassBucketSchema = z.object({
   dispensasi: z.number().int().nonnegative().optional(),
   absent: z.number().int().nonnegative(),
   unrecorded: z.number().int().nonnegative(),
+  belumHadir: z.number().int().nonnegative().optional(),
+  effectiveSchoolStudents: z.number().int().nonnegative().optional(),
 });
 export type DailySummaryClassBucket = z.infer<typeof DailySummaryClassBucketSchema>;
 
@@ -54,6 +57,9 @@ export const DailyAttendanceSummaryDocSchema = z.object({
   arrivalBuckets: z.array(DailyArrivalBucketSchema),
   arrivalBucketsByClass: z.record(z.string(), z.array(DailyArrivalBucketSchema)).optional(),
   scopedClosedClasses: z.record(z.string(), z.string()).optional(),
+  dispensasi: z.number().int().nonnegative().optional(),
+  belumHadir: z.number().int().nonnegative().optional(),
+  effectiveSchoolStudents: z.number().int().nonnegative().optional(),
   isFinal: z.boolean().optional(),
   generatedAt: z.string().min(1),
 });
@@ -68,8 +74,13 @@ export const DashboardTodayOverviewSchema = z.object({
   late: z.number().int().nonnegative(),
   excused: z.number().int().nonnegative(),
   sick: z.number().int().nonnegative(),
+  dispensasi: z.number().int().nonnegative().optional(),
   absent: z.number().int().nonnegative(),
   unrecorded: z.number().int().nonnegative(),
+  belumHadir: z.number().int().nonnegative().optional(),
+  effectiveSchoolStudents: z.number().int().nonnegative().optional(),
+  attendanceCount: z.number().int().nonnegative().optional(),
+  attendancePercent: z.number().min(0).max(100).nullable().optional(),
   arrivedCount: z.number().int().nonnegative(),
   arrivedPercent: z.number().min(0).max(100),
 });
@@ -85,8 +96,13 @@ export const DashboardTrendPointSchema = z.object({
   late: z.number().int().nonnegative(),
   excused: z.number().int().nonnegative(),
   sick: z.number().int().nonnegative(),
+  dispensasi: z.number().int().nonnegative().optional(),
   absent: z.number().int().nonnegative(),
   unrecorded: z.number().int().nonnegative(),
+  belumHadir: z.number().int().nonnegative().optional(),
+  effectiveSchoolStudents: z.number().int().nonnegative().optional(),
+  attendanceCount: z.number().int().nonnegative().optional(),
+  attendancePercent: z.number().min(0).max(100).nullable().optional(),
 });
 export type DashboardTrendPoint = z.infer<typeof DashboardTrendPointSchema>;
 
@@ -96,7 +112,10 @@ export const DashboardResponseSchema = z.object({
   todayWeekday: WeekdaySchema,
   academicYear: AcademicYearSchema,
   lateThresholdTime: TimeHHmmSchema,
+  closeScanTime: TimeHHmmSchema.optional(),
   isSchoolDay: z.boolean(),
+  isFinal: z.boolean().optional(),
+  todayNotFinalNotice: z.string().nullable().optional(),
   closedReasonType: AttendanceClosedReasonTypeSchema.nullable(),
   holidayName: z.string().nullable(),
   selectedClassId: z.string().nullable(),

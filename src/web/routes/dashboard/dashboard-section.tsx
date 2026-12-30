@@ -142,6 +142,12 @@ export function DashboardSection({ session }: DashboardSectionProps) {
         </Notice>
       ) : (
         <>
+          {data.todayNotFinalNotice ? (
+            <Notice kind="info" title={data.todayNotFinalNotice}>
+              Siswa tanpa catatan sebelum jam tutup scan ditampilkan sebagai Belum hadir.
+            </Notice>
+          ) : null}
+
           <section aria-labelledby={`${baseId}-q1`} className="space-y-4">
             <h2 id={`${baseId}-q1`} className="type-section">
               Sudah berapa yang datang hari ini?
@@ -152,16 +158,24 @@ export function DashboardSection({ session }: DashboardSectionProps) {
               <div className="space-y-4 border-b border-border pb-6">
                 <div className="space-y-1">
                   <p className="text-4xl font-semibold tabular-nums tracking-tight text-foreground">
-                    {data.today.arrivedCount} dari {data.today.activeStudents} siswa datang
+                    {data.today.attendanceCount ?? data.today.arrivedCount} dari{" "}
+                    {data.today.effectiveSchoolStudents ?? data.today.activeStudents} siswa hadir
                   </p>
                   <p className="type-body tabular-nums text-muted-foreground">
-                    {formatPercentId(data.today.arrivedPercent)}% hadir atau terlambat
+                    {data.today.attendancePercent !== undefined &&
+                    data.today.attendancePercent !== null
+                      ? `${data.today.attendancePercent}% hadir, terlambat, atau dispensasi`
+                      : `${formatPercentId(data.today.arrivedPercent)}% hadir atau terlambat`}
                   </p>
                 </div>
                 <Facts
                   items={[
                     { label: "Terlambat", value: String(data.today.late) },
-                    { label: "Belum ada catatan", value: String(data.today.unrecorded) },
+                    { label: "Dispensasi", value: String(data.today.dispensasi ?? 0) },
+                    {
+                      label: "Belum hadir",
+                      value: String(data.today.belumHadir ?? data.today.unrecorded),
+                    },
                   ]}
                 />
               </div>
@@ -195,10 +209,11 @@ export function DashboardSection({ session }: DashboardSectionProps) {
                       <TableHead>Kelas</TableHead>
                       <TableHead>Hadir</TableHead>
                       <TableHead>Terlambat</TableHead>
+                      <TableHead>Dispensasi</TableHead>
                       <TableHead>Izin</TableHead>
                       <TableHead>Sakit</TableHead>
                       <TableHead>Alfa</TableHead>
-                      <TableHead>Belum ada catatan</TableHead>
+                      <TableHead>Belum hadir</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -228,10 +243,13 @@ export function DashboardSection({ session }: DashboardSectionProps) {
                           </TableCell>
                           <TableCell className="tabular-nums">{cls.present}</TableCell>
                           <TableCell className="tabular-nums">{cls.late}</TableCell>
+                          <TableCell className="tabular-nums">{cls.dispensasi ?? 0}</TableCell>
                           <TableCell className="tabular-nums">{cls.excused}</TableCell>
                           <TableCell className="tabular-nums">{cls.sick}</TableCell>
                           <TableCell className="tabular-nums">{cls.absent}</TableCell>
-                          <TableCell className="tabular-nums">{cls.unrecorded}</TableCell>
+                          <TableCell className="tabular-nums">
+                            {cls.belumHadir ?? cls.unrecorded}
+                          </TableCell>
                         </TableRow>
                       );
                     })}
@@ -273,9 +291,9 @@ export function DashboardSection({ session }: DashboardSectionProps) {
                     <TableRow>
                       <TableHead>No.</TableHead>
                       <TableHead>Tanggal</TableHead>
-                      <TableHead>Datang</TableHead>
-                      <TableHead>Siswa aktif</TableHead>
-                      <TableHead>Persentase datang</TableHead>
+                      <TableHead>Hadir dan dispensasi</TableHead>
+                      <TableHead>Hari siswa</TableHead>
+                      <TableHead>Persentase kehadiran</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -283,10 +301,18 @@ export function DashboardSection({ session }: DashboardSectionProps) {
                       <TableRow key={point.dateKey}>
                         <TableCell className="tabular-nums">{index + 1}</TableCell>
                         <TableCell>{point.label}</TableCell>
-                        <TableCell className="tabular-nums">{point.arrivedCount}</TableCell>
-                        <TableCell className="tabular-nums">{point.activeStudents}</TableCell>
                         <TableCell className="tabular-nums">
-                          {formatPercentId(point.arrivedPercent)}%
+                          {point.attendanceCount ?? point.arrivedCount}
+                        </TableCell>
+                        <TableCell className="tabular-nums">
+                          {point.effectiveSchoolStudents ?? point.activeStudents}
+                        </TableCell>
+                        <TableCell className="tabular-nums">
+                          {point.attendancePercent !== undefined
+                            ? point.attendancePercent === null
+                              ? "-"
+                              : `${point.attendancePercent}%`
+                            : `${formatPercentId(point.arrivedPercent)}%`}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -298,8 +324,8 @@ export function DashboardSection({ session }: DashboardSectionProps) {
                 </Suspense>
               )}
               <p className="type-help text-muted-foreground">
-                Persentase datang = (Hadir + Terlambat) dibagi siswa aktif pada hari tersebut. Hari
-                libur tidak dihitung.
+                Persentase kehadiran = (Hadir + Terlambat + Dispensasi) dibagi siswa pada hari
+                sekolah efektif. Hari libur tidak dihitung.
               </p>
             </div>
           )}

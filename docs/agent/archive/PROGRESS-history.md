@@ -16,6 +16,7 @@ Back to [Progress](../PROGRESS.md). Older session verification notes and full hi
 - **AUD-08 (Alias cleanup, token discipline & secret docs, PR #45, D-95):** Centralized aliases in `config/aliases.ts` (removed `@web` and missing `tests/` glob), added shadcn/studio token-discipline rule to `DESIGN.md`, and documented secret mappings in `docs/deployment.md`; live Deploy passed in 50s.
 - **Local scan gate (PR #48):** The device now keeps a homeroom correction that already has an arrival time. Only an absence with no arrival time can be overridden. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 214/214 tests**, `pnpm visuals`, `vite build`).
 - **Backup and restore honesty (PR #49):** Snapshot `photoUpdatedAt` is cleared when the photo file was not copied. A missing backup photo cancels restore before school data changes; a failure after writes rolls back to the safety backup. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 214/214 tests**, `pnpm visuals`, `vite build`). Merged in PR #49.
+- **Export archive period (PR #50):** Homeroom class recap and class-report archives now follow assignment dates, including a range that overlaps the assignment. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 212/212 tests**, `pnpm visuals`, `vite build`). Merged in PR #50.
 
 ## Detailed milestone records (ABS-15 through ABS-33)
 

@@ -25,6 +25,11 @@ import {
   assignmentMatchesClass,
 } from "../../shared/homeroom-scope.ts";
 import { type LeaveRequestRecord, leaveTypeToAttendanceStatus } from "../../shared/leaves.ts";
+import {
+  computeAttendancePercent,
+  computeEffectiveAttendanceCount,
+  formatTodayNotFinalNotice,
+} from "../../shared/reports.ts";
 import type { HomeroomAssignment, SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
 import type { ClassRecord, StudentRecord } from "../../shared/students.ts";
 import { loadApprovedLeavesCoveringDate } from "./attendance-engine.ts";
@@ -369,8 +374,11 @@ export function computeDailyAttendanceSummary(options: {
       late: 0,
       excused: 0,
       sick: 0,
+      dispensasi: 0,
       absent: 0,
       unrecorded: 0,
+      belumHadir: 0,
+      effectiveSchoolStudents: 0,
     };
     buckets.set(classId, created);
     return created;
@@ -460,6 +468,25 @@ export function computeDailyAttendanceSummary(options: {
     }
   }
 
+  let totalDispensasi = 0;
+  let totalBelumHadir = 0;
+  let totalEffectiveSchoolStudents = 0;
+  const sortedClasses = [...buckets.values()].sort(compareClassBuckets).map((bucket) => {
+    const dispensasi = bucket.dispensasi ?? 0;
+    const belumHadir = bucket.unrecorded;
+    const effectiveSchoolStudents =
+      bucket.present + bucket.late + bucket.excused + bucket.sick + dispensasi + bucket.absent;
+    totalDispensasi += dispensasi;
+    totalBelumHadir += belumHadir;
+    totalEffectiveSchoolStudents += effectiveSchoolStudents;
+    return {
+      ...bucket,
+      dispensasi,
+      belumHadir,
+      effectiveSchoolStudents,
+    };
+  });
+
   const arrivalBucketsByClass: Record<string, DailyArrivalBucket[]> = {};
   for (const [classId, classEntries] of entriesByClass.entries()) {
     const classBuckets = buildArrivalBuckets(classEntries, effectiveLateCutoff);
@@ -476,12 +503,44 @@ export function computeDailyAttendanceSummary(options: {
     holidayName: dayStatus.holidayName,
     holidayKind: dayStatus.holidayKind,
     lateThresholdTime: effectiveLateCutoff,
-    classes: [...buckets.values()].sort(compareClassBuckets),
+    classes: sortedClasses,
     arrivalBuckets: buildArrivalBuckets(entries, effectiveLateCutoff),
     arrivalBucketsByClass,
     scopedClosedClasses,
+    dispensasi: totalDispensasi,
+    belumHadir: totalBelumHadir,
+    effectiveSchoolStudents: totalEffectiveSchoolStudents,
     ...(isFinal ? { isFinal: true } : { isFinal: false }),
     generatedAt: options.generatedAt ?? new Date().toISOString(),
+  };
+}
+
+function hydrateDailySummaryDoc(doc: DailyAttendanceSummaryDoc): DailyAttendanceSummaryDoc {
+  let totalDispensasi = 0;
+  let totalBelumHadir = 0;
+  let totalEffectiveSchoolStudents = 0;
+  const classes = doc.classes.map((bucket) => {
+    const dispensasi = bucket.dispensasi ?? 0;
+    const belumHadir = bucket.belumHadir ?? bucket.unrecorded;
+    const effectiveSchoolStudents =
+      bucket.effectiveSchoolStudents ??
+      bucket.present + bucket.late + bucket.excused + bucket.sick + dispensasi + bucket.absent;
+    totalDispensasi += dispensasi;
+    totalBelumHadir += belumHadir;
+    totalEffectiveSchoolStudents += effectiveSchoolStudents;
+    return {
+      ...bucket,
+      dispensasi,
+      belumHadir,
+      effectiveSchoolStudents,
+    };
+  });
+  return {
+    ...doc,
+    classes,
+    dispensasi: doc.dispensasi ?? totalDispensasi,
+    belumHadir: doc.belumHadir ?? totalBelumHadir,
+    effectiveSchoolStudents: doc.effectiveSchoolStudents ?? totalEffectiveSchoolStudents,
   };
 }
 
@@ -613,7 +672,7 @@ export async function getOrCreateDailySummary(
       if (snap.exists && snap.data) {
         const parsed = DailyAttendanceSummaryDocSchema.safeParse(snap.data);
         if (parsed.success && cachedSummaryMatchesState(parsed.data, settings, expectedState)) {
-          return parsed.data;
+          return hydrateDailySummaryDoc(parsed.data);
         }
       }
     } catch {
@@ -883,30 +942,55 @@ function sumClassBuckets(buckets: readonly DailySummaryClassBucket[]): Dashboard
   let late = 0;
   let excused = 0;
   let sick = 0;
+  let dispensasi = 0;
   let absent = 0;
   let unrecorded = 0;
+  let belumHadir = 0;
+  let effectiveSchoolStudents = 0;
 
   for (const bucket of buckets) {
+    const bucketDisp = bucket.dispensasi ?? 0;
+    const bucketBelumHadir = bucket.belumHadir ?? bucket.unrecorded;
+    const bucketEffective =
+      bucket.effectiveSchoolStudents ??
+      bucket.present + bucket.late + bucket.excused + bucket.sick + bucketDisp + bucket.absent;
+
     activeStudents += bucket.activeStudents;
     present += bucket.present;
     late += bucket.late;
     excused += bucket.excused;
     sick += bucket.sick;
+    dispensasi += bucketDisp;
     absent += bucket.absent;
     unrecorded += bucket.unrecorded;
+    belumHadir += bucketBelumHadir;
+    effectiveSchoolStudents += bucketEffective;
   }
 
   const arrivedCount = present + late;
+  const attendanceCount = computeEffectiveAttendanceCount({ present, late, dispensasi });
+  const attendancePercent = computeAttendancePercent(
+    { present, late, dispensasi },
+    effectiveSchoolStudents,
+  );
   return {
     activeStudents,
     present,
     late,
     excused,
     sick,
+    dispensasi,
     absent,
     unrecorded,
+    belumHadir,
+    effectiveSchoolStudents,
+    attendanceCount,
+    attendancePercent,
     arrivedCount,
-    arrivedPercent: computeArrivedPercent(arrivedCount, activeStudents),
+    arrivedPercent:
+      attendancePercent !== null
+        ? attendancePercent
+        : computeArrivedPercent(arrivedCount, activeStudents),
   };
 }
 
@@ -917,8 +1001,13 @@ function emptyTodayOverview(): DashboardTodayOverview {
     late: 0,
     excused: 0,
     sick: 0,
+    dispensasi: 0,
     absent: 0,
     unrecorded: 0,
+    belumHadir: 0,
+    effectiveSchoolStudents: 0,
+    attendanceCount: 0,
+    attendancePercent: null,
     arrivedCount: 0,
     arrivedPercent: 0,
   };
@@ -961,9 +1050,17 @@ function recordedCountOf(overview: {
   late: number;
   excused: number;
   sick: number;
+  dispensasi?: number;
   absent: number;
 }): number {
-  return overview.present + overview.late + overview.excused + overview.sick + overview.absent;
+  return (
+    overview.present +
+    overview.late +
+    overview.excused +
+    overview.sick +
+    (overview.dispensasi ?? 0) +
+    overview.absent
+  );
 }
 
 export async function buildDashboardResponse(options: {
@@ -1083,6 +1180,12 @@ export async function buildDashboardResponse(options: {
     },
   });
 
+  const todayIsFinal = !todaySchedule.isSchoolDay || Boolean(todaySummary.isFinal);
+  const todayNotFinalNotice =
+    todaySchedule.isSchoolDay && !todayIsFinal
+      ? formatTodayNotFinalNotice(clock.timeHHmm, settings.timezone)
+      : null;
+
   if (scope === "duty") {
     const todayOverview = todaySchedule.isSchoolDay
       ? sumClassBuckets(todaySummary.classes)
@@ -1097,7 +1200,10 @@ export async function buildDashboardResponse(options: {
         todayWeekday: clock.weekday,
         academicYear: settings.academicYear,
         lateThresholdTime: todaySchedule.lateCutoff,
+        closeScanTime: todaySchedule.closeScanTime,
         isSchoolDay: todaySchedule.isSchoolDay,
+        isFinal: todayIsFinal,
+        todayNotFinalNotice,
         closedReasonType: todaySchedule.closedReasonType,
         holidayName: todaySchedule.holidayName,
         selectedClassId: null,
@@ -1190,8 +1296,13 @@ export async function buildDashboardResponse(options: {
       late: overview.late,
       excused: overview.excused,
       sick: overview.sick,
+      dispensasi: overview.dispensasi,
       absent: overview.absent,
       unrecorded: overview.unrecorded,
+      belumHadir: overview.belumHadir,
+      effectiveSchoolStudents: overview.effectiveSchoolStudents,
+      attendanceCount: overview.attendanceCount,
+      attendancePercent: overview.attendancePercent,
     });
   }
 
@@ -1206,7 +1317,10 @@ export async function buildDashboardResponse(options: {
       todayWeekday: clock.weekday,
       academicYear: settings.academicYear,
       lateThresholdTime: todaySchedule.lateCutoff,
+      closeScanTime: todaySchedule.closeScanTime,
       isSchoolDay: todaySchedule.isSchoolDay,
+      isFinal: todayIsFinal,
+      todayNotFinalNotice,
       closedReasonType: todaySchedule.closedReasonType,
       holidayName: todaySchedule.holidayName,
       selectedClassId,

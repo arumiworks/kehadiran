@@ -25,7 +25,17 @@ const CLASS_SCOPED_EXPORT_KINDS: readonly ExportKind[] = [
   "recap_xlsx",
   "recap_pdf",
   "class_report_pdf",
+  "class_report_xlsx",
+  "semester_recap_xlsx",
+  "semester_recap_pdf",
+  "student_history_xlsx",
+  "student_history_pdf",
   "flyer_jpg",
+];
+
+const STUDENT_HISTORY_EXPORT_KINDS: readonly ExportKind[] = [
+  "student_history_xlsx",
+  "student_history_pdf",
 ];
 
 export type ExportArchiveFailure = {
@@ -119,7 +129,7 @@ export async function assertExportArchiveAccess(options: {
   }
 
   if (
-    query.kind === "class_report_pdf" &&
+    (query.kind === "class_report_pdf" || query.kind === "class_report_xlsx") &&
     !classId &&
     !hasSchoolWideAttendanceList(staff) &&
     staff.roles.includes("homeroom_teacher")
@@ -143,6 +153,43 @@ export async function assertExportArchiveAccess(options: {
   const todayClock = resolveSchoolClock(options.now ?? new Date(), settings.timezone);
   const dateFolder = resolveExportDateFolder(query, todayClock.dateKey);
   const visibilityDate = query.dateKey?.trim() || query.fromDate?.trim() || todayClock.dateKey;
+
+  if (STUDENT_HISTORY_EXPORT_KINDS.includes(query.kind) && !hasSchoolWideAttendanceList(staff)) {
+    if (!staff.roles.includes("homeroom_teacher")) {
+      return {
+        ok: false,
+        status: 403,
+        message: "Anda tidak memiliki izin untuk mengarsipkan riwayat siswa ini.",
+      };
+    }
+    const studentId = query.studentId?.trim() ?? "";
+    if (studentId) {
+      const [studentSnap, classes, assignments] = await Promise.all([
+        firestore.getDocument<{ classId?: string; className?: string }>(`students/${studentId}`),
+        loadClassesForAcademicYear(firestore, settings.academicYear),
+        loadStaffHomeroomAssignments(firestore, settings.academicYear, staff.uid),
+      ]);
+      const studentClassId = studentSnap.data?.classId ?? classId;
+      const resolvedClassId = resolveClassIdFilter(studentClassId, classes, settings.academicYear);
+      const matchedClass = classes.find((cls) => cls.id === resolvedClassId);
+      const className = studentSnap.data?.className ?? matchedClass?.name ?? resolvedClassId;
+      const allowed = homeroomCanArchiveReportClass({
+        assignments,
+        classId: resolvedClassId,
+        className,
+        academicYear: settings.academicYear,
+        dateKeys: resolveReportCoverageDateKeys(query, todayClock.dateKey),
+      });
+      if (!allowed) {
+        return {
+          ok: false,
+          status: 403,
+          message: "Anda tidak memiliki izin untuk mengarsipkan riwayat siswa ini.",
+        };
+      }
+      return { ok: true, dateFolder };
+    }
+  }
 
   if (
     classId &&

@@ -27,6 +27,8 @@ export async function completeStaffDownload(options: {
       ...(options.archive.fromDate ? { fromDate: options.archive.fromDate } : {}),
       ...(options.archive.toDate ? { toDate: options.archive.toDate } : {}),
       ...(options.archive.classId ? { classId: options.archive.classId } : {}),
+      ...(options.archive.studentId ? { studentId: options.archive.studentId } : {}),
+      ...(options.archive.rowCount !== undefined ? { rowCount: options.archive.rowCount } : {}),
     });
     toast.success(options.successMessage);
   } catch {

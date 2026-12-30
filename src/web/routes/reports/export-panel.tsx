@@ -35,6 +35,7 @@ interface ReportExportPanelProps {
   filterError: string | null;
   exportReady: boolean;
   closedDay?: ClosedDaySummary | null;
+  scopedClosedReason?: string | null;
 }
 
 export function ReportExportPanel({
@@ -50,6 +51,7 @@ export function ReportExportPanel({
   filterError,
   exportReady,
   closedDay = null,
+  scopedClosedReason = null,
 }: ReportExportPanelProps) {
   const [busyKind, setBusyKind] = useState<ReportExportKind | null>(null);
   const roles = session.user.roles;
@@ -60,12 +62,14 @@ export function ReportExportPanel({
   const flyerNeedsClass = classFilter === "all" && !flyerAllClasses;
   const flyerBlockedByRange = periodMode !== "single";
   const flyerBlockedByClosedDay = periodMode === "single" && Boolean(closedDay);
+  const flyerBlockedByScopedClose = periodMode === "single" && Boolean(scopedClosedReason);
   const flyerDisabled =
     Boolean(filterError) ||
     !exportReady ||
     busyKind !== null ||
     flyerBlockedByRange ||
     flyerBlockedByClosedDay ||
+    flyerBlockedByScopedClose ||
     flyerNeedsClass;
   const recapDisabled = Boolean(filterError) || !exportReady || busyKind !== null;
 
@@ -113,11 +117,13 @@ export function ReportExportPanel({
     ? null
     : flyerBlockedByRange
       ? "Flyer hanya bisa dibuat untuk satu tanggal."
-      : flyerBlockedByClosedDay && closedDay
-        ? formatClosedDayFlyerReason(closedDay)
-        : flyerNeedsClass
-          ? "Pilih satu kelas untuk mengunduh flyer."
-          : null;
+      : flyerBlockedByScopedClose && scopedClosedReason
+        ? scopedClosedReason
+        : flyerBlockedByClosedDay && closedDay
+          ? formatClosedDayFlyerReason(closedDay)
+          : flyerNeedsClass
+            ? "Pilih satu kelas untuk mengunduh flyer."
+            : null;
 
   const buttons = [
     {

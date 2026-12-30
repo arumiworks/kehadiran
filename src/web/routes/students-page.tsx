@@ -9,6 +9,7 @@ import type {
   StudentSortField,
 } from "@shared/students";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
 import { ChevronDown, MoreVertical, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
@@ -489,7 +490,14 @@ export function StudentsPage({ session }: { session: MePayload }) {
                 photoUpdatedAt={row.original.photoUpdatedAt}
                 size="table"
               />
-              <p className="text-foreground">{row.original.name}</p>
+              <Link
+                to="/reports/students/$studentId"
+                params={{ studentId: row.original.id }}
+                search={{ from: "students" }}
+                className="text-foreground underline-offset-4 hover:underline"
+              >
+                {row.original.name}
+              </Link>
             </div>
           ),
         }),
@@ -552,6 +560,15 @@ export function StudentsPage({ session }: { session: MePayload }) {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
+                    <DropdownMenuItem asChild>
+                      <Link
+                        to="/reports/students/$studentId"
+                        params={{ studentId: student.id }}
+                        search={{ from: "students" }}
+                      >
+                        Riwayat
+                      </Link>
+                    </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => void handleSingleQrDownload(student)}>
                       Unduh kartu QR
                     </DropdownMenuItem>
