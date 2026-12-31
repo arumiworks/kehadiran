@@ -143,7 +143,7 @@ describe("shared whatsapp contract (ADP-P7)", () => {
       }),
     ).toEqual({ outcome: "no_required_students" });
 
-    // Guard 2: unsynced scanner holds even when arrival ratio >= floor
+    // Guard 2a: unsynced scanner holds even when arrival ratio >= floor
     expect(
       evaluateAbsentNoticeGuards({
         nowTimeHHmm: "09:00",
@@ -156,6 +156,20 @@ describe("shared whatsapp contract (ADP-P7)", () => {
       }),
     ).toEqual({ outcome: "hold", reason: "unsynced_scanner", recordedPercent: 80 });
 
+    // Guard 2b: stale open scanner holds even when pendingCount is 0 and arrival ratio >= floor
+    expect(
+      evaluateAbsentNoticeGuards({
+        nowTimeHHmm: "09:00",
+        closeScanTime: "08:00",
+        waDelayMinutes: 60,
+        waArrivalFloorPercent: 50,
+        unsyncedSessions: 0,
+        offlineScannersCount: 1,
+        recordedArrivals: 8,
+        requiredStudents: 10,
+      }),
+    ).toEqual({ outcome: "hold", reason: "offline_scanner", recordedPercent: 80 });
+
     // Guard 3: strictly below floor (49/100 < 50%)
     expect(
       evaluateAbsentNoticeGuards({
@@ -164,6 +178,7 @@ describe("shared whatsapp contract (ADP-P7)", () => {
         waDelayMinutes: 60,
         waArrivalFloorPercent: 50,
         unsyncedSessions: 0,
+        offlineScannersCount: 0,
         recordedArrivals: 49,
         requiredStudents: 100,
       }),
@@ -177,6 +192,7 @@ describe("shared whatsapp contract (ADP-P7)", () => {
         waDelayMinutes: 60,
         waArrivalFloorPercent: 50,
         unsyncedSessions: 0,
+        offlineScannersCount: 0,
         recordedArrivals: 50,
         requiredStudents: 100,
       }),

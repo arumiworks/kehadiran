@@ -55,7 +55,7 @@ import {
   resolvePagedListLimit,
 } from "./student-store.ts";
 import { hydrateStudentRecord } from "./students.ts";
-import { enqueueLeaveApprovedWaNotice } from "./whatsapp-store.ts";
+import { cancelPendingAbsentWaNotice, enqueueLeaveApprovedWaNotice } from "./whatsapp-store.ts";
 
 const DEFAULT_LEAVE_LIMIT = 25;
 const MAX_LEAVE_LIMIT = 200;
@@ -735,20 +735,39 @@ export async function createSingleLeave(options: {
       actor: options.actor,
       now,
     });
-    if (settings.waEnabled && student.parentWhatsapp) {
-      try {
-        await enqueueLeaveApprovedWaNotice({
-          firestore: options.firestore,
-          settings,
-          student,
-          leave: record,
-          now,
-        });
-      } catch (error) {
-        console.error(
-          "Gagal memasukkan notifikasi izin ke antrean.",
-          error instanceof Error ? error.message : "unknown",
-        );
+    if (settings.waEnabled) {
+      const clock = resolveSchoolClock(now, settings.timezone);
+      if (record.startDate <= clock.dateKey && clock.dateKey <= record.endDate) {
+        try {
+          await cancelPendingAbsentWaNotice({
+            firestore: options.firestore,
+            studentId: record.studentId,
+            dateKey: clock.dateKey,
+            reason: "Dibatalkan otomatis karena siswa memiliki izin yang disetujui.",
+            now,
+          });
+        } catch (error) {
+          console.error(
+            "Gagal membatalkan notifikasi tidak hadir setelah izin disetujui.",
+            error instanceof Error ? error.message : "unknown",
+          );
+        }
+      }
+      if (student.parentWhatsapp) {
+        try {
+          await enqueueLeaveApprovedWaNotice({
+            firestore: options.firestore,
+            settings,
+            student,
+            leave: record,
+            now,
+          });
+        } catch (error) {
+          console.error(
+            "Gagal memasukkan notifikasi izin ke antrean.",
+            error instanceof Error ? error.message : "unknown",
+          );
+        }
       }
     }
   }
@@ -1032,9 +1051,26 @@ export async function createBulkDispensasi(options: {
       ),
     );
     if (settings.waEnabled) {
+      const clock = resolveSchoolClock(now, settings.timezone);
       const studentById = new Map(targetStudents.map((student) => [student.id, student]));
       await Promise.all(
         createdRecords.map(async (record) => {
+          if (record.startDate <= clock.dateKey && clock.dateKey <= record.endDate) {
+            try {
+              await cancelPendingAbsentWaNotice({
+                firestore: options.firestore,
+                studentId: record.studentId,
+                dateKey: clock.dateKey,
+                reason: "Dibatalkan otomatis karena siswa memiliki Dispensasi yang disetujui.",
+                now,
+              });
+            } catch (error) {
+              console.error(
+                "Gagal membatalkan notifikasi tidak hadir setelah dispensasi disetujui.",
+                error instanceof Error ? error.message : "unknown",
+              );
+            }
+          }
           const student = studentById.get(record.studentId);
           if (!student?.parentWhatsapp) {
             return;
@@ -1195,6 +1231,26 @@ export async function verifyLeaveRequest(options: {
             now: options.now,
           });
           if (settings.waEnabled) {
+            const clock = resolveSchoolClock(options.now ?? new Date(), settings.timezone);
+            if (
+              txResult.data.startDate <= clock.dateKey &&
+              clock.dateKey <= txResult.data.endDate
+            ) {
+              try {
+                await cancelPendingAbsentWaNotice({
+                  firestore: options.firestore,
+                  studentId: txResult.data.studentId,
+                  dateKey: clock.dateKey,
+                  reason: "Dibatalkan otomatis karena siswa memiliki izin yang disetujui.",
+                  now: options.now,
+                });
+              } catch (error) {
+                console.error(
+                  "Gagal membatalkan notifikasi tidak hadir setelah verifikasi izin.",
+                  error instanceof Error ? error.message : "unknown",
+                );
+              }
+            }
             try {
               const studentSnap = await options.firestore.getDocument<Partial<StudentRecord>>(
                 `students/${txResult.data.studentId}`,
@@ -1438,6 +1494,23 @@ export async function updateLeaveDecision(options: {
           txResult.data.status === "approved" &&
           settings.waEnabled
         ) {
+          const clock = resolveSchoolClock(options.now ?? new Date(), settings.timezone);
+          if (txResult.data.startDate <= clock.dateKey && clock.dateKey <= txResult.data.endDate) {
+            try {
+              await cancelPendingAbsentWaNotice({
+                firestore: options.firestore,
+                studentId: txResult.data.studentId,
+                dateKey: clock.dateKey,
+                reason: "Dibatalkan otomatis karena siswa memiliki izin yang disetujui.",
+                now: options.now,
+              });
+            } catch (error) {
+              console.error(
+                "Gagal membatalkan notifikasi tidak hadir setelah perubahan keputusan izin.",
+                error instanceof Error ? error.message : "unknown",
+              );
+            }
+          }
           try {
             const studentSnap = await options.firestore.getDocument<Partial<StudentRecord>>(
               `students/${txResult.data.studentId}`,

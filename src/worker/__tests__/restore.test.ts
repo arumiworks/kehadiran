@@ -2381,6 +2381,49 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
       createdAt: "2026-08-17T23:50:00.000Z",
       updatedAt: "2026-08-17T23:50:10.000Z",
     });
+    putDoc("waOutbox/scan_masuk__stu-bima__2026-08-18", {
+      id: "scan_masuk__stu-bima__2026-08-18",
+      idempotencyKey: "scan_masuk:stu-bima:2026-08-18",
+      studentId: "stu-bima",
+      studentName: "Bima Prasetyo",
+      className: "7A",
+      dateKey: "2026-08-18",
+      eventType: "scan_masuk",
+      sourceType: "qr_scan",
+      sourceId: "stu-bima",
+      recipientPhone: "6281234567891",
+      messageBody: "Halo orang tua Bima Prasetyo (7A), tiba pukul 06.52 WIB.",
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: "2026-08-17T23:55:00.000Z",
+      sentAt: null,
+      providerMessageId: null,
+      lastError: null,
+      createdAt: "2026-08-17T23:52:00.000Z",
+      updatedAt: "2026-08-17T23:52:00.000Z",
+    });
+    putDoc("waOutbox/tidak_hadir__stu-citra__2026-08-18", {
+      id: "tidak_hadir__stu-citra__2026-08-18",
+      idempotencyKey: "tidak_hadir:stu-citra:2026-08-18",
+      studentId: "stu-citra",
+      studentName: "Citra Lestari",
+      className: "7A",
+      dateKey: "2026-08-18",
+      eventType: "tidak_hadir",
+      sourceType: "auto_alfa",
+      sourceId: "2026-08-18",
+      recipientPhone: "6281234567892",
+      messageBody: "Ananda Citra Lestari belum hadir.",
+      status: "sending",
+      attempts: 1,
+      claimedAt: "2026-08-18T03:30:00.000Z",
+      nextAttemptAt: null,
+      sentAt: null,
+      providerMessageId: null,
+      lastError: null,
+      createdAt: "2026-08-18T03:25:00.000Z",
+      updatedAt: "2026-08-18T03:30:00.000Z",
+    });
     putDoc("waHolds/2026-08-18_tidak_hadir", {
       id: "2026-08-18_tidak_hadir",
       dateKey: "2026-08-18",
@@ -2401,18 +2444,20 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
 
     const created = await createBackup(adminHeaders);
     expect(created.backup.counts.waTemplates).toBe(1);
-    expect(created.backup.counts.waOutbox).toBe(1);
+    expect(created.backup.counts.waOutbox).toBe(3);
     expect(created.backup.counts.waHolds).toBe(1);
 
     putDoc("settings/school", {
       ...DEFAULT_SCHOOL_SETTINGS,
       schoolName: SCHOOL_NAME,
-      waEnabled: false,
+      waEnabled: true,
       waDelayMinutes: 60,
       waArrivalFloorPercent: 50,
     });
     docs.delete("waTemplates/scan_masuk");
     docs.delete("waOutbox/scan_masuk__stu-aisyah__2026-08-18");
+    docs.delete("waOutbox/scan_masuk__stu-bima__2026-08-18");
+    docs.delete("waOutbox/tidak_hadir__stu-citra__2026-08-18");
     docs.delete("waHolds/2026-08-18_tidak_hadir");
 
     vi.setSystemTime(new Date("2026-12-26T15:28:00.000Z"));
@@ -2427,7 +2472,7 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
     );
     expect(restoreRes.status).toBe(200);
     expect(readDoc<SchoolSettings>("settings/school")).toMatchObject({
-      waEnabled: true,
+      waEnabled: false,
       waDelayMinutes: 90,
       waArrivalFloorPercent: 65,
     });
@@ -2440,6 +2485,18 @@ describe("Restore API (/api/admin/backups/:id/restore) pemulihan data sekolah", 
       id: "scan_masuk__stu-aisyah__2026-08-18",
       status: "sent",
       recipientPhone: "6281234567890",
+    });
+    expect(readDoc("waOutbox/scan_masuk__stu-bima__2026-08-18")).toMatchObject({
+      id: "scan_masuk__stu-bima__2026-08-18",
+      status: "cancelled",
+      nextAttemptAt: null,
+      lastError: "Dibatalkan otomatis setelah pemulihan cadangan.",
+    });
+    expect(readDoc("waOutbox/tidak_hadir__stu-citra__2026-08-18")).toMatchObject({
+      id: "tidak_hadir__stu-citra__2026-08-18",
+      status: "cancelled",
+      nextAttemptAt: null,
+      lastError: "Dibatalkan otomatis setelah pemulihan cadangan.",
     });
     expect(readDoc("waHolds/2026-08-18_tidak_hadir")).toMatchObject({
       id: "2026-08-18_tidak_hadir",

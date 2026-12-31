@@ -128,3 +128,4 @@ Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](de
 | D-122 | Active     | Complete ADP-03, ADP-04, and ADP-05 docs before implementation; full implementation postponed until docs are complete.       | [Full](decisions/D-121-D-160.md#d-122) |
 | D-124 | Active     | Every push to `main` runs a full deploy, including docs-only pushes (replaces deploy half of D-90; K2).                      | [Full](decisions/D-121-D-160.md#d-124) |
 | D-125 | Active     | Standing rule: no ruleset on `main` and repo visibility is settled; never check, propose, or ask about either (K1).          | [Full](decisions/D-121-D-160.md#d-125) |
+| D-126 | Active     | Keep ADP-P7 WhatsApp off until PR 1, PR 2, and PR 2B are live (K3); size jobs for Workers Free 50-subrequest cap (K9).       | [Full](decisions/D-121-D-160.md#d-126) |

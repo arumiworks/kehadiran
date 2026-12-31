@@ -299,6 +299,7 @@ function collectSnapshotWrites(
     remember("settings/school", {
       ...snapshot.settings.school,
       ...hydratedSchool,
+      waEnabled: false,
     });
   }
   if (snapshot.settings.bootstrap) {
@@ -438,10 +439,23 @@ function collectSnapshotWrites(
     remember(`waTemplates/${template.id}`, stripSnapshotMeta(template));
   }
   for (const outbox of snapshot.waOutbox) {
-    remember(`waOutbox/${outbox.id}`, {
-      ...stripSnapshotMeta(outbox),
-      id: outbox.id,
-    });
+    const cleaned = stripSnapshotMeta(outbox);
+    const status = cleaned.status;
+    if (status === "pending" || status === "sending") {
+      remember(`waOutbox/${outbox.id}`, {
+        ...cleaned,
+        id: outbox.id,
+        status: "cancelled",
+        nextAttemptAt: null,
+        lastError: "Dibatalkan otomatis setelah pemulihan cadangan.",
+        updatedAt: nowIso,
+      });
+    } else {
+      remember(`waOutbox/${outbox.id}`, {
+        ...cleaned,
+        id: outbox.id,
+      });
+    }
   }
   for (const hold of snapshot.waHolds) {
     remember(`waHolds/${hold.id}`, {

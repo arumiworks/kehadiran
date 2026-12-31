@@ -26,7 +26,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { hasAnyRole, logoutStaff, type MePayload } from "@/lib/auth";
 import { signOutFirebaseClient } from "@/lib/firebase-auth";
 import { clearLocalRoster, getPendingCountForStaff, loadLocalRoster } from "@/lib/scan-offline-db";
-import { flushScanQueue } from "@/lib/scan-sync";
+import { flushScanQueue, sendSyncHeartbeat } from "@/lib/scan-sync";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -144,6 +144,20 @@ export function AppShell({ session, children }: AppShellProps) {
     }
     setLoggingOut(true);
     try {
+      if (hasAnyRole(session.user.roles, ROLE_CAPABILITY_GROUPS.scan)) {
+        const localRoster = await loadLocalRoster().catch(() => null);
+        const dateKey =
+          localRoster?.roster.dateKey ??
+          format(new TZDate(new Date(), session.school.timezone), "yyyy-MM-dd");
+        const pendingCount = await getPendingCountForStaff(session.user.uid).catch(() => 0);
+        await sendSyncHeartbeat({
+          dateKey,
+          pendingCount,
+          clockOffsetMs: localRoster?.clockOffsetMs ?? 0,
+          state: "closed",
+          keepalive: true,
+        });
+      }
       await Promise.all([logoutStaff(), signOutFirebaseClient()]);
       await clearLocalRoster();
       queryClient.setQueryData(["me"], null);

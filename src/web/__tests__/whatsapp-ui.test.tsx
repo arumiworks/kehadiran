@@ -671,4 +671,66 @@ describe("WaHoldBanner on / and /scan", () => {
       expect(screen.queryByText("Pesan tidak hadir hari ini sedang ditahan")).toBeNull();
     });
   });
+
+  it("shows offline scanner staff name and WIB last sync time on hold banner", async () => {
+    roles = ["admin"];
+    waHoldTodayState = {
+      dateKey: TODAY_SCHOOL_KEY,
+      hold: makeHold({
+        reason: "offline_scanner",
+        unsyncedSessions: 0,
+        offlineScanners: [
+          {
+            uid: "staff-piket-budi",
+            staffName: "Budi Santoso, S.Pd.",
+            lastSyncAt: "2026-07-15T01:15:00.000Z", // 08.15 WIB
+          },
+        ],
+      }),
+      waArrivalFloorPercent: 50,
+    };
+
+    await openScreen("/", "Halo, Rina Kusuma, S.Pd.");
+    await screen.findByText("Pesan tidak hadir hari ini sedang ditahan");
+    await screen.findByText(/Budi Santoso, S\.Pd\. \(laporan terakhir pukul 08\.15\)/);
+    expectCleanScreen();
+  });
+
+  it("defaults outbox query to school today and renders uncertain/sending as Belum pasti", async () => {
+    roles = ["admin"];
+    waOutboxState = {
+      items: [
+        makeOutboxItem({
+          id: "ob-uncertain",
+          studentName: "Aisyah Putri Ramadhani",
+          status: "uncertain",
+          attempts: 1,
+          lastError: "Batas waktu tunggu layanan WhatsApp habis.",
+        }),
+        makeOutboxItem({
+          id: "ob-sending",
+          studentName: "Bima Prasetyo",
+          status: "sending",
+          attempts: 1,
+          lastError: null,
+        }),
+      ],
+      nextCursor: null,
+      totalCount: 2,
+      dateKey: TODAY_SCHOOL_KEY,
+      counts: { pending: 0, sending: 1, sent: 0, failed: 0, uncertain: 1, cancelled: 0 },
+    };
+
+    await openScreen("/admin?tab=whatsapp", "Administrasi");
+    await waitFor(() => {
+      const outboxReq = requests.find((req) => req.path === "/api/admin/wa/outbox");
+      expect(outboxReq).toBeDefined();
+      expect(outboxReq?.search).toContain(`dateKey=${TODAY_SCHOOL_KEY}`);
+    });
+    const uncertainLabels = await screen.findAllByText("Belum pasti");
+    expect(uncertainLabels.length).toBeGreaterThanOrEqual(2);
+    await screen.findByText("Belum pasti: 2");
+    expect(screen.queryByRole("option", { name: "Mengirim" })).toBeNull();
+    expectCleanScreen();
+  });
 });

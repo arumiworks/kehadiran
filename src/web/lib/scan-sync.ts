@@ -53,6 +53,8 @@ export async function sendSyncHeartbeat(params: {
   dateKey: string;
   pendingCount: number;
   clockOffsetMs: number;
+  state?: "open" | "closed";
+  keepalive?: boolean;
 }): Promise<void> {
   const deviceId = params.deviceId ?? getScanDeviceId();
   const headers: Record<string, string> = {
@@ -67,11 +69,13 @@ export async function sendSyncHeartbeat(params: {
       method: "POST",
       headers,
       credentials: "include",
+      ...(params.keepalive ? { keepalive: true } : {}),
       body: JSON.stringify({
         deviceId,
         dateKey: params.dateKey,
         pendingCount: Math.max(0, Math.round(params.pendingCount)),
         clockOffsetMs: Number.isFinite(params.clockOffsetMs) ? Math.round(params.clockOffsetMs) : 0,
+        ...(params.state ? { state: params.state } : {}),
       }),
     });
   } catch {
@@ -110,6 +114,12 @@ export interface FlushScanQueueResult {
 }
 
 let activeFlushPromise: Promise<FlushScanQueueResult> | null = null;
+
+function currentSessionState(): "open" | "closed" {
+  return typeof document !== "undefined" && document.visibilityState === "hidden"
+    ? "closed"
+    : "open";
+}
 
 export async function fetchAttendanceRoster(): Promise<FetchRosterResult> {
   const requestStartMs = Date.now();
@@ -158,6 +168,7 @@ export async function fetchAttendanceRoster(): Promise<FetchRosterResult> {
     dateKey: roster.dateKey,
     pendingCount,
     clockOffsetMs,
+    state: currentSessionState(),
   });
 
   return { ok: true, roster, clockOffsetMs };
@@ -302,6 +313,7 @@ async function runFlush(params: FlushScanQueueParams): Promise<FlushScanQueueRes
       dateKey: parsed.data.dateKey,
       pendingCount: remainingPending,
       clockOffsetMs: nextOffsetMs,
+      state: currentSessionState(),
     });
 
     if (handledInBatch === 0) {

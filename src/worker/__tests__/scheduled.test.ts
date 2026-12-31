@@ -164,4 +164,25 @@ describe("scheduled cron failure propagation & last backup status (PR 2)", () =>
     ).rejects.toThrow(/Penyimpanan berkas sekolah/);
     errorSpy.mockRestore();
   });
+
+  it("exits early with zero downstream calls on all three crons when restore lock is active", async () => {
+    mocks.isRestoreInProgress.mockResolvedValue(true);
+
+    for (const cron of [ARRIVAL_CLOSE_CRON_UTC, SUMMARY_CRON_UTC, BACKUP_CRON_UTC]) {
+      await handleScheduledBackup(
+        {
+          cron,
+          scheduledTime: Date.parse("2026-12-31T15:00:00.000Z"),
+        } as ScheduledController,
+        {},
+        {} as ExecutionContext,
+      );
+    }
+
+    expect(mocks.runArrivalCloseFinalizer).not.toHaveBeenCalled();
+    expect(mocks.evaluateAndQueueAbsentNotices).not.toHaveBeenCalled();
+    expect(mocks.dispatchPendingWaOutbox).not.toHaveBeenCalled();
+    expect(mocks.writeScheduledDailySummary).not.toHaveBeenCalled();
+    expect(mocks.createScheduledBackup).not.toHaveBeenCalled();
+  });
 });

@@ -12,19 +12,22 @@ import { addUtcDays, resolveStudentHolidayForDate } from "../../shared/calendar.
 import { normalizeClassGrade, type SchoolGrade } from "../../shared/domain.ts";
 import type { LeaveRequestRecord } from "../../shared/leaves.ts";
 import type { SyncHeartbeatInput } from "../../shared/scan-offline.ts";
+import type { EffectiveArrivalSchedule } from "../../shared/schedule.ts";
 import type { SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
-import type { StudentRecord } from "../../shared/students.ts";
+import type { ClassRecord, StudentRecord } from "../../shared/students.ts";
 import {
   hydrateAttendanceEntry,
   loadScheduleSources,
   resolveScheduleForDateFromSources,
   resolveSchoolClock,
+  type ScheduleSources,
 } from "./attendance-store.ts";
 import { getOrCreateDailySummary, invalidateAttendanceSummary } from "./attendance-summary.ts";
 import {
   type FirestoreBatchOperation,
   type FirestoreClient,
   FirestoreConflictError,
+  type FirestoreDocumentResult,
   MAX_COMMIT_WRITES,
 } from "./firestore.ts";
 import { hydrateLeaveRecord } from "./leave-store.ts";
@@ -350,6 +353,18 @@ async function isDateInsideActiveSchoolYear(
   return matched.startDate <= dateKey && dateKey <= matched.endDate;
 }
 
+export interface ArrivalCloseTickContext {
+  settings: SchoolSettings;
+  insideYear: boolean;
+  schoolDaySnap: FirestoreDocumentResult<Record<string, unknown>>;
+  scheduleSources: ScheduleSources;
+  effectiveSchedule: EffectiveArrivalSchedule;
+  classes?: ClassRecord[];
+  students?: StudentRecord[];
+  entriesByStudent?: Map<string, AttendanceEntryRecord>;
+  approvedLeaves?: Map<string, LeaveRequestRecord>;
+}
+
 /**
  * BR-JAM-05 / D-107: Runs after today's `closeScanTime` via cron (`* /5 0-10 * * *` UTC).
  * Materializes approved leave entries and idempotent `auto_alfa` entries without ever
@@ -358,6 +373,7 @@ async function isDateInsideActiveSchoolYear(
 export async function runArrivalCloseFinalizer(options: {
   firestore: FirestoreClient;
   now?: Date;
+  onTickContext?: (ctx: ArrivalCloseTickContext) => void;
 }): Promise<{ finalized: boolean; autoAlfaWritten: number; leaveWritten: number }> {
   const { firestore } = options;
   const now = options.now ?? new Date();
@@ -370,10 +386,6 @@ export async function runArrivalCloseFinalizer(options: {
     isDateInsideActiveSchoolYear(firestore, settings, clock.dateKey),
   ]);
 
-  if (!insideYear) {
-    return { finalized: false, autoAlfaWritten: 0, leaveWritten: 0 };
-  }
-
   const effectiveSchedule = resolveScheduleForDateFromSources({
     dateKey: clock.dateKey,
     todayDateKey: clock.dateKey,
@@ -382,6 +394,18 @@ export async function runArrivalCloseFinalizer(options: {
     schoolDaySnap,
     sources: scheduleSources,
   });
+
+  options.onTickContext?.({
+    settings,
+    insideYear,
+    schoolDaySnap,
+    scheduleSources,
+    effectiveSchedule,
+  });
+
+  if (!insideYear) {
+    return { finalized: false, autoAlfaWritten: 0, leaveWritten: 0 };
+  }
 
   if (!effectiveSchedule.isSchoolDay || clock.timeHHmm < effectiveSchedule.closeScanTime) {
     return { finalized: false, autoAlfaWritten: 0, leaveWritten: 0 };
@@ -405,6 +429,18 @@ export async function runArrivalCloseFinalizer(options: {
     const hydrated = hydrateAttendanceEntry(row.id, row.data);
     entriesByStudent.set(hydrated.studentId, hydrated);
   }
+
+  options.onTickContext?.({
+    settings,
+    insideYear,
+    schoolDaySnap,
+    scheduleSources,
+    effectiveSchedule,
+    classes,
+    students,
+    entriesByStudent,
+    approvedLeaves,
+  });
 
   interface PendingFinalizerWrite {
     student: StudentRecord;
@@ -604,6 +640,18 @@ export async function runArrivalCloseFinalizer(options: {
     }
   }
 
+  options.onTickContext?.({
+    settings,
+    insideYear,
+    schoolDaySnap,
+    scheduleSources,
+    effectiveSchedule,
+    classes,
+    students,
+    entriesByStudent,
+    approvedLeaves,
+  });
+
   const summary = await getOrCreateDailySummary({
     firestore,
     settings,
@@ -629,7 +677,7 @@ export async function runArrivalCloseFinalizer(options: {
 
 export async function upsertSyncSessionHeartbeat(options: {
   firestore: FirestoreClient;
-  actor: Pick<StaffProfile, "uid">;
+  actor: Pick<StaffProfile, "uid"> & { name?: string };
   input: SyncHeartbeatInput;
   now?: Date;
 }): Promise<{ id: string; lastSyncAt: string }> {
@@ -637,11 +685,13 @@ export async function upsertSyncSessionHeartbeat(options: {
   const id = `${sanitizeDocIdPart(options.actor.uid)}_${sanitizeDocIdPart(options.input.deviceId)}`;
   await options.firestore.setDocument(`syncSessions/${id}`, {
     uid: options.actor.uid,
+    ...(options.actor.name ? { staffName: options.actor.name } : {}),
     deviceId: options.input.deviceId,
     dateKey: options.input.dateKey,
     lastSyncAt: nowIso,
     pendingCount: options.input.pendingCount,
     clockOffsetMs: Math.round(options.input.clockOffsetMs),
+    ...(options.input.state ? { state: options.input.state } : {}),
   });
   return { id, lastSyncAt: nowIso };
 }

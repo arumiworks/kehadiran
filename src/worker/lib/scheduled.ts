@@ -1,6 +1,6 @@
 import { ARRIVAL_CLOSE_CRON_UTC, SUMMARY_CRON_UTC } from "../../shared/dashboard.ts";
 import { isLastSchoolDayOfMonth } from "../../shared/domain.ts";
-import { runArrivalCloseFinalizer } from "./attendance-engine.ts";
+import { type ArrivalCloseTickContext, runArrivalCloseFinalizer } from "./attendance-engine.ts";
 import { writeScheduledDailySummary } from "./attendance-summary.ts";
 import { createWorkerFirestore } from "./auth.ts";
 import {
@@ -35,25 +35,55 @@ export async function handleScheduledBackup(
 
   const now = new Date(controller.scheduledTime || Date.now());
 
+  if (await isRestoreInProgress(firestore)) {
+    return;
+  }
+
   if (controller.cron === ARRIVAL_CLOSE_CRON_UTC) {
     const failures: string[] = [];
+    let tickContext: ArrivalCloseTickContext | undefined;
+    let autoAlfaWritten = 0;
+    let queuedAbsentCount = 0;
 
     try {
-      await runArrivalCloseFinalizer({ firestore, now });
+      const finalized = await runArrivalCloseFinalizer({
+        firestore,
+        now,
+        onTickContext: (ctx) => {
+          tickContext = ctx;
+        },
+      });
+      autoAlfaWritten = finalized.autoAlfaWritten;
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown";
       console.error("Finalisasi penutupan sesi masuk gagal diselesaikan.", message);
       failures.push(`finalizer: ${message}`);
     }
     try {
-      await evaluateAndQueueAbsentNotices({ firestore, now });
+      const absentResult = await evaluateAndQueueAbsentNotices({
+        firestore,
+        now,
+        ...(tickContext ? { preloaded: tickContext } : {}),
+      });
+      queuedAbsentCount = absentResult.queuedCount;
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown";
       console.error("Evaluasi notifikasi tidak hadir WhatsApp gagal diselesaikan.", message);
       failures.push(`wa_absent_eval: ${message}`);
     }
     try {
-      await dispatchPendingWaOutbox({ firestore, env, now });
+      const maxPerTick = !tickContext
+        ? 1
+        : autoAlfaWritten > 0 || queuedAbsentCount > 0
+          ? 2
+          : undefined;
+      await dispatchPendingWaOutbox({
+        firestore,
+        env,
+        now,
+        ...(tickContext ? { preloaded: tickContext } : {}),
+        ...(maxPerTick !== undefined ? { maxPerTick } : {}),
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown";
       console.error("Pengiriman antrean WhatsApp gagal diselesaikan.", message);
@@ -68,9 +98,6 @@ export async function handleScheduledBackup(
 
   if (controller.cron === SUMMARY_CRON_UTC) {
     try {
-      if (await isRestoreInProgress(firestore)) {
-        return;
-      }
       await writeScheduledDailySummary({ firestore, now });
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown";
