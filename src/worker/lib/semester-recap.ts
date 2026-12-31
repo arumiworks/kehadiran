@@ -39,6 +39,7 @@ import type {
   StaffProfile,
 } from "../../shared/schemas.ts";
 import type { ClassRecord, StudentRecord } from "../../shared/students.ts";
+import { loadApprovedLeaves } from "./attendance-engine.ts";
 import {
   hydrateAttendanceEntry,
   loadScheduleSources,
@@ -47,7 +48,6 @@ import {
 } from "./attendance-store.ts";
 import type { StoredStaffDoc } from "./auth.ts";
 import type { FirestoreClient } from "./firestore.ts";
-import { hydrateLeaveRecord } from "./leave-store.ts";
 import { loadSchoolDaysInRange } from "./school-calendar.ts";
 import {
   loadActiveHomeroomAssignments,
@@ -60,8 +60,6 @@ import {
   loadClassesForAcademicYear,
   loadStudentsForAcademicYear,
 } from "./student-store.ts";
-
-const FETCH_CONCURRENCY = 15;
 
 const INDONESIAN_MONTHS = [
   "Januari",
@@ -143,38 +141,6 @@ function emptyTotals(): SemesterRecapTotals {
     absences: 0,
     attendancePercent: null,
   };
-}
-
-async function mapWithConcurrency<T, R>(
-  items: readonly T[],
-  concurrency: number,
-  fn: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  for (let start = 0; start < items.length; start += concurrency) {
-    const slice = items.slice(start, start + concurrency);
-    const chunk = await Promise.all(slice.map(fn));
-    for (let idx = 0; idx < chunk.length; idx += 1) {
-      results[start + idx] = chunk[idx] as R;
-    }
-  }
-  return results;
-}
-
-async function loadApprovedLeaves(firestore: FirestoreClient): Promise<LeaveRequestRecord[]> {
-  const rows = await firestore.runQuery<Record<string, unknown>>({
-    from: [{ collectionId: "leaveRequests" }],
-    where: {
-      fieldFilter: {
-        field: { fieldPath: "status" },
-        op: "EQUAL",
-        value: { stringValue: "approved" },
-      },
-    },
-  });
-  return rows
-    .map((row) => hydrateLeaveRecord(row.id, row.data))
-    .filter((leave) => leave.status === "approved");
 }
 
 async function loadHomeroomSigner(
@@ -465,31 +431,26 @@ export async function buildSemesterRecap(options: {
     }
   }
 
-  // Load entries per effective school day with bounded concurrency
-  const classStudentIds = new Set(classStudents.map((s) => s.id));
+  // Load only entries for the chosen class roster across effective school days via batchGet
   const entriesByDate = new Map<string, Map<string, AttendanceEntryRecord>>();
 
   if (classStudents.length > 0 && openDays.length > 0) {
-    const loadedDays = await mapWithConcurrency(
-      openDays,
-      FETCH_CONCURRENCY,
-      async ({ dateKey }) => {
-        const rows = await firestore.runQuery<Partial<AttendanceEntryRecord>>(
-          { from: [{ collectionId: "entries" }] },
-          `attendanceDays/${dateKey}`,
-        );
-        const map = new Map<string, AttendanceEntryRecord>();
-        for (const row of rows) {
-          const entry = hydrateAttendanceEntry(row.id, row.data);
-          if (classStudentIds.has(entry.studentId)) {
-            map.set(entry.studentId, entry);
-          }
+    const entryPaths: string[] = [];
+    for (const { dateKey } of openDays) {
+      for (const student of classStudents) {
+        entryPaths.push(`attendanceDays/${dateKey}/entries/${student.id}`);
+      }
+    }
+    const entryDocs = await firestore.getDocuments<Partial<AttendanceEntryRecord>>(entryPaths);
+    for (const { dateKey } of openDays) {
+      const map = new Map<string, AttendanceEntryRecord>();
+      for (const student of classStudents) {
+        const snap = entryDocs.get(`attendanceDays/${dateKey}/entries/${student.id}`);
+        if (snap?.exists && snap.data) {
+          map.set(student.id, hydrateAttendanceEntry(student.id, snap.data));
         }
-        return { dateKey, map };
-      },
-    );
-    for (const day of loadedDays) {
-      entriesByDate.set(day.dateKey, day.map);
+      }
+      entriesByDate.set(dateKey, map);
     }
   }
 

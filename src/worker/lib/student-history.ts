@@ -63,28 +63,11 @@ import {
 import { loadClassesForAcademicYear } from "./student-store.ts";
 import { hydrateStudentRecord } from "./students.ts";
 
-const FETCH_CONCURRENCY = 15;
 const DEFAULT_HISTORY_DAYS = 30;
 
 export type StudentHistoryBuildResult =
   | { ok: true; response: StudentHistoryResponse }
   | { ok: false; status: 400 | 403 | 404; message: string };
-
-async function mapWithConcurrency<T, R>(
-  items: readonly T[],
-  concurrency: number,
-  fn: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  for (let start = 0; start < items.length; start += concurrency) {
-    const slice = items.slice(start, start + concurrency);
-    const chunk = await Promise.all(slice.map(fn));
-    for (let idx = 0; idx < chunk.length; idx += 1) {
-      results[start + idx] = chunk[idx] as R;
-    }
-  }
-  return results;
-}
 
 function homeroomCanViewStudent(
   assignments: readonly HomeroomAssignment[],
@@ -207,13 +190,13 @@ export async function buildStudentHistory(options: {
     classes.map((cls) => [cls.id, cls.grade ?? null]),
   );
 
-  const entryResults = await mapWithConcurrency(dateKeys, FETCH_CONCURRENCY, async (dateKey) => {
-    const snap = await firestore.getDocument<Partial<AttendanceEntryRecord>>(
-      `attendanceDays/${dateKey}/entries/${student.id}`,
-    );
+  const entryPaths = dateKeys.map((dateKey) => `attendanceDays/${dateKey}/entries/${student.id}`);
+  const entryDocs = await firestore.getDocuments<Partial<AttendanceEntryRecord>>(entryPaths);
+  const entryResults = dateKeys.map((dateKey) => {
+    const snap = entryDocs.get(`attendanceDays/${dateKey}/entries/${student.id}`);
     return {
       dateKey,
-      entry: snap.exists && snap.data ? hydrateAttendanceEntry(student.id, snap.data) : null,
+      entry: snap?.exists && snap.data ? hydrateAttendanceEntry(student.id, snap.data) : null,
     };
   });
   const entryByDate = new Map<string, AttendanceEntryRecord | null>(

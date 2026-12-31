@@ -21,13 +21,20 @@ import {
   resolveSchoolClock,
 } from "./attendance-store.ts";
 import { getOrCreateDailySummary, invalidateAttendanceSummary } from "./attendance-summary.ts";
-import type { FirestoreClient } from "./firestore.ts";
+import {
+  type FirestoreBatchOperation,
+  type FirestoreClient,
+  FirestoreConflictError,
+  MAX_COMMIT_WRITES,
+} from "./firestore.ts";
 import { hydrateLeaveRecord } from "./leave-store.ts";
 import { loadSchoolSettings, loadSchoolYears } from "./school-data.ts";
 import { loadClassesForAcademicYear, loadStudentsForAcademicYear } from "./student-store.ts";
 import { hydrateStudentRecord } from "./students.ts";
 
 const MAX_SYNC_DATES = 370;
+export const FINALIZER_COMMIT_BATCH_SIZE = MAX_COMMIT_WRITES;
+const MAX_FINALIZER_CONFLICT_RETRIES = 3;
 
 function sanitizeDocIdPart(raw: string): string {
   return (
@@ -399,8 +406,16 @@ export async function runArrivalCloseFinalizer(options: {
     entriesByStudent.set(hydrated.studentId, hydrated);
   }
 
-  let autoAlfaWritten = 0;
-  let leaveWritten = 0;
+  interface PendingFinalizerWrite {
+    student: StudentRecord;
+    path: string;
+    entry: AttendanceEntryRecord;
+    hadExisting: boolean;
+    kind: "auto_alfa" | "leave";
+    approvedLeave: LeaveRequestRecord | null;
+  }
+
+  const pendingWrites: PendingFinalizerWrite[] = [];
 
   for (const student of students) {
     if (!student.active && !student.activePeriods?.length) {
@@ -445,12 +460,14 @@ export async function runArrivalCloseFinalizer(options: {
           legacyAbsenceStatus: facts.legacyAbsenceStatus,
         });
         if (outcome.kind === "write") {
-          await firestore.setDocument(
-            `attendanceDays/${clock.dateKey}/entries/${student.id}`,
-            outcome.entry as unknown as Record<string, unknown>,
-          );
-          entriesByStudent.set(student.id, outcome.entry);
-          leaveWritten += 1;
+          pendingWrites.push({
+            student,
+            path: `attendanceDays/${clock.dateKey}/entries/${student.id}`,
+            entry: outcome.entry,
+            hadExisting: true,
+            kind: "leave",
+            approvedLeave,
+          });
         }
       }
       continue;
@@ -475,16 +492,115 @@ export async function runArrivalCloseFinalizer(options: {
       correction: null,
     });
     if (outcome.kind === "write") {
-      await firestore.setDocument(
-        `attendanceDays/${clock.dateKey}/entries/${student.id}`,
-        outcome.entry as unknown as Record<string, unknown>,
-      );
-      entriesByStudent.set(student.id, outcome.entry);
-      if (outcome.entry.source === "leave") {
-        leaveWritten += 1;
-      } else if (outcome.entry.source === "auto_alfa") {
-        autoAlfaWritten += 1;
+      pendingWrites.push({
+        student,
+        path: `attendanceDays/${clock.dateKey}/entries/${student.id}`,
+        entry: outcome.entry,
+        hadExisting: false,
+        kind: outcome.entry.source === "leave" ? "leave" : "auto_alfa",
+        approvedLeave,
+      });
+    }
+  }
+
+  let autoAlfaWritten = 0;
+  let leaveWritten = 0;
+
+  for (let start = 0; start < pendingWrites.length; start += FINALIZER_COMMIT_BATCH_SIZE) {
+    let remaining = pendingWrites.slice(start, start + FINALIZER_COMMIT_BATCH_SIZE);
+    let committed = false;
+
+    for (let attempt = 1; attempt <= MAX_FINALIZER_CONFLICT_RETRIES; attempt += 1) {
+      if (remaining.length === 0) {
+        committed = true;
+        break;
       }
+
+      const operations: FirestoreBatchOperation[] = remaining.map((item) => ({
+        type: "set",
+        path: item.path,
+        data: item.entry as unknown as Record<string, unknown>,
+        currentDocumentExists: item.hadExisting,
+      }));
+
+      try {
+        await firestore.commitWrites(operations);
+        for (const item of remaining) {
+          entriesByStudent.set(item.student.id, item.entry);
+          if (item.kind === "leave") {
+            leaveWritten += 1;
+          } else {
+            autoAlfaWritten += 1;
+          }
+        }
+        committed = true;
+        break;
+      } catch (error) {
+        if (
+          !(error instanceof FirestoreConflictError) ||
+          attempt >= MAX_FINALIZER_CONFLICT_RETRIES
+        ) {
+          throw error;
+        }
+
+        const latestDocs = await firestore.getDocuments<Partial<AttendanceEntryRecord>>(
+          remaining.map((item) => item.path),
+        );
+        const nextRemaining: PendingFinalizerWrite[] = [];
+        for (const item of remaining) {
+          const snap = latestDocs.get(item.path);
+          const latestEntry =
+            snap?.exists && snap.data ? hydrateAttendanceEntry(item.student.id, snap.data) : null;
+
+          if (!latestEntry) {
+            nextRemaining.push({ ...item, hadExisting: false });
+            continue;
+          }
+
+          entriesByStudent.set(item.student.id, latestEntry);
+
+          // A scan, manual entry, leave, correction, or prior auto_alfa arrived concurrently: let it win.
+          if (!item.approvedLeave || latestEntry.approvedLeaveId === item.approvedLeave.id) {
+            continue;
+          }
+
+          const facts = extractEntryFacts(latestEntry);
+          const reEvaluated = materializeEntryFromFacts({
+            dateKey: clock.dateKey,
+            todayDateKey: clock.dateKey,
+            nowTimeHHmm: clock.timeHHmm,
+            nowIso: clock.nowIso,
+            closeScanTime: effectiveSchedule.closeScanTime,
+            lateCutoff: effectiveSchedule.lateCutoff,
+            isEffectiveSchoolDay: true,
+            isStudentActive: true,
+            student: item.student,
+            defaultAcademicYear: settings.academicYear,
+            actor: { uid: "system", name: "Sistem otomatis" },
+            existing: latestEntry,
+            approvedLeave: toApprovedLeaveFact(item.approvedLeave),
+            scanEvent: facts.scanEvent,
+            manualEvent: facts.manualEvent,
+            correction: facts.correction,
+            legacyAbsenceStatus: facts.legacyAbsenceStatus,
+          });
+          if (reEvaluated.kind === "write") {
+            nextRemaining.push({
+              ...item,
+              entry: reEvaluated.entry,
+              hadExisting: true,
+              kind: "leave",
+            });
+          }
+        }
+        remaining = nextRemaining;
+      }
+    }
+
+    if (!committed) {
+      throw new FirestoreConflictError(
+        "Gagal menyelesaikan batch finalisasi sesi masuk setelah beberapa percobaan.",
+      );
     }
   }
 

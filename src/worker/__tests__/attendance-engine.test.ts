@@ -317,6 +317,12 @@ describe("Attendance status engine, auto-Alfa, reasons & flagged scans (ADP-P4)"
                     { status: 409 },
                   );
                 }
+                if (write.currentDocument?.exists === true && !exists) {
+                  return new Response(
+                    JSON.stringify({ error: { code: 409, status: "FAILED_PRECONDITION" } }),
+                    { status: 409 },
+                  );
+                }
                 const existing = docs.get(rel)?.fields ?? {};
                 if (write.updateMask) {
                   const nextFields = { ...existing };
@@ -333,6 +339,23 @@ describe("Attendance status engine, auto-Alfa, reasons & flagged scans (ADP-P4)"
               }
             }
             return new Response("{}", { status: 200 });
+          }
+          if (decodedPath.endsWith(":batchGet")) {
+            const body = JSON.parse(String(init?.body ?? "{}")) as { documents?: string[] };
+            const readTime = new Date().toISOString();
+            const results = (body.documents ?? []).map((fullName) => {
+              const rel = fullName.startsWith(dbPrefix)
+                ? fullName.slice(dbPrefix.length)
+                : fullName;
+              const existing = docs.get(rel);
+              return existing
+                ? { found: { name: `${dbPrefix}${rel}`, fields: existing.fields }, readTime }
+                : { missing: `${dbPrefix}${rel}`, readTime };
+            });
+            return new Response(JSON.stringify(results), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
           }
           if (decodedPath.endsWith(":runQuery")) {
             const targetWithoutSuffix = decodedPath.slice(0, -":runQuery".length);

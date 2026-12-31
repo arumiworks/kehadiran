@@ -61,6 +61,19 @@ function createMemoryFirestore(options?: { failFirstCommitConflicts?: number }) 
       }
       return { exists: true, data: structuredClone(value) as T };
     },
+    async getDocuments<T>(paths: readonly string[]) {
+      const results = new Map<string, FirestoreDocumentResult<T>>();
+      for (const path of paths) {
+        const value = docs.get(path);
+        results.set(
+          path,
+          value
+            ? { exists: true, data: structuredClone(value) as T }
+            : { exists: false, data: null },
+        );
+      }
+      return results;
+    },
     async setDocument(path, data) {
       docs.set(path, structuredClone(data));
     },
