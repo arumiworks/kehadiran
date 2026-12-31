@@ -5,10 +5,11 @@ import {
   createRoute,
   createRouter,
   Link,
+  lazyRouteComponent,
   Outlet,
   useNavigate,
 } from "@tanstack/react-router";
-import { lazy, type ReactNode, Suspense, useEffect } from "react";
+import { type ReactNode, Suspense, useEffect } from "react";
 import { AppShell } from "@/components/layout/app-shell";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
@@ -19,51 +20,37 @@ import { HomePage } from "@/routes/home-page";
 import { LoginPage } from "@/routes/login-page";
 import { ScanPage } from "@/routes/scan-page";
 
-const AdminPage = lazy(() =>
-  import("@/routes/admin-page").then((mod) => ({ default: mod.AdminPage })),
+const AdminPage = lazyRouteComponent(() => import("@/routes/admin-page"), "AdminPage");
+const PublicPage = lazyRouteComponent(() => import("@/routes/public-page"), "PublicPage");
+const SchedulesPage = lazyRouteComponent(() => import("@/routes/schedules-page"), "SchedulesPage");
+const AttendancePage = lazyRouteComponent(
+  () => import("@/routes/attendance-page"),
+  "AttendancePage",
 );
-const PublicPage = lazy(() =>
-  import("@/routes/public-page").then((mod) => ({ default: mod.PublicPage })),
+const LeavesPage = lazyRouteComponent(() => import("@/routes/leaves-page"), "LeavesPage");
+const CalendarPage = lazyRouteComponent(() => import("@/routes/calendar-page"), "CalendarPage");
+const ReportsPage = lazyRouteComponent(() => import("@/routes/reports-page"), "ReportsPage");
+const StudentHistoryPage = lazyRouteComponent(
+  () => import("@/routes/student-history-page"),
+  "StudentHistoryPage",
 );
-const SchedulesPage = lazy(() =>
-  import("@/routes/schedules-page").then((mod) => ({ default: mod.SchedulesPage })),
+const StudentsPage = lazyRouteComponent(() => import("@/routes/students-page"), "StudentsPage");
+const OgLoginPage = lazyRouteComponent(() => import("@/routes/og-login-page"), "OgLoginPage");
+const ChangelogCoverPage = lazyRouteComponent(
+  () => import("@/routes/changelog-cover-page"),
+  "ChangelogCoverPage",
 );
-const AttendancePage = lazy(() =>
-  import("@/routes/attendance-page").then((mod) => ({ default: mod.AttendancePage })),
+const AbsensiRekapCoverPage = lazyRouteComponent(
+  () => import("@/routes/changelog-cover-page"),
+  "AbsensiRekapCoverPage",
 );
-const LeavesPage = lazy(() =>
-  import("@/routes/leaves-page").then((mod) => ({ default: mod.LeavesPage })),
+const CadanganPemulihanCoverPage = lazyRouteComponent(
+  () => import("@/routes/changelog-cover-page"),
+  "CadanganPemulihanCoverPage",
 );
-const CalendarPage = lazy(() =>
-  import("@/routes/calendar-page").then((mod) => ({ default: mod.CalendarPage })),
-);
-const ReportsPage = lazy(() =>
-  import("@/routes/reports-page").then((mod) => ({ default: mod.ReportsPage })),
-);
-const StudentHistoryPage = lazy(() =>
-  import("@/routes/student-history-page").then((mod) => ({ default: mod.StudentHistoryPage })),
-);
-const StudentsPage = lazy(() =>
-  import("@/routes/students-page").then((mod) => ({ default: mod.StudentsPage })),
-);
-const OgLoginPage = lazy(() =>
-  import("@/routes/og-login-page").then((mod) => ({ default: mod.OgLoginPage })),
-);
-const ChangelogCoverPage = lazy(() =>
-  import("@/routes/changelog-cover-page").then((mod) => ({ default: mod.ChangelogCoverPage })),
-);
-const AbsensiRekapCoverPage = lazy(() =>
-  import("@/routes/changelog-cover-page").then((mod) => ({
-    default: mod.AbsensiRekapCoverPage,
-  })),
-);
-const CadanganPemulihanCoverPage = lazy(() =>
-  import("@/routes/changelog-cover-page").then((mod) => ({
-    default: mod.CadanganPemulihanCoverPage,
-  })),
-);
-const FotoSiswaCoverPage = lazy(() =>
-  import("@/routes/changelog-cover-page").then((mod) => ({ default: mod.FotoSiswaCoverPage })),
+const FotoSiswaCoverPage = lazyRouteComponent(
+  () => import("@/routes/changelog-cover-page"),
+  "FotoSiswaCoverPage",
 );
 
 function RouteSkeleton({ fullPage = false }: { fullPage?: boolean }) {
@@ -461,9 +448,23 @@ export const routeTree = rootRoute.addChildren([
   adminRoute,
 ]);
 
+export function RouterErrorFallback() {
+  return (
+    <main className="mx-auto max-w-xl px-4 py-16">
+      <div className="space-y-4">
+        <Notice kind="error" title="Halaman belum bisa dimuat">
+          Kemungkinan ada pembaruan aplikasi. Muat ulang halaman untuk melanjutkan.
+        </Notice>
+        <Button onClick={() => window.location.reload()}>Muat ulang</Button>
+      </div>
+    </main>
+  );
+}
+
 export const router = createRouter({
   routeTree,
   defaultPreload: "intent",
+  defaultErrorComponent: RouterErrorFallback,
 });
 
 declare module "@tanstack/react-router" {

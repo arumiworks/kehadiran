@@ -189,6 +189,7 @@ export function BackupsTab({ timeZone }: BackupsTabProps) {
   }
 
   const backups = backupsQuery.data ? sortBackupsNewestFirst(backupsQuery.data.backups) : [];
+  const lastRun = backupsQuery.data?.lastRun ?? null;
   const retentionLabel = formatRetentionYears(
     backupsQuery.data?.retentionDays ?? BACKUP_RETENTION_DAYS,
   );
@@ -200,6 +201,23 @@ export function BackupsTab({ timeZone }: BackupsTabProps) {
           Cadangan dibuat otomatis pada hari terakhir setiap bulan pukul 22.00 dan disimpan{" "}
           {retentionLabel}.
         </p>
+        {lastRun ? (
+          lastRun.status === "failed" ? (
+            <Notice kind="error" title="Cadangan terakhir gagal dibuat">
+              Waktu: {formatBackupDateTime(lastRun.ranAt, timeZone)} (
+              {BACKUP_TRIGGER_LABELS[lastRun.trigger]}).{" "}
+              {lastRun.error
+                ? `Keterangan: ${lastRun.error}`
+                : "Periksa penyimpanan sekolah, lalu coba lagi."}
+            </Notice>
+          ) : (
+            <p className="type-help text-muted-foreground tabular-nums">
+              Cadangan terakhir: {formatBackupDateTime(lastRun.ranAt, timeZone)} (
+              {BACKUP_TRIGGER_LABELS[lastRun.trigger]}). Hasil:{" "}
+              {lastRun.reusedExisting ? "Berhasil (salinan yang ada dipakai kembali)" : "Berhasil"}.
+            </p>
+          )
+        ) : null}
         <Button disabled={createMutation.isPending} onClick={() => createMutation.mutate()}>
           {createMutation.isPending ? "Membuat cadangan…" : "Buat cadangan sekarang"}
         </Button>

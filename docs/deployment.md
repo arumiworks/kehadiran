@@ -21,8 +21,11 @@ Dependabot pull requests deploy straight to production when merged into `main`, 
 
 After `pnpm run cf:deploy -- --prebuilt` succeeds, Deploy reads the GitHub repository variable `PRODUCTION_URL` (the production base URL without a trailing slash or `/api/health`).
 
-- If `PRODUCTION_URL` is unset or empty, the step prints a `::warning::` notice and exits 0 without failing the deploy.
-- If `PRODUCTION_URL` is set, the step requests `${PRODUCTION_URL}/api/health` up to 6 times, 10 seconds apart, and passes only when the Worker returns HTTP 200 with JSON `status == "ok"`. If all 6 attempts fail, the job fails and points to the rollback steps below.
+- If `PRODUCTION_URL` is unset or empty, the step prints an `::error::` notice and fails the job.
+- If `PRODUCTION_URL` is set, the step retries up to 6 times, 10 seconds apart:
+  1. Requests `${PRODUCTION_URL}/api/health` and requires HTTP 200 with JSON `status == "ok"` and `commit == GITHUB_SHA` (injected at build time via Vite `define`).
+  2. Requests `${PRODUCTION_URL}/api/auth/setup-status` and requires HTTP 200 with JSON `configured == true`, `passwordAuthReady == true`, and `backendError == null`.
+- If all 6 attempts fail, the job fails and points to the rollback steps below.
 
 ## Roll back
 

@@ -32,6 +32,7 @@ jobs:
 
       - name: Build client assets and Worker bundle
         env:
+          GITHUB_SHA: ${{ github.sha }}
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
@@ -54,29 +55,46 @@ jobs:
       - name: Post-deploy health check
         env:
           PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+          EXPECTED_COMMIT: ${{ github.sha }}
         run: |
           set -euo pipefail
           BASE_URL="${PRODUCTION_URL%/}"
           if [ -z "$BASE_URL" ]; then
-            echo "::warning::Repository variable PRODUCTION_URL is not set; skipping post-deploy health check."
-            exit 0
+            echo "::error::Repository variable PRODUCTION_URL is not set; post-deploy health check cannot run."
+            exit 1
           fi
 
           HEALTH_URL="${BASE_URL}/api/health"
-          BODY_FILE="$(mktemp)"
-          trap 'rm -f "$BODY_FILE"' EXIT
+          SETUP_URL="${BASE_URL}/api/auth/setup-status"
+          HEALTH_FILE="$(mktemp)"
+          SETUP_FILE="$(mktemp)"
+          trap 'rm -f "$HEALTH_FILE" "$SETUP_FILE"' EXIT
 
           for attempt in 1 2 3 4 5 6; do
-            HTTP_CODE="$(curl --silent --show-error --max-time 10 --output "$BODY_FILE" --write-out "%{http_code}" "$HEALTH_URL" || true)"
-            if [ "$HTTP_CODE" = "200" ] && node -e 'const fs = require("node:fs"); const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); process.exit(data && data.status === "ok" ? 0 : 1);' "$BODY_FILE" 2>/dev/null; then
-              echo "Health check passed on attempt ${attempt} (${HEALTH_URL} returned HTTP 200 with status=ok)."
-              exit 0
+            HEALTH_CODE="$(curl --silent --show-error --max-time 10 --output "$HEALTH_FILE" --write-out "%{http_code}" "$HEALTH_URL" || true)"
+            if [ "$HEALTH_CODE" = "200" ] && node -e '
+              const fs = require("node:fs");
+              const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+              const expected = process.argv[2];
+              process.exit(data && data.status === "ok" && data.commit === expected ? 0 : 1);
+            ' "$HEALTH_FILE" "$EXPECTED_COMMIT" 2>/dev/null; then
+              SETUP_CODE="$(curl --silent --show-error --max-time 10 --output "$SETUP_FILE" --write-out "%{http_code}" "$SETUP_URL" || true)"
+              if [ "$SETUP_CODE" = "200" ] && node -e '
+                const fs = require("node:fs");
+                const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+                process.exit(data && data.configured === true && data.passwordAuthReady === true && data.backendError === null ? 0 : 1);
+              ' "$SETUP_FILE" 2>/dev/null; then
+                echo "Health check passed on attempt ${attempt} (commit=${EXPECTED_COMMIT}, /api/health status=ok, /api/auth/setup-status ready)."
+                exit 0
+              fi
+              echo "Attempt ${attempt}/6: /api/health matched commit, but /api/auth/setup-status failed (HTTP ${SETUP_CODE:-000})."
+            else
+              echo "Attempt ${attempt}/6 failed for ${HEALTH_URL} (HTTP ${HEALTH_CODE:-000}, expected commit=${EXPECTED_COMMIT})."
             fi
-            echo "Attempt ${attempt}/6 failed (HTTP ${HTTP_CODE:-000})."
             if [ "$attempt" -lt 6 ]; then
               sleep 10
             fi
           done
 
-          echo "::error::Post-deploy health check failed for ${HEALTH_URL} after 6 attempts. See docs/deployment.md#roll-back for rollback instructions."
+          echo "::error::Post-deploy health check failed for ${BASE_URL} (expected commit ${EXPECTED_COMMIT}) after 6 attempts. See docs/deployment.md#roll-back for rollback instructions."
           exit 1
