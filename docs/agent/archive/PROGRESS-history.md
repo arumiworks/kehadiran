@@ -21,6 +21,7 @@ Back to [Progress](../PROGRESS.md). Older session verification notes and full hi
 - **Spensada adaptation batch 1 (ADP-01, D-96 to D-100):** Added the adaptation index, gap map, and open questions. Live product rules stay unchanged. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 218/218 tests**, `pnpm visuals`, `vite build`). Merged in PR #52.
 - **Spensada adaptation batch 2 (ADP-02, D-101 to D-104):** Added the product overview and roles. Closed W-13 through W-16. Live product rules stay unchanged. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 218/218 tests**, `pnpm visuals`, `vite build`). Merged in PR #53.
 - **Post-merge adaptation docs sync:** Archived ADP-01 and ADP-02 after PR #52 and PR #53 merged. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 218/218 tests**, `pnpm visuals`, `vite build`).
+- **Spensada adaptation batches 3–5 (ADP-03 to ADP-05, D-105 to D-122):** Closed W-17 through W-33, aligned Batch 1–2 docs, and completed business rules, data/API, security/privacy, reports/exports, and the 7-phase implementation plan (`ADP-P1`–`ADP-P7`, postponed until owner opens each phase). Live product unchanged. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 218/218 tests**, `pnpm visuals`, `vite build`).
 
 ## Detailed milestone records (ABS-15 through ABS-33)
 

@@ -29,45 +29,7 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          set -euo pipefail
-          is_doc_only() {
-            case "$1" in
-              visuals/*|public/*|src/*|changelog/*|scripts/*|.github/*|.agents/*|.claude/*|.codex/*)
-                return 1
-                ;;
-              docs/*|*.md)
-                return 0
-                ;;
-              *)
-                return 1
-                ;;
-            esac
-          }
-
-          BASE_TARGET="$BASE_SHA"
-          if [ -n "$BASE_REF" ] && git rev-parse --verify "origin/${BASE_REF}" >/dev/null 2>&1; then
-            BASE_TARGET="origin/${BASE_REF}"
-          fi
-
-          CHANGED_FILES="$(git diff --name-only "${BASE_TARGET}...HEAD")"
-          if [ -z "$CHANGED_FILES" ]; then
-            echo "No changed files detected; defaulting to code=true."
-            echo "code=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          CODE="false"
-          while IFS= read -r file; do
-            [ -z "$file" ] && continue
-            if ! is_doc_only "$file"; then
-              CODE="true"
-              break
-            fi
-          done <<< "$CHANGED_FILES"
-
-          echo "Changed files classification: code=${CODE}"
-          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci/changed-scope.sh
 
   verify:
     name: Lint, Typecheck, Test, and Build
@@ -87,53 +49,12 @@ jobs:
       - name: Lint, typecheck, test, check visuals, and build
         run: pnpm verify
 
+      - name: Smoke test built Worker
+        run: node scripts/ci/smoke-preview.mjs
+
       - name: Report client bundle sizes
         if: always()
-        run: |
-          node -e '
-          const fs = require("node:fs");
-          const path = require("node:path");
-          const zlib = require("node:zlib");
-          const summaryPath = process.env.GITHUB_STEP_SUMMARY;
-          const candidates = [
-            ".cloudflare/output/v1/workers/default/assets/assets",
-            "dist/assets",
-            "dist",
-          ];
-          const assetDir = candidates.find((dir) => fs.existsSync(dir));
-          if (!assetDir) {
-            console.log("No client asset directory found; skipping bundle report.");
-            process.exit(0);
-          }
-          const files = fs
-            .readdirSync(assetDir)
-            .filter((name) => name.endsWith(".js") || name.endsWith(".css"))
-            .map((name) => {
-              const raw = fs.readFileSync(path.join(assetDir, name));
-              const gzip = zlib.gzipSync(raw);
-              return { name, rawBytes: raw.length, gzipBytes: gzip.length };
-            })
-            .sort((a, b) => b.gzipBytes - a.gzipBytes);
-          const kb = (bytes) => `${(bytes / 1024).toFixed(2)} kB`;
-          const totalRaw = files.reduce((sum, item) => sum + item.rawBytes, 0);
-          const totalGzip = files.reduce((sum, item) => sum + item.gzipBytes, 0);
-          const lines = [
-            "## Client bundle assets",
-            "",
-            `Directory: \`${assetDir}\``,
-            "",
-            "| Asset | Raw | Gzip |",
-            "| --- | ---: | ---: |",
-            ...files.map((item) => `| \`${item.name}\` | ${kb(item.rawBytes)} | ${kb(item.gzipBytes)} |`),
-            `| **Total (${files.length} files)** | **${kb(totalRaw)}** | **${kb(totalGzip)}** |`,
-            "",
-          ];
-          const report = lines.join("\n");
-          console.log(report);
-          if (summaryPath) {
-            fs.appendFileSync(summaryPath, report, "utf8");
-          }
-          '
+        run: node scripts/ci/bundle-report.mjs
 
   docs-lint:
     name: Lint and check docs

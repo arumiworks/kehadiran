@@ -119,7 +119,7 @@ try {
     console.log("Dry-run bulk-edit valid (nilai secret tidak ditampilkan).");
   }
 
-  process.exit(run.status ?? 1);
+  process.exitCode = run.status ?? 1;
 } finally {
   rmSync(tempDir, { recursive: true, force: true });
 }

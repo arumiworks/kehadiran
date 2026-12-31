@@ -57,7 +57,7 @@ try {
     env: process.env,
   });
 
-  process.exit(run.status ?? 1);
+  process.exitCode = run.status ?? 1;
 } finally {
   rmSync(tempDir, { recursive: true, force: true });
 }
