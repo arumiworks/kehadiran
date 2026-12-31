@@ -15,4 +15,10 @@ describe("sanitizeStaffMessage", () => {
     const message = "Username sudah digunakan oleh staf lain.";
     expect(sanitizeStaffMessage(message)).toBe(message);
   });
+
+  it("keeps the SUBREQUEST_LIMIT message unchanged", () => {
+    const message =
+      "Data yang diminta terlalu banyak untuk sekali muat. Pilih rentang yang lebih pendek.";
+    expect(sanitizeStaffMessage(message)).toBe(message);
+  });
 });

@@ -38,11 +38,11 @@ function sanitizeDocIdPart(raw: string): string {
   );
 }
 
-export async function loadApprovedLeavesCoveringDate(
+/** Reads every approved leave once. Callers that need many dates filter this list in memory. */
+export async function loadApprovedLeaves(
   firestore: FirestoreClient,
-  dateKey: string,
-): Promise<Map<string, LeaveRequestRecord>> {
-  // Single-field EQUAL query avoids composite index requirements; filter date range in memory.
+): Promise<LeaveRequestRecord[]> {
+  // Single-field EQUAL query avoids composite index requirements.
   const rows = await firestore.runQuery<Record<string, unknown>>({
     from: [{ collectionId: "leaveRequests" }],
     where: {
@@ -53,15 +53,29 @@ export async function loadApprovedLeavesCoveringDate(
       },
     },
   });
+  return rows
+    .map((row) => hydrateLeaveRecord(row.id, row.data))
+    .filter((leave) => leave.status === "approved");
+}
 
+export function selectLeavesCoveringDate(
+  leaves: readonly LeaveRequestRecord[],
+  dateKey: string,
+): Map<string, LeaveRequestRecord> {
   const byStudent = new Map<string, LeaveRequestRecord>();
-  for (const row of rows) {
-    const leave = hydrateLeaveRecord(row.id, row.data);
-    if (leave.status === "approved" && leave.startDate <= dateKey && dateKey <= leave.endDate) {
+  for (const leave of leaves) {
+    if (leave.startDate <= dateKey && dateKey <= leave.endDate) {
       byStudent.set(leave.studentId, leave);
     }
   }
   return byStudent;
+}
+
+export async function loadApprovedLeavesCoveringDate(
+  firestore: FirestoreClient,
+  dateKey: string,
+): Promise<Map<string, LeaveRequestRecord>> {
+  return selectLeavesCoveringDate(await loadApprovedLeaves(firestore), dateKey);
 }
 
 export async function loadApprovedLeaveForStudentOnDate(

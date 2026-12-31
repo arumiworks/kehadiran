@@ -31,12 +31,18 @@ import {
 } from "../../shared/reports.ts";
 import type { HomeroomAssignment, SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
 import type { ClassRecord, SortDirection } from "../../shared/students.ts";
+import { loadApprovedLeaves, selectLeavesCoveringDate } from "./attendance-engine.ts";
 import {
   loadScheduleSources,
   resolveScheduleForDateFromSources,
   resolveSchoolClock,
 } from "./attendance-store.ts";
-import { getOrCreateDailySummary } from "./attendance-summary.ts";
+import {
+  getOrCreateDailySummary,
+  loadStoredSummariesInRange,
+  MAX_SUMMARY_REBUILDS_PER_REQUEST,
+  persistRebuiltSummariesBestEffort,
+} from "./attendance-summary.ts";
 import type { StoredStaffDoc } from "./auth.ts";
 import type { FirestoreClient } from "./firestore.ts";
 import { loadSchoolDaysInRange } from "./school-calendar.ts";
@@ -443,10 +449,17 @@ export async function buildAttendanceReport(options: {
     ? []
     : await loadStaffHomeroomAssignments(firestore, settings.academicYear, staff.uid);
 
-  const [classes, schoolDaysByDate, scheduleSources] = await Promise.all([
+  const dateKeys = listDateKeysInclusive(range.fromDate, range.toDate);
+  // biome-ignore lint/complexity/useMathMinMax: YYYY-MM-DD strings; Math.min would return NaN.
+  const effectiveToDate = range.toDate <= todayClock.dateKey ? range.toDate : todayClock.dateKey;
+
+  const [classes, schoolDaysByDate, scheduleSources, storedSummariesByDate] = await Promise.all([
     loadClassesForAcademicYear(firestore, settings.academicYear),
     loadSchoolDaysInRange(firestore, range.fromDate, range.toDate),
     loadScheduleSources(firestore, { todayOverrideDateKey: todayClock.dateKey }),
+    range.fromDate <= effectiveToDate
+      ? loadStoredSummariesInRange(firestore, range.fromDate, effectiveToDate)
+      : Promise.resolve(new Map()),
   ]);
 
   const classById = new Map<string, ClassRecord>(classes.map((cls) => [cls.id, cls]));
@@ -460,7 +473,12 @@ export async function buildAttendanceReport(options: {
     return studentsPromise;
   };
 
-  const dateKeys = listDateKeysInclusive(range.fromDate, range.toDate);
+  let leavesPromise: ReturnType<typeof loadApprovedLeaves> | null = null;
+  const loadLeavesLazy = async (dateKey: string) => {
+    leavesPromise ??= loadApprovedLeaves(firestore);
+    return selectLeavesCoveringDate(await leavesPromise, dateKey);
+  };
+
   const visibleClasses = resolveVisibleClasses({
     schoolWide,
     classes,
@@ -507,28 +525,74 @@ export async function buildAttendanceReport(options: {
     }
   }
 
+  const activeDateKeys = dateKeys.filter((dateKey) => dateKey <= todayClock.dateKey);
+  const rebuiltSummaries: Awaited<ReturnType<typeof getOrCreateDailySummary>>[] = [];
+  const dayResults: Array<{
+    dateKey: string;
+    weekday: ReturnType<typeof dateKeyToWeekday>;
+    effectiveSchedule: ReturnType<typeof resolveScheduleForDateFromSources>;
+    summary: Awaited<ReturnType<typeof getOrCreateDailySummary>>;
+  }> = new Array(activeDateKeys.length);
+
+  // Bounded concurrency of 6 matches Cloudflare Workers' simultaneous outgoing connection limit.
+  const REPORT_FETCH_CONCURRENCY = 6;
+  for (let start = 0; start < activeDateKeys.length; start += REPORT_FETCH_CONCURRENCY) {
+    const slice = activeDateKeys.slice(start, start + REPORT_FETCH_CONCURRENCY);
+    const chunk = await Promise.all(
+      slice.map(async (dateKey) => {
+        const weekday = dateKeyToWeekday(dateKey);
+        const schoolDay = schoolDaysByDate.get(dateKey) ?? null;
+        const effectiveSchedule = resolveScheduleForDateFromSources({
+          dateKey,
+          todayDateKey: todayClock.dateKey,
+          weekday,
+          settings,
+          schoolDay,
+          sources: scheduleSources,
+        });
+        const summary = await getOrCreateDailySummary({
+          firestore,
+          settings,
+          dateKey,
+          todayDateKey: todayClock.dateKey,
+          nowTimeHHmm: todayClock.timeHHmm,
+          useLiveCache: false,
+          persistSummary: false,
+          onRebuilt: (rebuilt) => {
+            rebuiltSummaries.push(rebuilt);
+          },
+          preloaded: {
+            classes,
+            loadStudents: loadStudentsLazy,
+            loadApprovedLeaves: () => loadLeavesLazy(dateKey),
+            schoolDay,
+            scheduleSources,
+            storedSummary: storedSummariesByDate.get(dateKey) ?? null,
+          },
+        });
+        return { dateKey, weekday, effectiveSchedule, summary };
+      }),
+    );
+    for (let idx = 0; idx < chunk.length; idx += 1) {
+      dayResults[start + idx] = chunk[idx] as (typeof dayResults)[number];
+    }
+  }
+
+  // Persist at most 8 newest rebuilt days in a single batch commit to stay under the 50-call limit.
+  if (rebuiltSummaries.length > 0) {
+    const toPersist = [...rebuiltSummaries]
+      .sort((left, right) => right.dateKey.localeCompare(left.dateKey))
+      .slice(0, MAX_SUMMARY_REBUILDS_PER_REQUEST);
+    await persistRebuiltSummariesBestEffort(firestore, toPersist);
+  }
+
   const rows: AttendanceReportRow[] = [];
   const closedDays: ClosedDaySummary[] = [];
   let isFinal = true;
   let todayNotFinalNotice: string | null = null;
   let scopedClosedReason: string | null = null;
 
-  for (const dateKey of dateKeys) {
-    if (dateKey > todayClock.dateKey) {
-      continue;
-    }
-
-    const weekday = dateKeyToWeekday(dateKey);
-    const schoolDay = schoolDaysByDate.get(dateKey) ?? null;
-    const effectiveSchedule = resolveScheduleForDateFromSources({
-      dateKey,
-      todayDateKey: todayClock.dateKey,
-      weekday,
-      settings,
-      schoolDay,
-      sources: scheduleSources,
-    });
-
+  for (const { dateKey, weekday, effectiveSchedule, summary } of dayResults) {
     if (!effectiveSchedule.isSchoolDay && effectiveSchedule.closedReasonType) {
       closedDays.push({
         dateKey,
@@ -537,21 +601,6 @@ export async function buildAttendanceReport(options: {
         kind: effectiveSchedule.holidayKind,
       });
     }
-
-    const summary = await getOrCreateDailySummary({
-      firestore,
-      settings,
-      dateKey,
-      todayDateKey: todayClock.dateKey,
-      nowTimeHHmm: todayClock.timeHHmm,
-      useLiveCache: false,
-      preloaded: {
-        classes,
-        loadStudents: loadStudentsLazy,
-        schoolDay,
-        scheduleSources,
-      },
-    });
 
     if (
       dateKey === todayClock.dateKey &&

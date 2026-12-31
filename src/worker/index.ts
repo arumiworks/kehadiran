@@ -55,7 +55,26 @@ const app = new Hono<WorkerAppEnv>()
     return context.json({ message: "Rute API tidak tersedia." }, 404);
   })
   .onError((error, context) => {
-    console.error("Unhandled API error:", error.message);
+    const path = context.req.path;
+    console.error(
+      JSON.stringify({
+        event: "unhandled_api_error",
+        method: context.req.method,
+        path,
+        errorName: error.name || "Error",
+        message: error.message,
+      }),
+    );
+    if (/too many subrequests/i.test(error.message)) {
+      return context.json(
+        {
+          code: "SUBREQUEST_LIMIT",
+          message:
+            "Data yang diminta terlalu banyak untuk sekali muat. Pilih rentang yang lebih pendek.",
+        },
+        503,
+      );
+    }
     if (error instanceof FirestoreConflictError) {
       return context.json({ message: error.message, code: error.code }, 409);
     }

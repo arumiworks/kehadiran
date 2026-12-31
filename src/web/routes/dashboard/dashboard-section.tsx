@@ -274,60 +274,75 @@ export function DashboardSection({ session }: DashboardSectionProps) {
             <h2 id={`${baseId}-q3`} className="type-section">
               Apakah kehadiran membaik?
             </h2>
-            {data.hasAnyRecords && data.trend30Days.length > 0 ? (
+            {!data.trendUnavailable && data.hasAnyRecords && data.trend30Days.length > 0 ? (
               <Button variant="ghost" size="sm" onClick={() => setShowTrendTable((prev) => !prev)}>
                 {showTrendTable ? "Lihat sebagai grafik" : "Lihat sebagai tabel"}
               </Button>
             ) : null}
           </div>
 
-          {!data.hasAnyRecords || data.trend30Days.length === 0 ? (
-            <NoRecordsNotice />
+          {data.trendUnavailable ? (
+            <p className="type-body text-muted-foreground">
+              Tren 30 hari belum bisa dimuat. Angka hari ini tetap berlaku.
+            </p>
           ) : (
-            <div className="space-y-2">
-              {showTrendTable ? (
-                <Table aria-label="Tren kehadiran 30 hari sekolah terakhir">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>No.</TableHead>
-                      <TableHead>Tanggal</TableHead>
-                      <TableHead>Hadir dan dispensasi</TableHead>
-                      <TableHead>Hari siswa</TableHead>
-                      <TableHead>Persentase kehadiran</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.trend30Days.map((point, index) => (
-                      <TableRow key={point.dateKey}>
-                        <TableCell className="tabular-nums">{index + 1}</TableCell>
-                        <TableCell>{point.label}</TableCell>
-                        <TableCell className="tabular-nums">
-                          {point.attendanceCount ?? point.arrivedCount}
-                        </TableCell>
-                        <TableCell className="tabular-nums">
-                          {point.effectiveSchoolStudents ?? point.activeStudents}
-                        </TableCell>
-                        <TableCell className="tabular-nums">
-                          {point.attendancePercent !== undefined
-                            ? point.attendancePercent === null
-                              ? "-"
-                              : `${point.attendancePercent}%`
-                            : `${formatPercentId(point.arrivedPercent)}%`}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+            <>
+              {data.trendPendingDays && data.trendPendingDays > 0 ? (
+                <p className="type-body text-muted-foreground">
+                  Data {data.trendPendingDays} hari sekolah sebelumnya masih disiapkan dan akan
+                  muncul bertahap.
+                </p>
+              ) : null}
+
+              {!data.hasAnyRecords || data.trend30Days.length === 0 ? (
+                <NoRecordsNotice />
               ) : (
-                <Suspense fallback={<ChartFallback />}>
-                  <LazyAttendanceTrendLineChart points={data.trend30Days} />
-                </Suspense>
+                <div className="space-y-2">
+                  {showTrendTable ? (
+                    <Table aria-label="Tren kehadiran 30 hari sekolah terakhir">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>No.</TableHead>
+                          <TableHead>Tanggal</TableHead>
+                          <TableHead>Hadir dan dispensasi</TableHead>
+                          <TableHead>Hari siswa</TableHead>
+                          <TableHead>Persentase kehadiran</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {data.trend30Days.map((point, index) => (
+                          <TableRow key={point.dateKey}>
+                            <TableCell className="tabular-nums">{index + 1}</TableCell>
+                            <TableCell>{point.label}</TableCell>
+                            <TableCell className="tabular-nums">
+                              {point.attendanceCount ?? point.arrivedCount}
+                            </TableCell>
+                            <TableCell className="tabular-nums">
+                              {point.effectiveSchoolStudents ?? point.activeStudents}
+                            </TableCell>
+                            <TableCell className="tabular-nums">
+                              {point.attendancePercent !== undefined
+                                ? point.attendancePercent === null
+                                  ? "-"
+                                  : `${point.attendancePercent}%`
+                                : `${formatPercentId(point.arrivedPercent)}%`}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  ) : (
+                    <Suspense fallback={<ChartFallback />}>
+                      <LazyAttendanceTrendLineChart points={data.trend30Days} />
+                    </Suspense>
+                  )}
+                  <p className="type-help text-muted-foreground">
+                    Persentase kehadiran = (Hadir + Terlambat + Dispensasi) dibagi siswa pada hari
+                    sekolah efektif. Hari libur tidak dihitung.
+                  </p>
+                </div>
               )}
-              <p className="type-help text-muted-foreground">
-                Persentase kehadiran = (Hadir + Terlambat + Dispensasi) dibagi siswa pada hari
-                sekolah efektif. Hari libur tidak dihitung.
-              </p>
-            </div>
+            </>
           )}
         </section>
       ) : null}

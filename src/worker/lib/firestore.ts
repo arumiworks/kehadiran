@@ -75,6 +75,21 @@ export interface FirestoreWrite {
   };
 }
 
+export const MAX_COMMIT_WRITES = 400;
+
+export type FirestoreBatchOperation =
+  | {
+      type: "set";
+      path: string;
+      data: Record<string, unknown>;
+      currentDocumentExists?: boolean;
+    }
+  | {
+      type: "delete";
+      path: string;
+      currentDocumentExists?: boolean;
+    };
+
 export interface FirestoreDocumentResult<T> {
   exists: boolean;
   data: T | null;
@@ -451,6 +466,7 @@ export interface FirestoreClient {
   countQuery: (structuredQuery: StructuredQuery, parentPath?: string) => Promise<number>;
   beginTransaction: () => Promise<string>;
   commitTransaction: (transaction: string, writes: FirestoreWrite[]) => Promise<void>;
+  commitWrites: (operations: readonly FirestoreBatchOperation[]) => Promise<void>;
   runTransaction: <T>(fn: (tx: FirestoreTransactionContext) => Promise<T>) => Promise<T>;
 }
 
@@ -777,6 +793,49 @@ export function createFirestoreClient(options: FirestoreClientOptions): Firestor
     }
   };
 
+  const commitWrites = async (operations: readonly FirestoreBatchOperation[]): Promise<void> => {
+    if (operations.length === 0) {
+      return;
+    }
+
+    for (let start = 0; start < operations.length; start += MAX_COMMIT_WRITES) {
+      const slice = operations.slice(start, start + MAX_COMMIT_WRITES);
+      const writes: FirestoreWrite[] = slice.map((op) => {
+        if (op.type === "set") {
+          const write: FirestoreWrite = {
+            update: {
+              name: docName(op.path),
+              fields: encodeFirestoreFields(op.data),
+            },
+          };
+          if (op.currentDocumentExists !== undefined) {
+            write.currentDocument = { exists: op.currentDocumentExists };
+          }
+          return write;
+        }
+        const write: FirestoreWrite = {
+          delete: docName(op.path),
+        };
+        if (op.currentDocumentExists !== undefined) {
+          write.currentDocument = { exists: op.currentDocumentExists };
+        }
+        return write;
+      });
+
+      const response = await executeWithDbDiscovery(async () =>
+        fetchFn(`${baseUrl}/${getDatabaseRoot()}:commit`, {
+          method: "POST",
+          headers: await authHeaders(),
+          body: JSON.stringify({ writes }),
+        }),
+      );
+
+      if (!response.ok) {
+        throw await parseFirestoreError(response);
+      }
+    }
+  };
+
   const rollbackTransaction = async (transaction: string): Promise<void> => {
     try {
       await fetchFn(`${baseUrl}/${getDatabaseRoot()}:rollback`, {
@@ -863,6 +922,7 @@ export function createFirestoreClient(options: FirestoreClientOptions): Firestor
     countQuery,
     beginTransaction,
     commitTransaction,
+    commitWrites,
     runTransaction,
   };
 }

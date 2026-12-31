@@ -99,6 +99,15 @@ function createMemoryFirestore(options?: { failFirstCommitConflicts?: number }) 
     async commitTransaction() {
       // No-op for direct runTransaction mock.
     },
+    async commitWrites(operations) {
+      for (const op of operations) {
+        if (op.type === "delete") {
+          docs.delete(op.path);
+        } else {
+          docs.set(op.path, structuredClone(op.data));
+        }
+      }
+    },
     async runTransaction<T>(fn: (tx: FirestoreTransactionContext) => Promise<T>): Promise<T> {
       const staged: Array<
         | { op: "create" | "set" | "update"; path: string; data: Record<string, unknown> }
