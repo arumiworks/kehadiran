@@ -32,7 +32,11 @@ import {
 } from "../../shared/reports.ts";
 import type { HomeroomAssignment, SchoolSettings, StaffProfile } from "../../shared/schemas.ts";
 import type { ClassRecord, StudentRecord } from "../../shared/students.ts";
-import { loadApprovedLeavesCoveringDate } from "./attendance-engine.ts";
+import {
+  loadApprovedLeaves,
+  loadApprovedLeavesCoveringDate,
+  selectLeavesCoveringDate,
+} from "./attendance-engine.ts";
 import {
   hydrateAttendanceEntry,
   loadScheduleSources,
@@ -63,6 +67,8 @@ const SCHOOL_WIDE_DASHBOARD_ROLES: readonly StaffRole[] = [
 const TODAY_CACHE_TTL_MS = 60_000;
 const TREND_SCHOOL_DAY_COUNT = 30;
 const MAX_TREND_LOOKBACK_DAYS = 90;
+/** Past days rebuilt per request. Each one costs one entries query, persisted together in one batch commit. */
+export const MAX_SUMMARY_REBUILDS_PER_REQUEST = 8;
 const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 const SHORT_MONTHS_ID = [
@@ -566,6 +572,72 @@ async function loadSchoolDayEntryForDate(
   return hydrateSchoolDayEntry(dateKey, snap.data);
 }
 
+/** Loads stored daily summaries for a date range in one Firestore call (single-field range, no composite index). */
+export async function loadStoredSummariesInRange(
+  firestore: FirestoreClient,
+  fromDate: string,
+  toDate: string,
+): Promise<Map<string, DailyAttendanceSummaryDoc>> {
+  const rows = await firestore.runQuery<Record<string, unknown>>({
+    from: [{ collectionId: "attendanceSummaries" }],
+    where: {
+      compositeFilter: {
+        op: "AND",
+        filters: [
+          {
+            fieldFilter: {
+              field: { fieldPath: "dateKey" },
+              op: "GREATER_THAN_OR_EQUAL",
+              value: { stringValue: fromDate },
+            },
+          },
+          {
+            fieldFilter: {
+              field: { fieldPath: "dateKey" },
+              op: "LESS_THAN_OR_EQUAL",
+              value: { stringValue: toDate },
+            },
+          },
+        ],
+      },
+    },
+  });
+  const byDate = new Map<string, DailyAttendanceSummaryDoc>();
+  for (const row of rows) {
+    const parsed = DailyAttendanceSummaryDocSchema.safeParse(row.data);
+    if (parsed.success) {
+      byDate.set(row.id, parsed.data);
+    }
+  }
+  return byDate;
+}
+
+/** Persists freshly rebuilt past summaries in a single best-effort batch commit. */
+export async function persistRebuiltSummariesBestEffort(
+  firestore: FirestoreClient,
+  summaries: readonly DailyAttendanceSummaryDoc[],
+): Promise<void> {
+  if (summaries.length === 0) {
+    return;
+  }
+  try {
+    await firestore.commitWrites(
+      summaries.map((summary) => ({
+        type: "set" as const,
+        path: `attendanceSummaries/${summary.dateKey}`,
+        data: summary as unknown as Record<string, unknown>,
+      })),
+    );
+  } catch {
+    // Best-effort persistence so read-only mocks still succeed.
+  }
+}
+
+/** Counts how many past days one request may still rebuild. */
+export interface SummaryRebuildBudget {
+  remaining: number;
+}
+
 function cachedSummaryMatchesState(
   summary: DailyAttendanceSummaryDoc,
   settings: SchoolSettings,
@@ -595,6 +667,8 @@ export interface GetOrCreateDailySummaryOptions {
   todayDateKey: string;
   nowTimeHHmm?: string;
   useLiveCache: boolean;
+  persistSummary?: boolean;
+  onRebuilt?: (summary: DailyAttendanceSummaryDoc) => void;
   preloaded?: {
     classes?: readonly ClassRecord[];
     students?: readonly StudentRecord[];
@@ -603,24 +677,42 @@ export interface GetOrCreateDailySummaryOptions {
     entries?: readonly AttendanceEntryRecord[];
     scheduleSources?: ScheduleSources;
     approvedLeaves?: ReadonlyMap<string, LeaveRequestRecord>;
+    loadApprovedLeaves?: () => Promise<ReadonlyMap<string, LeaveRequestRecord>>;
+    /** `null` means the range query already ran and found no stored summary. */
+    storedSummary?: DailyAttendanceSummaryDoc | null;
   };
 }
 
+// Keep the default non-null overload LAST so `ReturnType<typeof getOrCreateDailySummary>` stays non-null.
+export async function getOrCreateDailySummary(
+  options: GetOrCreateDailySummaryOptions & { rebuildBudget: SummaryRebuildBudget },
+): Promise<DailyAttendanceSummaryDoc | null>;
 export async function getOrCreateDailySummary(
   options: GetOrCreateDailySummaryOptions,
-): Promise<DailyAttendanceSummaryDoc> {
+): Promise<DailyAttendanceSummaryDoc>;
+export async function getOrCreateDailySummary(
+  options: GetOrCreateDailySummaryOptions & { rebuildBudget?: SummaryRebuildBudget },
+): Promise<DailyAttendanceSummaryDoc | null> {
   const { firestore, settings, dateKey, todayDateKey, useLiveCache, preloaded } = options;
 
-  const [schoolDay, scheduleSources] = await Promise.all([
-    preloaded && "schoolDay" in preloaded
-      ? Promise.resolve(preloaded.schoolDay ?? null)
-      : loadSchoolDayEntryForDate(firestore, dateKey),
-    preloaded?.scheduleSources
-      ? Promise.resolve(preloaded.scheduleSources)
-      : loadScheduleSources(firestore, {
-          todayOverrideDateKey: dateKey === todayDateKey ? todayDateKey : undefined,
-        }),
-  ]);
+  let schoolDay: SchoolDayEntry | null;
+  let scheduleSources: ScheduleSources;
+  if (preloaded && "schoolDay" in preloaded && preloaded.scheduleSources) {
+    // Resolve synchronously when preloaded so rebuildBudget decrements deterministically in caller order.
+    schoolDay = preloaded.schoolDay ?? null;
+    scheduleSources = preloaded.scheduleSources;
+  } else {
+    [schoolDay, scheduleSources] = await Promise.all([
+      preloaded && "schoolDay" in preloaded
+        ? Promise.resolve(preloaded.schoolDay ?? null)
+        : loadSchoolDayEntryForDate(firestore, dateKey),
+      preloaded?.scheduleSources
+        ? Promise.resolve(preloaded.scheduleSources)
+        : loadScheduleSources(firestore, {
+            todayOverrideDateKey: dateKey === todayDateKey ? todayDateKey : undefined,
+          }),
+    ]);
+  }
 
   const effectiveSchedule = resolveScheduleForDateFromSources({
     dateKey,
@@ -664,7 +756,12 @@ export async function getOrCreateDailySummary(
     isFinal,
   };
 
-  if (dateKey < todayDateKey) {
+  if (dateKey < todayDateKey && preloaded && "storedSummary" in preloaded) {
+    const stored = preloaded.storedSummary;
+    if (stored && cachedSummaryMatchesState(stored, settings, expectedState)) {
+      return hydrateDailySummaryDoc(stored);
+    }
+  } else if (dateKey < todayDateKey) {
     try {
       const snap = await firestore.getDocument<Record<string, unknown>>(
         `attendanceSummaries/${dateKey}`,
@@ -689,6 +786,13 @@ export async function getOrCreateDailySummary(
     }
   }
 
+  if (dateKey < todayDateKey && options.rebuildBudget) {
+    if (options.rebuildBudget.remaining <= 0) {
+      return null;
+    }
+    options.rebuildBudget.remaining -= 1;
+  }
+
   const [classes, students, entries, approvedLeaves] = await Promise.all([
     preloadedClasses
       ? Promise.resolve(preloadedClasses)
@@ -702,7 +806,9 @@ export async function getOrCreateDailySummary(
     preloaded?.approvedLeaves
       ? Promise.resolve(preloaded.approvedLeaves)
       : effectiveSchedule.isSchoolDay
-        ? loadApprovedLeavesCoveringDate(firestore, dateKey)
+        ? preloaded?.loadApprovedLeaves
+          ? preloaded.loadApprovedLeaves()
+          : loadApprovedLeavesCoveringDate(firestore, dateKey)
         : Promise.resolve(new Map<string, LeaveRequestRecord>()),
   ]);
 
@@ -721,13 +827,16 @@ export async function getOrCreateDailySummary(
   });
 
   if (dateKey < todayDateKey) {
-    try {
-      await firestore.setDocument(
-        `attendanceSummaries/${dateKey}`,
-        summary as unknown as Record<string, unknown>,
-      );
-    } catch {
-      // Best-effort persistence so read-only mocks still succeed.
+    options.onRebuilt?.(summary);
+    if (options.persistSummary !== false) {
+      try {
+        await firestore.setDocument(
+          `attendanceSummaries/${dateKey}`,
+          summary as unknown as Record<string, unknown>,
+        );
+      } catch {
+        // Best-effort persistence so read-only mocks still succeed.
+      }
     }
   } else if (dateKey === todayDateKey && useLiveCache) {
     todaySummaryCache.set(dateKey, {
@@ -746,20 +855,26 @@ export async function writeScheduledDailySummary(options: {
   const now = options.now ?? new Date();
   const settings = await loadSchoolSettings(options.firestore);
   const clock = resolveSchoolClock(now, settings.timezone);
-  const [schoolDay, scheduleSources, classes, students, entries] = await Promise.all([
-    loadSchoolDayEntryForDate(options.firestore, clock.dateKey),
-    loadScheduleSources(options.firestore, { todayOverrideDateKey: clock.dateKey }),
-    loadClassesForAcademicYear(options.firestore, settings.academicYear),
-    loadStudentsForAcademicYear(options.firestore, settings.academicYear),
-    loadDayEntries(options.firestore, clock.dateKey),
-  ]);
+  const lookbackStart = addUtcDays(clock.dateKey, -(MAX_TREND_LOOKBACK_DAYS - 1));
+  const yesterday = addUtcDays(clock.dateKey, -1);
 
+  const [schoolDaysByDate, scheduleSources, classes, students, entries, allApprovedLeaves] =
+    await Promise.all([
+      loadSchoolDaysInRange(options.firestore, lookbackStart, clock.dateKey),
+      loadScheduleSources(options.firestore, { todayOverrideDateKey: clock.dateKey }),
+      loadClassesForAcademicYear(options.firestore, settings.academicYear),
+      loadStudentsForAcademicYear(options.firestore, settings.academicYear),
+      loadDayEntries(options.firestore, clock.dateKey),
+      loadApprovedLeaves(options.firestore),
+    ]);
+
+  const todaySchoolDay = schoolDaysByDate.get(clock.dateKey) ?? null;
   const effectiveSchedule = resolveScheduleForDateFromSources({
     dateKey: clock.dateKey,
     todayDateKey: clock.dateKey,
     weekday: clock.weekday,
     settings,
-    schoolDay,
+    schoolDay: todaySchoolDay,
     sources: scheduleSources,
   });
   const dayStatus: ResolvedSchoolDayState = {
@@ -773,8 +888,8 @@ export async function writeScheduledDailySummary(options: {
   };
   const isFinal =
     effectiveSchedule.isSchoolDay && clock.timeHHmm >= effectiveSchedule.closeScanTime;
-  const approvedLeaves = effectiveSchedule.isSchoolDay
-    ? await loadApprovedLeavesCoveringDate(options.firestore, clock.dateKey)
+  const approvedLeavesToday = effectiveSchedule.isSchoolDay
+    ? selectLeavesCoveringDate(allApprovedLeaves, clock.dateKey)
     : new Map<string, LeaveRequestRecord>();
 
   const summary = computeDailyAttendanceSummary({
@@ -784,7 +899,7 @@ export async function writeScheduledDailySummary(options: {
     classes,
     students,
     entries,
-    approvedLeaves,
+    approvedLeaves: approvedLeavesToday,
     generatedAt: now.toISOString(),
     scopedHolidays: effectiveSchedule.scopedHolidays,
     lateCutoff: effectiveSchedule.lateCutoff,
@@ -801,6 +916,67 @@ export async function writeScheduledDailySummary(options: {
     expiresAtMs: Date.now() + TODAY_CACHE_TTL_MS,
     summary,
   });
+
+  // Backfill up to MAX_SUMMARY_REBUILDS_PER_REQUEST missing or outdated summaries from the last 90 days, newest first.
+  const storedPastByDate = await loadStoredSummariesInRange(
+    options.firestore,
+    lookbackStart,
+    yesterday,
+  );
+  const rebuildBudget: SummaryRebuildBudget = { remaining: MAX_SUMMARY_REBUILDS_PER_REQUEST };
+  const rebuiltSummaries: DailyAttendanceSummaryDoc[] = [];
+
+  const candidateDatesDesc: string[] = [];
+  for (let offset = 1; offset < MAX_TREND_LOOKBACK_DAYS; offset += 1) {
+    const dateKey = addUtcDays(clock.dateKey, -offset);
+    const daySchedule = resolveScheduleForDateFromSources({
+      dateKey,
+      todayDateKey: clock.dateKey,
+      weekday: dateKeyToWeekday(dateKey),
+      settings,
+      schoolDay: schoolDaysByDate.get(dateKey) ?? null,
+      sources: scheduleSources,
+    });
+    if (daySchedule.isSchoolDay) {
+      candidateDatesDesc.push(dateKey);
+    }
+  }
+
+  for (const dateKey of candidateDatesDesc) {
+    if (rebuildBudget.remaining <= 0) {
+      break;
+    }
+    await getOrCreateDailySummary({
+      firestore: options.firestore,
+      settings,
+      dateKey,
+      todayDateKey: clock.dateKey,
+      useLiveCache: false,
+      rebuildBudget,
+      persistSummary: false,
+      onRebuilt: (rebuilt) => {
+        rebuiltSummaries.push(rebuilt);
+      },
+      preloaded: {
+        classes,
+        students,
+        schoolDay: schoolDaysByDate.get(dateKey) ?? null,
+        scheduleSources,
+        approvedLeaves: selectLeavesCoveringDate(allApprovedLeaves, dateKey),
+        storedSummary: storedPastByDate.get(dateKey) ?? null,
+      },
+    });
+  }
+
+  if (rebuiltSummaries.length > 0) {
+    await options.firestore.commitWrites(
+      rebuiltSummaries.map((item) => ({
+        type: "set" as const,
+        path: `attendanceSummaries/${item.dateKey}`,
+        data: item as unknown as Record<string, unknown>,
+      })),
+    );
+  }
 
   return summary;
 }
@@ -1068,6 +1244,7 @@ export async function buildDashboardResponse(options: {
   staff: StaffProfile;
   classId?: string;
   now?: Date;
+  maxSummaryRebuilds?: number;
 }): Promise<DashboardBuildResult> {
   const { firestore, staff } = options;
   const scope = resolveDashboardScope(staff.roles);
@@ -1165,6 +1342,12 @@ export async function buildDashboardResponse(options: {
     return studentsPromise;
   };
 
+  let leavesPromise: Promise<readonly LeaveRequestRecord[]> | null = null;
+  const loadLeavesLazy = async (dateKey: string) => {
+    leavesPromise ??= loadApprovedLeaves(firestore);
+    return selectLeavesCoveringDate(await leavesPromise, dateKey);
+  };
+
   const todaySummary = await getOrCreateDailySummary({
     firestore,
     settings,
@@ -1175,6 +1358,7 @@ export async function buildDashboardResponse(options: {
     preloaded: {
       classes: scope === "duty" ? undefined : classes,
       loadStudents: loadStudentsLazy,
+      loadApprovedLeaves: () => loadLeavesLazy(todayDateKey),
       schoolDay: todaySchoolDay,
       scheduleSources,
     },
@@ -1249,61 +1433,94 @@ export async function buildDashboardResponse(options: {
   const summariesByDate = new Map<string, DailyAttendanceSummaryDoc>();
   summariesByDate.set(todayDateKey, todaySummary);
 
-  const pastDateKeys = trendSchoolDateKeys.filter((dateKey) => dateKey !== todayDateKey);
-  const pastSummaries = await Promise.all(
-    pastDateKeys.map((dateKey) =>
-      getOrCreateDailySummary({
-        firestore,
-        settings,
-        dateKey,
-        todayDateKey,
-        useLiveCache: false,
-        preloaded: {
-          classes,
-          loadStudents: loadStudentsLazy,
-          schoolDay: schoolDaysByDate.get(dateKey) ?? null,
-          scheduleSources,
-        },
-      }),
-    ),
-  );
-  for (const summary of pastSummaries) {
-    summariesByDate.set(summary.dateKey, summary);
+  // Newest first, so the most useful days are rebuilt first when the budget is short.
+  const pastDateKeys = trendSchoolDateKeys.filter((dateKey) => dateKey !== todayDateKey).reverse();
+  let trendPendingDays = 0;
+  let trendUnavailable = false;
+  try {
+    const oldest = pastDateKeys[pastDateKeys.length - 1];
+    const newest = pastDateKeys[0];
+    const storedByDate =
+      oldest && newest
+        ? await loadStoredSummariesInRange(firestore, oldest, newest)
+        : new Map<string, DailyAttendanceSummaryDoc>();
+    const rebuildBudget: SummaryRebuildBudget = {
+      remaining: options.maxSummaryRebuilds ?? MAX_SUMMARY_REBUILDS_PER_REQUEST,
+    };
+    const rebuiltSummaries: DailyAttendanceSummaryDoc[] = [];
+    const pastSummaries = await Promise.all(
+      pastDateKeys.map((dateKey) =>
+        getOrCreateDailySummary({
+          firestore,
+          settings,
+          dateKey,
+          todayDateKey,
+          useLiveCache: false,
+          rebuildBudget,
+          persistSummary: false,
+          onRebuilt: (rebuilt) => {
+            rebuiltSummaries.push(rebuilt);
+          },
+          preloaded: {
+            classes,
+            loadStudents: loadStudentsLazy,
+            loadApprovedLeaves: () => loadLeavesLazy(dateKey),
+            schoolDay: schoolDaysByDate.get(dateKey) ?? null,
+            scheduleSources,
+            storedSummary: storedByDate.get(dateKey) ?? null,
+          },
+        }),
+      ),
+    );
+    for (const summary of pastSummaries) {
+      if (summary) {
+        summariesByDate.set(summary.dateKey, summary);
+      } else {
+        trendPendingDays += 1;
+      }
+    }
+    await persistRebuiltSummariesBestEffort(firestore, rebuiltSummaries);
+  } catch (error) {
+    // Today's figures must survive a failing trend.
+    trendUnavailable = true;
+    console.error("Dashboard trend failed:", error instanceof Error ? error.message : "unknown");
   }
 
   const trend30Days: DashboardTrendPoint[] = [];
-  for (const dateKey of trendSchoolDateKeys) {
-    const summary = summariesByDate.get(dateKey);
-    if (!summary) {
-      continue;
+  if (!trendUnavailable) {
+    for (const dateKey of trendSchoolDateKeys) {
+      const summary = summariesByDate.get(dateKey);
+      if (!summary) {
+        continue;
+      }
+      const dayBuckets = filterBucketsForDate({
+        buckets: summary.classes,
+        scope,
+        selectedClassId,
+        assignments,
+        dateKey,
+        academicYear: settings.academicYear,
+      });
+      const overview = sumClassBuckets(dayBuckets);
+      trend30Days.push({
+        dateKey,
+        label: formatTrendLabel(dateKey),
+        arrivedCount: overview.arrivedCount,
+        activeStudents: overview.activeStudents,
+        arrivedPercent: overview.arrivedPercent,
+        present: overview.present,
+        late: overview.late,
+        excused: overview.excused,
+        sick: overview.sick,
+        dispensasi: overview.dispensasi,
+        absent: overview.absent,
+        unrecorded: overview.unrecorded,
+        belumHadir: overview.belumHadir,
+        effectiveSchoolStudents: overview.effectiveSchoolStudents,
+        attendanceCount: overview.attendanceCount,
+        attendancePercent: overview.attendancePercent,
+      });
     }
-    const dayBuckets = filterBucketsForDate({
-      buckets: summary.classes,
-      scope,
-      selectedClassId,
-      assignments,
-      dateKey,
-      academicYear: settings.academicYear,
-    });
-    const overview = sumClassBuckets(dayBuckets);
-    trend30Days.push({
-      dateKey,
-      label: formatTrendLabel(dateKey),
-      arrivedCount: overview.arrivedCount,
-      activeStudents: overview.activeStudents,
-      arrivedPercent: overview.arrivedPercent,
-      present: overview.present,
-      late: overview.late,
-      excused: overview.excused,
-      sick: overview.sick,
-      dispensasi: overview.dispensasi,
-      absent: overview.absent,
-      unrecorded: overview.unrecorded,
-      belumHadir: overview.belumHadir,
-      effectiveSchoolStudents: overview.effectiveSchoolStudents,
-      attendanceCount: overview.attendanceCount,
-      attendancePercent: overview.attendancePercent,
-    });
   }
 
   const hasAnyRecords =
@@ -1330,6 +1547,8 @@ export async function buildDashboardResponse(options: {
       trend30Days,
       arrivalHistogram,
       hasAnyRecords,
+      ...(trendPendingDays > 0 ? { trendPendingDays } : {}),
+      ...(trendUnavailable ? { trendUnavailable } : {}),
     },
   };
 }

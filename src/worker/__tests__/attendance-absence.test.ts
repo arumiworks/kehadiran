@@ -94,6 +94,16 @@ function createMemoryFirestore(initialDocs: Record<string, Record<string, unknow
     countQuery: async () => 0,
     beginTransaction: async () => "tx-mock",
     commitTransaction: async () => undefined,
+    commitWrites: async (operations) => {
+      for (const op of operations) {
+        if (op.type === "delete") {
+          docs.delete(op.path);
+        } else {
+          docs.set(op.path, structuredClone(op.data));
+          writtenPaths.push(op.path);
+        }
+      }
+    },
     runTransaction: async <T>(fn: (tx: FirestoreTransactionContext) => Promise<T>) => {
       const pendingOps: Array<() => void> = [];
       const tx: FirestoreTransactionContext = {

@@ -166,6 +166,7 @@ describe("Dashboard API (/api/dashboard) & daily summaries (ABS-30)", () => {
   let firestore: FirestoreClient;
   let testApp: Hono<{ Bindings: Cloudflare.Env }>;
   let entryQueryCount: number;
+  let todayEntryQueryCount: number;
 
   function putDoc(path: string, data: Record<string, unknown>): void {
     docs.set(path, { fields: encodeFirestoreFields(data) });
@@ -334,6 +335,7 @@ describe("Dashboard API (/api/dashboard) & daily summaries (ABS-30)", () => {
     clearGoogleTokenCache();
     clearDashboardSummaryCache();
     entryQueryCount = 0;
+    todayEntryQueryCount = 0;
 
     docs = new Map();
 
@@ -418,6 +420,9 @@ describe("Dashboard API (/api/dashboard) & daily summaries (ABS-30)", () => {
             const allDescendants = Boolean(structuredQuery.from[0]?.allDescendants);
             if (collectionId === "entries") {
               entryQueryCount += 1;
+              if (parentRel === "attendanceDays/2026-08-18") {
+                todayEntryQueryCount += 1;
+              }
             }
             const prefix = parentRel ? `${parentRel}/${collectionId}/` : `${collectionId}/`;
 
@@ -691,14 +696,28 @@ describe("Dashboard API (/api/dashboard) & daily summaries (ABS-30)", () => {
 
     const result = await getDashboard(admin.headers);
     expect(result.status).toBe(200);
-    const body = result.body as DashboardResponse;
-    expect(body.hasAnyRecords).toBe(true);
-    expect(body.trend30Days.length).toBe(30);
-    expect(body.trend30Days.some((point) => point.dateKey === "2026-08-17")).toBe(false);
+    const firstBody = result.body as DashboardResponse;
+    expect(firstBody.hasAnyRecords).toBe(true);
+    expect(firstBody.trend30Days.length).toBe(9);
+    expect(firstBody.trendPendingDays).toBe(21);
+    expect(firstBody.trend30Days.some((point) => point.dateKey === "2026-08-17")).toBe(false);
     // Minggu 2026-08-16 juga bukan hari efektif sekolah
+    expect(firstBody.trend30Days.some((point) => point.dateKey === "2026-08-16")).toBe(false);
+    expect(firstBody.trend30Days[firstBody.trend30Days.length - 1]?.dateKey).toBe("2026-08-18");
+    expect(docs.has("attendanceSummaries/2026-08-15")).toBe(true);
+    expect(docs.has("attendanceSummaries/2026-08-17")).toBe(false);
+
+    let body = firstBody;
+    for (let i = 0; i < 3; i += 1) {
+      const next = await getDashboard(admin.headers);
+      expect(next.status).toBe(200);
+      body = next.body as DashboardResponse;
+    }
+    expect(body.trend30Days.length).toBe(30);
+    expect(body.trendPendingDays).toBeUndefined();
+    expect(body.trend30Days.some((point) => point.dateKey === "2026-08-17")).toBe(false);
     expect(body.trend30Days.some((point) => point.dateKey === "2026-08-16")).toBe(false);
     expect(body.trend30Days[body.trend30Days.length - 1]?.dateKey).toBe("2026-08-18");
-    expect(docs.has("attendanceSummaries/2026-08-15")).toBe(true);
     expect(docs.has("attendanceSummaries/2026-08-17")).toBe(false);
   });
 
@@ -788,10 +807,11 @@ describe("Dashboard API (/api/dashboard) & daily summaries (ABS-30)", () => {
       { startHHmm: "07:20", endHHmm: "07:30", label: "07.20", count: 1, isLateBucket: true },
     ]);
 
-    // Cache hari ini bertahan 60 detik sehingga kueri entries tidak diulang
-    const countAfterFirst = entryQueryCount;
+    // Cache hari ini bertahan 60 detik sehingga kueri entries hari ini tidak diulang
+    const countAfterFirst = todayEntryQueryCount;
+    expect(entryQueryCount).toBeGreaterThanOrEqual(todayEntryQueryCount);
     await getDashboard(admin.headers);
-    expect(entryQueryCount).toBe(countAfterFirst);
+    expect(todayEntryQueryCount).toBe(countAfterFirst);
   });
 
   it("menjalankan cron ringkasan harian 10:00 UTC tanpa R2 dan restore menghapus attendanceSummaries", async () => {

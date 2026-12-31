@@ -125,5 +125,8 @@ export const DashboardResponseSchema = z.object({
   trend30Days: z.array(DashboardTrendPointSchema),
   arrivalHistogram: z.array(DailyArrivalBucketSchema),
   hasAnyRecords: z.boolean(),
+  /** Past school days left out of the trend because their summary is not rebuilt yet. */
+  trendPendingDays: z.number().int().positive().optional(),
+  trendUnavailable: z.boolean().optional(),
 });
 export type DashboardResponse = z.infer<typeof DashboardResponseSchema>;

@@ -9,6 +9,7 @@ import {
   resolveBackupStorage,
 } from "./backup-store.ts";
 import type { WorkerEnvInput } from "./env.ts";
+import { isRestoreInProgress } from "./restore-lock.ts";
 import { formatSchoolDateKey, loadSchoolSettings } from "./school-data.ts";
 import { dispatchPendingWaOutbox, evaluateAndQueueAbsentNotices } from "./whatsapp-store.ts";
 
@@ -56,6 +57,9 @@ export async function handleScheduledBackup(
 
   if (controller.cron === SUMMARY_CRON_UTC) {
     try {
+      if (await isRestoreInProgress(firestore)) {
+        return;
+      }
       await writeScheduledDailySummary({ firestore, now });
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown";

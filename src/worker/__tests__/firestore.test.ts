@@ -214,4 +214,59 @@ describe("createFirestoreClient", () => {
       true,
     );
   });
+
+  it("commitWrites menangani daftar kosong, precondition, pemecahan > 400 tulisan, dan konflik 409", async () => {
+    const commitBodies: Array<{ writes?: Array<{ currentDocument?: { exists: boolean } }> }> = [];
+    let forceConflict = false;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith(":commit")) {
+        commitBodies.push(JSON.parse(String(init?.body ?? "{}")));
+        if (forceConflict) {
+          return new Response(
+            JSON.stringify({
+              error: { code: 409, status: "ALREADY_EXISTS", message: "Exists" },
+            }),
+            { status: 409 },
+          );
+        }
+        return new Response("{}", { status: 200 });
+      }
+      return new Response("{}", { status: 200 });
+    });
+
+    const client = createFirestoreClient({
+      projectId: "prima-test",
+      emulatorHost: "127.0.0.1:8080",
+      fetchFn: fetchMock as typeof fetch,
+    });
+
+    await client.commitWrites([]);
+    expect(fetchMock).toHaveBeenCalledTimes(0);
+
+    await client.commitWrites([
+      { type: "set", path: "items/a", data: { n: 1 }, currentDocumentExists: false },
+      { type: "delete", path: "items/b", currentDocumentExists: true },
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(commitBodies[0]?.writes?.[0]?.currentDocument).toEqual({ exists: false });
+    expect(commitBodies[0]?.writes?.[1]?.currentDocument).toEqual({ exists: true });
+
+    const manyOps = Array.from({ length: 405 }, (_, i) => ({
+      type: "set" as const,
+      path: `items/${i}`,
+      data: { i },
+    }));
+    await client.commitWrites(manyOps);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(commitBodies[1]?.writes?.length).toBe(400);
+    expect(commitBodies[2]?.writes?.length).toBe(5);
+
+    forceConflict = true;
+    await expect(
+      client.commitWrites([
+        { type: "set", path: "items/dup", data: { n: 1 }, currentDocumentExists: false },
+      ]),
+    ).rejects.toBeInstanceOf(FirestoreConflictError);
+  });
 });

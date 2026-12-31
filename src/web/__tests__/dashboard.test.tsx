@@ -328,4 +328,49 @@ describe("Beranda dashboard section (ABS-30)", () => {
     expect(screen.getByRole("link", { name: "Buka Pindai QR" })).toBeTruthy();
     expectCleanCopy();
   });
+
+  it("menampilkan kalimat penyiapan data bertahap saat trendPendingDays terisi", async () => {
+    dashboardPayload = makeDashboardData({
+      trendPendingDays: 21,
+    });
+
+    await renderHome();
+
+    expect(
+      await screen.findByText(
+        "Data 21 hari sekolah sebelumnya masih disiapkan dan akan muncul bertahap.",
+      ),
+    ).toBeTruthy();
+    expect(await screen.findByTestId("mock-trend-chart")).toBeTruthy();
+    expectCleanCopy();
+  });
+
+  it("menampilkan kalimat tren belum tersedia tanpa kalimat kosong saat trendUnavailable true", async () => {
+    dashboardPayload = makeDashboardData({
+      hasAnyRecords: false,
+      trend30Days: [],
+      trendUnavailable: true,
+    });
+
+    await renderHome();
+
+    expect(
+      await screen.findByText("Tren 30 hari belum bisa dimuat. Angka hari ini tetap berlaku."),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: "Sudah berapa yang datang hari ini?" }),
+    ).toBeTruthy();
+    expect(screen.getByText("19 dari 20 siswa hadir")).toBeTruthy();
+    const trendSection = screen
+      .getByRole("heading", { name: "Apakah kehadiran membaik?" })
+      .closest("section");
+    expect(trendSection).toBeTruthy();
+    expect(
+      within(trendSection as HTMLElement).queryByText(
+        "Belum ada catatan kehadiran untuk ditampilkan.",
+      ),
+    ).toBeNull();
+    expect(screen.queryByTestId("mock-trend-chart")).toBeNull();
+    expectCleanCopy();
+  });
 });

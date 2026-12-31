@@ -19,6 +19,7 @@ Back to [Progress](../PROGRESS.md). Older session verification notes and full hi
 - **Export archive period (PR #50):** Homeroom class recap and class-report archives now follow assignment dates, including a range that overlaps the assignment. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 212/212 tests**, `pnpm visuals`, `vite build`). Merged in PR #50.
 - **Living docs:** Corrected the duplicated decision-index phrases, the README repo name, the docs-only classifier description, the changelog image notes, and the dashboard plan's chart library note. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 211/211 tests**, `pnpm visuals`, `vite build`).
 - **Spensada adaptation batch 1 (ADP-01, D-96 to D-100):** Added the adaptation index, gap map, and open questions. Live product rules stay unchanged. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 218/218 tests**, `pnpm visuals`, `vite build`). Merged in PR #52.
+- **Spensada adaptation batch 2 (ADP-02, D-101 to D-104):** Added the product overview and roles. Closed W-13 through W-16. Live product rules stay unchanged. `pnpm verify` passed (Biome, `cf workers types`, `tsc --noEmit`, Vitest **35/35 files, 218/218 tests**, `pnpm visuals`, `vite build`). Merged in PR #53.
 
 ## Detailed milestone records (ABS-15 through ABS-33)
 
