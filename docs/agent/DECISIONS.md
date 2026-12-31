@@ -93,7 +93,7 @@ Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](de
 | D-87  | Active     | Removed Carbon completely and migrated staff React screens to shadcn/studio neutral monochrome (PR #37).                     | [Full](decisions/D-81-D-120.md#d-87)   |
 | D-88  | Active     | Approved stacked 8-PR audit remediation; PR 1 single-job Deploy, setup action, and health check.                             | [Full](decisions/D-81-D-120.md#d-88)   |
 | D-89  | Active     | Pinned all GitHub Actions to full commit SHAs and added weekly grouped Dependabot.                                           | [Full](decisions/D-81-D-120.md#d-89)   |
-| D-90  | Active     | Added docs-only path classifier to skip heavy CI/deploy on docs-only changes.                                                | [Full](decisions/D-81-D-120.md#d-90)   |
+| D-90  | Updated    | Added docs-only path classifier for PR `Test` fast path (deploy-skip half replaced by D-124).                                | [Full](decisions/D-81-D-120.md#d-90)   |
 | D-91  | Active     | Slimmed agent read path: indexed DECISIONS, open-only TASKS, recent PROGRESS, AGENTS single rule source.                     | [Full](decisions/D-81-D-120.md#d-91)   |
 | D-92  | Active     | Pruned 13 unused skills from `.agents/skills/`; kept 9 skills including `deslopify-ui` (D-68).                               | [Full](decisions/D-81-D-120.md#d-92)   |
 | D-93  | Active     | Added Claude Code parity (`CLAUDE.md`, `.claude/skills`, `.claude/settings.json`) and `scripts/agent-setup.sh`.              | [Full](decisions/D-81-D-120.md#d-93)   |
@@ -126,3 +126,5 @@ Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](de
 | D-120 | Active     | Adopt standardized Spensada reason lists + optional note (mandatory 5–255 chars for "Lainnya") for manual/correction (W-31). | [Full](decisions/D-81-D-120.md#d-120)  |
 | D-121 | Active     | Do not add CSV export; keep Excel (XLSX), PDF, and daily Option C JPG flyer (W-32).                                          | [Full](decisions/D-121-D-160.md#d-121) |
 | D-122 | Active     | Complete ADP-03, ADP-04, and ADP-05 docs before implementation; full implementation postponed until docs are complete.       | [Full](decisions/D-121-D-160.md#d-122) |
+| D-124 | Active     | Every push to `main` runs a full deploy, including docs-only pushes (replaces deploy half of D-90; K2).                      | [Full](decisions/D-121-D-160.md#d-124) |
+| D-125 | Active     | Standing rule: no ruleset on `main` and repo visibility is settled; never check, propose, or ask about either (K1).          | [Full](decisions/D-121-D-160.md#d-125) |
