@@ -61,6 +61,19 @@ function createMemoryFirestore(initialDocs: Record<string, Record<string, unknow
       }
       return { exists: true, data: structuredClone(value) as T };
     },
+    getDocuments: async <T>(paths: readonly string[]) => {
+      const results = new Map<string, { exists: boolean; data: T | null }>();
+      for (const path of paths) {
+        const value = docs.get(path);
+        results.set(
+          path,
+          value
+            ? { exists: true, data: structuredClone(value) as T }
+            : { exists: false, data: null },
+        );
+      }
+      return results;
+    },
     setDocument: async (path, data) => {
       docs.set(path, structuredClone(data));
       writtenPaths.push(path);

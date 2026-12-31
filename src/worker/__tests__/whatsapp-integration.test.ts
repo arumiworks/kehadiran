@@ -375,6 +375,15 @@ describe("WhatsApp integration (ADP-P7)", () => {
                     status: 500,
                   });
                 }
+                if (
+                  failAttendanceEntryPatch &&
+                  rel.startsWith("attendanceDays/") &&
+                  rel.includes("/entries/")
+                ) {
+                  return new Response(JSON.stringify({ error: { status: "INTERNAL" } }), {
+                    status: 500,
+                  });
+                }
                 const exists = docs.has(rel);
                 if (write.currentDocument?.exists === false && exists) {
                   return new Response(
@@ -411,6 +420,24 @@ describe("WhatsApp integration (ADP-P7)", () => {
               }
             }
             return new Response("{}", { status: 200 });
+          }
+
+          if (decodedPath.endsWith(":batchGet")) {
+            const body = JSON.parse(String(init?.body ?? "{}")) as { documents?: string[] };
+            const readTime = new Date().toISOString();
+            const results = (body.documents ?? []).map((fullName) => {
+              const rel = fullName.startsWith(dbPrefix)
+                ? fullName.slice(dbPrefix.length)
+                : fullName;
+              const existing = docs.get(rel);
+              return existing
+                ? { found: { name: `${dbPrefix}${rel}`, fields: existing.fields }, readTime }
+                : { missing: `${dbPrefix}${rel}`, readTime };
+            });
+            return new Response(JSON.stringify(results), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
           }
 
           if (decodedPath.endsWith(":runQuery") || decodedPath.endsWith(":runAggregationQuery")) {

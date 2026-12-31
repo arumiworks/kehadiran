@@ -327,6 +327,24 @@ describe("ADP-P5 semester recap (LP-03), student history (LP-05), export audit, 
             return new Response("{}", { status: 200 });
           }
 
+          if (decodedPath.endsWith(":batchGet")) {
+            const body = JSON.parse(String(init?.body ?? "{}")) as { documents?: string[] };
+            const readTime = new Date().toISOString();
+            const results = (body.documents ?? []).map((fullName) => {
+              const rel = fullName.startsWith(dbPrefix)
+                ? fullName.slice(dbPrefix.length)
+                : fullName;
+              const existing = docs.get(rel);
+              return existing
+                ? { found: { name: `${dbPrefix}${rel}`, fields: existing.fields }, readTime }
+                : { missing: `${dbPrefix}${rel}`, readTime };
+            });
+            return new Response(JSON.stringify(results), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+
           if (decodedPath.endsWith(":runQuery")) {
             const targetWithoutSuffix = decodedPath.slice(0, -":runQuery".length);
             const parentRel =

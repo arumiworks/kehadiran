@@ -269,4 +269,148 @@ describe("createFirestoreClient", () => {
       ]),
     ).rejects.toBeInstanceOf(FirestoreConflictError);
   });
+
+  it("getDocuments menangani daftar kosong, deduplikasi, hasil acak/kosong, pemecahan > 500, dan auto-discovery DB", async () => {
+    const requestBodies: Array<{ url: string; documents?: string[] }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const body = init?.body ? (JSON.parse(String(init.body)) as { documents?: string[] }) : {};
+      requestBodies.push({ url, documents: body.documents });
+
+      if (url.endsWith(":batchGet")) {
+        const docs = body.documents ?? [];
+        const results = docs
+          .slice()
+          .reverse()
+          .filter((name) => !name.endsWith("/omitted"))
+          .map((name) => {
+            if (name.endsWith("/missing")) {
+              return { missing: name, readTime: "2026-12-31T00:00:00Z" };
+            }
+            return {
+              found: {
+                name,
+                fields: { label: { stringValue: name.split("/").pop() ?? "" } },
+                updateTime: "2026-12-31T00:00:00Z",
+              },
+              readTime: "2026-12-31T00:00:00Z",
+            };
+          });
+        return new Response(JSON.stringify(results), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("{}", { status: 200 });
+    });
+
+    const client = createFirestoreClient({
+      projectId: "prima-test",
+      emulatorHost: "127.0.0.1:8080",
+      fetchFn: fetchMock as typeof fetch,
+    });
+
+    const empty = await client.getDocuments([]);
+    expect(empty.size).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(0);
+
+    const mixed = await client.getDocuments<{ label: string }>([
+      "items/alpha",
+      "/items/alpha/",
+      "items/missing",
+      "items/omitted",
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(requestBodies[0]?.documents).toHaveLength(3);
+    expect(mixed.get("items/alpha")).toEqual({
+      exists: true,
+      data: { label: "alpha" },
+      updateTime: "2026-12-31T00:00:00Z",
+    });
+    expect(mixed.get("/items/alpha/")).toEqual({
+      exists: true,
+      data: { label: "alpha" },
+      updateTime: "2026-12-31T00:00:00Z",
+    });
+    expect(mixed.get("items/missing")).toEqual({ exists: false, data: null });
+    expect(mixed.get("items/omitted")).toEqual({ exists: false, data: null });
+
+    const manyPaths = Array.from({ length: 505 }, (_, i) => `items/doc-${i}`);
+    const chunked = await client.getDocuments<{ label: string }>(manyPaths);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(requestBodies[1]?.documents).toHaveLength(500);
+    expect(requestBodies[2]?.documents).toHaveLength(5);
+    expect(chunked.get("items/doc-504")?.data?.label).toBe("doc-504");
+
+    // DB discovery fallback on 404 named database
+    clearGoogleTokenCache();
+    const { privateKey } = await generateKeyPair("RS256", { extractable: true });
+    const pkcs8 = await exportPKCS8(privateKey);
+    const discoveryUrls: string[] = [];
+    const discoveryFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      discoveryUrls.push(url);
+      if (url === "https://oauth2.googleapis.com/token") {
+        return new Response(JSON.stringify({ access_token: "ya29.mock", expires_in: 3600 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.includes("/databases/(default)/documents:batchGet")) {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 404,
+              status: "NOT_FOUND",
+              message: "The database (default) does not exist for project prima-discover.",
+            },
+          }),
+          { status: 404, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url === "https://firestore.googleapis.com/v1/projects/prima-discover/databases") {
+        return new Response(
+          JSON.stringify({
+            databases: [{ name: "projects/prima-discover/databases/custom-db" }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/databases/custom-db/documents:batchGet")) {
+        return new Response(
+          JSON.stringify([
+            {
+              found: {
+                name: "projects/prima-discover/databases/custom-db/documents/items/one",
+                fields: { ok: { booleanValue: true } },
+              },
+            },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("Not found", { status: 404 });
+    });
+
+    const discoveryClient = createFirestoreClient({
+      projectId: "prima-discover",
+      serviceAccount: {
+        type: "service_account",
+        project_id: "prima-discover",
+        client_email: "svc@prima-discover.iam.gserviceaccount.com",
+        private_key: pkcs8,
+        token_uri: "https://oauth2.googleapis.com/token",
+      },
+      fetchFn: discoveryFetch as typeof fetch,
+    });
+    const discovered = await discoveryClient.getDocuments<{ ok: boolean }>(["items/one"]);
+    expect(discovered.get("items/one")).toEqual({
+      exists: true,
+      data: { ok: true },
+      updateTime: undefined,
+    });
+    expect(discoveryUrls.some((u) => u.includes("/databases/custom-db/documents:batchGet"))).toBe(
+      true,
+    );
+  });
 });

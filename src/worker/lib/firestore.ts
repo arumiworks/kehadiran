@@ -76,6 +76,8 @@ export interface FirestoreWrite {
 }
 
 export const MAX_COMMIT_WRITES = 400;
+export const MAX_BATCH_GET_DOCUMENTS = 500;
+const BATCH_GET_CONCURRENCY = 4;
 
 export type FirestoreBatchOperation =
   | {
@@ -448,6 +450,7 @@ export interface FirestoreClient {
     path: string,
     opts?: { transaction?: string },
   ) => Promise<FirestoreDocumentResult<T>>;
+  getDocuments: <T>(paths: readonly string[]) => Promise<Map<string, FirestoreDocumentResult<T>>>;
   setDocument: (
     path: string,
     data: Record<string, unknown>,
@@ -604,6 +607,91 @@ export function createFirestoreClient(options: FirestoreClientOptions): Firestor
       data: decodeFirestoreFields(raw.fields) as T,
       updateTime: raw.updateTime,
     };
+  };
+
+  const getDocuments = async <T>(
+    paths: readonly string[],
+  ): Promise<Map<string, FirestoreDocumentResult<T>>> => {
+    const results = new Map<string, FirestoreDocumentResult<T>>();
+    if (paths.length === 0) {
+      return results;
+    }
+
+    const uniqueNormalized: string[] = [];
+    const seen = new Set<string>();
+    const rawToNormalized: Array<{ raw: string; normalized: string }> = [];
+
+    for (const raw of paths) {
+      const normalized = normalizeDocPath(raw);
+      rawToNormalized.push({ raw, normalized });
+      if (!seen.has(normalized)) {
+        seen.add(normalized);
+        uniqueNormalized.push(normalized);
+        results.set(normalized, { exists: false, data: null });
+      }
+    }
+
+    const chunks: string[][] = [];
+    for (let start = 0; start < uniqueNormalized.length; start += MAX_BATCH_GET_DOCUMENTS) {
+      chunks.push(uniqueNormalized.slice(start, start + MAX_BATCH_GET_DOCUMENTS));
+    }
+
+    const fetchChunk = async (chunk: string[]) => {
+      const response = await executeWithDbDiscovery(async () =>
+        fetchFn(`${baseUrl}/${getDatabaseRoot()}:batchGet`, {
+          method: "POST",
+          headers: await authHeaders(),
+          body: JSON.stringify({
+            documents: chunk.map((path) => docName(path)),
+          }),
+        }),
+      );
+
+      if (!response.ok) {
+        throw await parseFirestoreError(response);
+      }
+
+      const payload = (await response.json()) as Array<{
+        found?: RawFirestoreDocument;
+        missing?: string;
+        readTime?: string;
+      }>;
+
+      const prefix = `${getDatabaseRoot()}/`;
+      for (const item of payload) {
+        if (item.found) {
+          const relPath = item.found.name.startsWith(prefix)
+            ? item.found.name.slice(prefix.length)
+            : item.found.name;
+          results.set(relPath, {
+            exists: true,
+            data: decodeFirestoreFields(item.found.fields) as T,
+            updateTime: item.found.updateTime,
+          });
+        } else if (item.missing) {
+          const relPath = item.missing.startsWith(prefix)
+            ? item.missing.slice(prefix.length)
+            : item.missing;
+          results.set(relPath, { exists: false, data: null });
+        }
+      }
+    };
+
+    for (let start = 0; start < chunks.length; start += BATCH_GET_CONCURRENCY) {
+      const slice = chunks.slice(start, start + BATCH_GET_CONCURRENCY);
+      await Promise.all(slice.map(fetchChunk));
+    }
+
+    for (const { raw, normalized } of rawToNormalized) {
+      if (raw !== normalized) {
+        const value = results.get(normalized);
+        if (value) {
+          results.set(raw, value);
+        }
+      }
+    }
+
+    return results;
   };
 
   const setDocument = async (
@@ -915,6 +1003,7 @@ export function createFirestoreClient(options: FirestoreClientOptions): Firestor
   return {
     getAccessToken,
     getDocument,
+    getDocuments,
     setDocument,
     patchDocument,
     deleteDocument,
