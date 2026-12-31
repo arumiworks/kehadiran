@@ -17,7 +17,8 @@ export interface FonnteSendOptions {
 }
 
 export type FonnteSendResult =
-  { ok: true; providerMessageId: string | null } | { ok: false; error: string; retryable: boolean };
+  | { ok: true; providerMessageId: string | null }
+  | { ok: false; error: string; retryable: boolean; uncertain: boolean };
 
 interface FonnteResponseBody {
   status?: boolean;
@@ -161,8 +162,9 @@ export async function sendFonnteMessage(options: FonnteSendOptions): Promise<Fon
     if (isAbortOrTimeoutError(error)) {
       return {
         ok: false,
-        error: "Batas waktu tunggu layanan WhatsApp habis.",
-        retryable: true,
+        error: "Batas waktu tunggu layanan WhatsApp habis. Status pengiriman belum pasti.",
+        retryable: false,
+        uncertain: true,
       };
     }
 
@@ -171,7 +173,8 @@ export async function sendFonnteMessage(options: FonnteSendOptions): Promise<Fon
     return {
       ok: false,
       error: sanitizeFonnteError(withoutBody || "Gagal menghubungi layanan WhatsApp.", secrets),
-      retryable: true,
+      retryable: false,
+      uncertain: true,
     };
   }
 
@@ -179,13 +182,14 @@ export async function sendFonnteMessage(options: FonnteSendOptions): Promise<Fon
   try {
     rawText = await response.text();
   } catch {
+    const isExplicitTransient = response.status >= 500 || response.status === 429;
     return {
       ok: false,
-      error:
-        response.status >= 500 || response.status === 429
-          ? `Layanan WhatsApp mengalami gangguan sementara (HTTP ${response.status}).`
-          : `Respons layanan WhatsApp tidak dapat dibaca (HTTP ${response.status}).`,
-      retryable: response.status >= 500 || response.status === 429,
+      error: isExplicitTransient
+        ? `Layanan WhatsApp mengalami gangguan sementara (HTTP ${response.status}).`
+        : `Respons layanan WhatsApp tidak dapat dibaca (HTTP ${response.status}).`,
+      retryable: isExplicitTransient,
+      uncertain: !isExplicitTransient,
     };
   }
 
@@ -215,14 +219,16 @@ export async function sendFonnteMessage(options: FonnteSendOptions): Promise<Fon
       ok: false,
       error: sanitizeFonnteError(withoutBody, secrets),
       retryable,
+      uncertain: false,
     };
   }
 
   if (!parsedBody) {
     return {
       ok: false,
-      error: "Respons layanan WhatsApp tidak dapat dibaca.",
+      error: "Respons layanan WhatsApp tidak dapat dibaca. Status pengiriman belum pasti.",
       retryable: false,
+      uncertain: true,
     };
   }
 
@@ -234,6 +240,7 @@ export async function sendFonnteMessage(options: FonnteSendOptions): Promise<Fon
       ok: false,
       error: sanitizeFonnteError(withoutBody, secrets),
       retryable,
+      uncertain: false,
     };
   }
 

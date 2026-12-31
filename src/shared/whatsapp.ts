@@ -22,25 +22,42 @@ export const WA_EVENT_DESCRIPTIONS: Record<WaEventType, string> = {
   izin: "Dikirim saat izin, sakit, atau Dispensasi siswa disetujui untuk hari ini tanpa isi catatan atau lampiran.",
 };
 
-export const WA_OUTBOX_STATUSES = ["pending", "sent", "failed", "cancelled"] as const;
+export const WA_OUTBOX_STATUSES = [
+  "pending",
+  "sending",
+  "sent",
+  "failed",
+  "uncertain",
+  "cancelled",
+] as const;
 export const WaOutboxStatusSchema = z.enum(WA_OUTBOX_STATUSES);
 export type WaOutboxStatus = z.infer<typeof WaOutboxStatusSchema>;
 
 export const WA_OUTBOX_STATUS_LABELS: Record<WaOutboxStatus, string> = {
   pending: "Menunggu",
+  sending: "Mengirim",
   sent: "Terkirim",
   failed: "Gagal",
+  uncertain: "Belum pasti",
   cancelled: "Dibatalkan",
 };
 
-export const WA_HOLD_REASONS = ["below_floor", "unsynced_scanner"] as const;
+export const WA_HOLD_REASONS = ["below_floor", "unsynced_scanner", "offline_scanner"] as const;
 export const WaHoldReasonSchema = z.enum(WA_HOLD_REASONS);
 export type WaHoldReason = z.infer<typeof WaHoldReasonSchema>;
 
 export const WA_HOLD_REASON_LABELS: Record<WaHoldReason, string> = {
   below_floor: "Jumlah kedatangan belum mencapai batas minimal",
   unsynced_scanner: "Masih ada perangkat pemindai yang belum sinkron",
+  offline_scanner: "Ada perangkat pemindai yang belum melapor lebih dari 10 menit",
 };
+
+export const OfflineScannerSessionSchema = z.object({
+  uid: z.string().min(1),
+  staffName: z.string().min(1),
+  lastSyncAt: z.string().min(1),
+});
+export type OfflineScannerSession = z.infer<typeof OfflineScannerSessionSchema>;
 
 export const WA_HOLD_STATUSES = ["held", "released", "cancelled"] as const;
 export const WaHoldStatusSchema = z.enum(WA_HOLD_STATUSES);
@@ -64,7 +81,9 @@ export const WA_ARRIVAL_FLOOR_PERCENT_MIN = 10;
 export const WA_ARRIVAL_FLOOR_PERCENT_MAX = 90;
 
 export const WA_OUTBOX_MAX_ATTEMPTS = 3;
-export const WA_OUTBOX_MAX_PER_TICK = 30;
+// Cloudflare Workers Free allows 50 external subrequests per invocation (K9).
+// Each claimed send uses up to 5 outgoing calls (beginTx + get + commit + Fonnte + result patch).
+export const WA_OUTBOX_MAX_PER_TICK = 4;
 export const WA_RETRY_BACKOFF_MINUTES = [2, 10, 30] as const;
 
 export const DEFAULT_WA_TEMPLATES: Record<WaEventType, { enabled: boolean; body: string }> = {
@@ -186,6 +205,7 @@ export const WaOutboxRecordSchema = z.object({
   attempts: z.number().int().nonnegative(),
   nextAttemptAt: z.string().nullable(),
   sentAt: z.string().nullable(),
+  claimedAt: z.string().nullable().optional(),
   providerMessageId: z.string().nullable(),
   lastError: z.string().nullable(),
   createdAt: z.string(),
@@ -206,10 +226,13 @@ export const WaOutboxListResponseSchema = z.object({
   items: z.array(WaOutboxRecordSchema),
   nextCursor: z.string().nullable(),
   totalCount: z.number().int().nonnegative(),
+  dateKey: DateKeySchema.optional(),
   counts: z.object({
     pending: z.number().int().nonnegative(),
+    sending: z.number().int().nonnegative().optional(),
     sent: z.number().int().nonnegative(),
     failed: z.number().int().nonnegative(),
+    uncertain: z.number().int().nonnegative().optional(),
     cancelled: z.number().int().nonnegative(),
   }),
 });
@@ -224,6 +247,7 @@ export const WaHoldRecordSchema = z.object({
   recordedArrivals: z.number().int().nonnegative(),
   requiredStudents: z.number().int().nonnegative(),
   unsyncedSessions: z.number().int().nonnegative(),
+  offlineScanners: z.array(OfflineScannerSessionSchema).optional(),
   floorPercent: z
     .number()
     .int()
@@ -380,6 +404,7 @@ export function evaluateAbsentNoticeGuards(input: {
   waDelayMinutes: number;
   waArrivalFloorPercent: number;
   unsyncedSessions: number;
+  offlineScannersCount?: number;
   recordedArrivals: number;
   requiredStudents: number;
 }): AbsentNoticeGuardEvaluation {
@@ -402,11 +427,20 @@ export function evaluateAbsentNoticeGuards(input: {
 
   const recordedPercent = Math.round((input.recordedArrivals / input.requiredStudents) * 100);
 
-  // Guard 2: no active scanner session from today with pending unsynced items.
+  // Guard 2a: no active scanner session from today with pending unsynced items.
   if (input.unsyncedSessions > 0) {
     return {
       outcome: "hold",
       reason: "unsynced_scanner",
+      recordedPercent,
+    };
+  }
+
+  // Guard 2b: no scanner session marked open today whose heartbeat is stale (>10 minutes).
+  if ((input.offlineScannersCount ?? 0) > 0) {
+    return {
+      outcome: "hold",
+      reason: "offline_scanner",
       recordedPercent,
     };
   }

@@ -65,7 +65,7 @@ import {
 } from "./firestore.ts";
 import { loadSchoolSettings, loadStaffHomeroomAssignments } from "./school-data.ts";
 import { hydrateStudentRecord } from "./students.ts";
-import { enqueueArrivalWaNotice } from "./whatsapp-store.ts";
+import { cancelPendingAbsentWaNotice, enqueueArrivalWaNotice } from "./whatsapp-store.ts";
 
 const JS_DAY_TO_WEEKDAY: readonly Weekday[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const MAX_ATTENDANCE_TX_ATTEMPTS = 4;
@@ -767,12 +767,29 @@ export async function recordDailyArrival(
       });
 
       if (txResult.outcome.kind === "recorded" && settings.waEnabled && txResult.student) {
+        const entry = txResult.outcome.payload.entry;
+        if (entry.status === "present" || entry.status === "late") {
+          try {
+            await cancelPendingAbsentWaNotice({
+              firestore,
+              studentId: entry.studentId,
+              dateKey: entry.dateKey,
+              reason: "Dibatalkan otomatis karena siswa tercatat hadir.",
+              now: params.now,
+            });
+          } catch (error) {
+            console.error(
+              "Gagal membatalkan notifikasi tidak hadir setelah kedatangan.",
+              error instanceof Error ? error.message : "unknown",
+            );
+          }
+        }
         try {
           await enqueueArrivalWaNotice({
             firestore,
             settings,
             student: txResult.student,
-            entry: txResult.outcome.payload.entry,
+            entry,
             now: params.now,
           });
         } catch (error) {
@@ -1110,12 +1127,33 @@ export async function correctAttendanceEntry(
       });
 
       if (outcome.kind === "corrected") {
+        const entry = outcome.payload.entry;
+        if (
+          settings.waEnabled &&
+          entry.dateKey === clock.dateKey &&
+          (entry.status === "present" || entry.status === "late")
+        ) {
+          try {
+            await cancelPendingAbsentWaNotice({
+              firestore,
+              studentId: entry.studentId,
+              dateKey: entry.dateKey,
+              reason: "Dibatalkan otomatis karena koreksi mencatat siswa hadir.",
+              now: params.now,
+            });
+          } catch (error) {
+            console.error(
+              "Gagal membatalkan notifikasi tidak hadir setelah koreksi.",
+              error instanceof Error ? error.message : "unknown",
+            );
+          }
+        }
         await writeActivityLog(firestore, {
           action: "attendance_corrected",
           actorUid: actor.uid,
           targetType: "attendanceEntry",
           targetId: `${dateKey}_${studentId}`,
-          classId: outcome.payload.entry.classId,
+          classId: entry.classId,
           metadata: { status, reasonCode, hasLeaveWarning: Boolean(approvedLeaveFact) },
           createdAt: clock.nowIso,
         });

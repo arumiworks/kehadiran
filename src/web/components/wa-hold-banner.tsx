@@ -1,6 +1,8 @@
+import { TZDate } from "@date-fns/tz";
 import { canManageWaHoldsByRole } from "@shared/domain";
-import { formatWaDateIndonesian } from "@shared/whatsapp";
+import { formatWaDateIndonesian, formatWaTimeIndonesian } from "@shared/whatsapp";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { format } from "date-fns";
 import { useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import { Notice } from "@/components/notice";
@@ -11,6 +13,14 @@ import { cancelWaHoldRequest, fetchTodayWaHold, releaseWaHoldRequest } from "@/r
 
 interface WaHoldBannerProps {
   session: MePayload;
+}
+
+function formatLastSyncTime(iso: string, timeZone: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  return formatWaTimeIndonesian(format(new TZDate(date, timeZone), "HH:mm"));
 }
 
 export function WaHoldBanner({ session }: WaHoldBannerProps) {
@@ -76,10 +86,20 @@ export function WaHoldBanner({ session }: WaHoldBannerProps) {
   }
 
   const formattedDate = formatWaDateIndonesian(hold.dateKey);
+  const offlineScannerSummary = (hold.offlineScanners ?? [])
+    .map(
+      (item) =>
+        `${item.staffName} (laporan terakhir pukul ${formatLastSyncTime(item.lastSyncAt, session.school.timezone)})`,
+    )
+    .join(", ");
   const reasonMessage =
     hold.reason === "unsynced_scanner"
       ? `Masih ada ${hold.unsyncedSessions} perangkat pemindai yang belum selesai sinkron. Periksa perangkat pemindai di gerbang, lalu lepas atau batalkan pesan hari ini.`
-      : `Baru ${hold.recordedPercent}% siswa wajib hadir yang tercatat (${hold.recordedArrivals} dari ${hold.requiredStudents} siswa), di bawah batas minimal ${hold.floorPercent}%. Periksa perangkat pemindai di gerbang, lalu lepas atau batalkan pesan hari ini.`;
+      : hold.reason === "offline_scanner"
+        ? offlineScannerSummary
+          ? `Ada perangkat pemindai yang masih terbuka tetapi belum melapor lebih dari 10 menit: ${offlineScannerSummary}. Periksa perangkat tersebut, lalu lepas atau batalkan pesan hari ini.`
+          : "Ada perangkat pemindai yang masih terbuka tetapi belum melapor lebih dari 10 menit. Periksa perangkat pemindai di gerbang, lalu lepas atau batalkan pesan hari ini."
+        : `Baru ${hold.recordedPercent}% siswa wajib hadir yang tercatat (${hold.recordedArrivals} dari ${hold.requiredStudents} siswa), di bawah batas minimal ${hold.floorPercent}%. Periksa perangkat pemindai di gerbang, lalu lepas atau batalkan pesan hari ini.`;
 
   const isBusy = releaseMutation.isPending || cancelMutation.isPending;
 

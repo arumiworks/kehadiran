@@ -7,6 +7,7 @@ import {
 import { resolveStudentHolidayForDate } from "../../shared/calendar.ts";
 import { normalizeClassGrade, type SchoolGrade } from "../../shared/domain.ts";
 import { LEAVE_TYPE_LABELS, type LeaveRequestRecord } from "../../shared/leaves.ts";
+import { SYNC_SESSION_STALE_MS } from "../../shared/scan-offline.ts";
 import {
   DEFAULT_SCHOOL_SETTINGS,
   type SchoolSettings,
@@ -24,6 +25,7 @@ import {
   makeWaIdempotencyKey,
   makeWaOutboxDocId,
   maskWhatsappPhone,
+  type OfflineScannerSession,
   renderWaTemplate,
   type UpdateWaSettingsInput,
   type UpdateWaTemplateInput,
@@ -50,7 +52,10 @@ import {
   type WaTestSendInput,
 } from "../../shared/whatsapp.ts";
 import { writeActivityLog } from "./activity-log.ts";
-import { loadApprovedLeavesCoveringDate } from "./attendance-engine.ts";
+import {
+  type ArrivalCloseTickContext,
+  loadApprovedLeavesCoveringDate,
+} from "./attendance-engine.ts";
 import {
   hydrateAttendanceEntry,
   loadScheduleSources,
@@ -58,7 +63,11 @@ import {
   resolveSchoolClock,
 } from "./attendance-store.ts";
 import { inspectWorkerEnv, type WorkerEnvInput } from "./env.ts";
-import { type FirestoreClient, FirestoreConflictError } from "./firestore.ts";
+import {
+  type FirestoreBatchOperation,
+  type FirestoreClient,
+  FirestoreConflictError,
+} from "./firestore.ts";
 import { sendFonnteMessage } from "./fonnte.ts";
 import { formatSchoolDateKey, hydrateSchoolSettings, loadSchoolYears } from "./school-data.ts";
 import {
@@ -70,6 +79,8 @@ import {
 const DEFAULT_OUTBOX_LIMIT = 25;
 const MAX_OUTBOX_LIMIT = 100;
 const EXPIRED_PRIOR_DAY_MESSAGE = "Melewati batas hari kejadian.";
+const STUDENT_NO_LONGER_ABSENT_MESSAGE =
+  "Dibatalkan otomatis karena siswa tidak lagi berstatus Alfa.";
 const MISSING_TOKEN_ENABLE_MESSAGE =
   "Kunci layanan WhatsApp belum dipasang di server. Hubungi pengelola server sebelum mengaktifkan notifikasi.";
 const MISSING_TOKEN_TEST_MESSAGE =
@@ -223,6 +234,9 @@ function hydrateWaOutboxRecord(
     attempts: typeof raw.attempts === "number" ? raw.attempts : 0,
     nextAttemptAt: typeof raw.nextAttemptAt === "string" ? raw.nextAttemptAt : null,
     sentAt: typeof raw.sentAt === "string" ? raw.sentAt : null,
+    ...(typeof raw.claimedAt === "string" && raw.claimedAt.trim()
+      ? { claimedAt: raw.claimedAt }
+      : {}),
     providerMessageId:
       typeof raw.providerMessageId === "string" && raw.providerMessageId.trim()
         ? raw.providerMessageId
@@ -251,6 +265,7 @@ function hydrateWaHoldRecord(
     recordedArrivals: raw.recordedArrivals,
     requiredStudents: raw.requiredStudents,
     unsyncedSessions: raw.unsyncedSessions,
+    ...(Array.isArray(raw.offlineScanners) ? { offlineScanners: raw.offlineScanners } : {}),
     floorPercent: raw.floorPercent,
     status: raw.status,
     decidedBy: typeof raw.decidedBy === "string" && raw.decidedBy.trim() ? raw.decidedBy : null,
@@ -527,26 +542,206 @@ export async function sendWaTestMessage(options: {
   };
 }
 
+interface AbsentEvalContext {
+  settings: SchoolSettings;
+  clock: ReturnType<typeof resolveSchoolClock>;
+  isSchoolDay: boolean;
+  closeScanTime: string;
+  lateCutoff: string;
+  scopedHolidays: ReturnType<typeof resolveScheduleForDateFromSources>["scopedHolidays"];
+  classGradeById: Map<string, SchoolGrade | null>;
+  approvedLeaves: Awaited<ReturnType<typeof loadApprovedLeavesCoveringDate>>;
+}
+
+async function loadAbsentEvalContext(options: {
+  firestore: FirestoreClient;
+  settings: SchoolSettings;
+  clock: ReturnType<typeof resolveSchoolClock>;
+  preloaded?: Pick<ArrivalCloseTickContext, "effectiveSchedule" | "classes">;
+}): Promise<AbsentEvalContext> {
+  const { firestore, settings, clock, preloaded } = options;
+  const [effectiveSchedule, classes, approvedLeaves] = await Promise.all([
+    preloaded?.effectiveSchedule
+      ? Promise.resolve(preloaded.effectiveSchedule)
+      : Promise.all([
+          firestore.getDocument<Record<string, unknown>>(`schoolDays/${clock.dateKey}`),
+          loadScheduleSources(firestore, { todayOverrideDateKey: clock.dateKey }),
+        ]).then(([schoolDaySnap, scheduleSources]) =>
+          resolveScheduleForDateFromSources({
+            dateKey: clock.dateKey,
+            todayDateKey: clock.dateKey,
+            weekday: clock.weekday,
+            settings,
+            schoolDaySnap,
+            sources: scheduleSources,
+          }),
+        ),
+    preloaded?.classes
+      ? Promise.resolve(preloaded.classes)
+      : loadClassesForAcademicYear(firestore, settings.academicYear),
+    loadApprovedLeavesCoveringDate(firestore, clock.dateKey),
+  ]);
+
+  return {
+    settings,
+    clock,
+    isSchoolDay: effectiveSchedule.isSchoolDay,
+    closeScanTime: effectiveSchedule.closeScanTime,
+    lateCutoff: effectiveSchedule.lateCutoff,
+    scopedHolidays: effectiveSchedule.scopedHolidays,
+    classGradeById: new Map<string, SchoolGrade | null>(
+      classes.map((cls) => [cls.id, cls.grade ?? null]),
+    ),
+    approvedLeaves,
+  };
+}
+
+function isStudentStillAbsentInContext(
+  ctx: AbsentEvalContext,
+  student: Partial<StudentRecord> | null | undefined,
+  entry: Partial<AttendanceEntryRecord> | null | undefined,
+  studentId: string,
+): boolean {
+  if (!ctx.isSchoolDay || !student) {
+    return false;
+  }
+  const activePeriods = Array.isArray(student.activePeriods) ? student.activePeriods : [];
+  if (!student.active && activePeriods.length === 0) {
+    return false;
+  }
+  const studentForDate: Pick<StudentRecord, "active" | "activePeriods" | "createdAt"> = {
+    active: student.active !== false,
+    activePeriods,
+    createdAt: typeof student.createdAt === "string" ? student.createdAt : "",
+  };
+  if (
+    !isStudentActiveOnDate(
+      studentForDate as StudentRecord,
+      ctx.clock.dateKey,
+      ctx.settings.timezone,
+    )
+  ) {
+    return false;
+  }
+  const classId = typeof student.classId === "string" ? student.classId : "";
+  const className = typeof student.className === "string" ? student.className : "";
+  const grade = normalizeClassGrade(ctx.classGradeById.get(classId), className);
+  const holiday = resolveStudentHolidayForDate(ctx.scopedHolidays, {
+    classId,
+    className,
+    grade,
+  });
+  if (holiday) {
+    return false;
+  }
+  if (ctx.approvedLeaves.has(studentId)) {
+    return false;
+  }
+  const hydratedEntry = entry ? hydrateAttendanceEntry(studentId, entry) : null;
+  const facts = extractEntryFacts(hydratedEntry);
+  const evaluated = evaluateDailyAttendanceStatus({
+    dateKey: ctx.clock.dateKey,
+    todayDateKey: ctx.clock.dateKey,
+    nowTimeHHmm: ctx.clock.timeHHmm,
+    closeScanTime: ctx.closeScanTime,
+    lateCutoff: ctx.lateCutoff,
+    isEffectiveSchoolDay: true,
+    isStudentActive: true,
+    approvedLeave: null,
+    scanEvent: facts.scanEvent,
+    manualEvent: facts.manualEvent,
+    correction: facts.correction,
+    legacyAbsenceStatus: facts.legacyAbsenceStatus,
+  });
+  return (
+    evaluated.kind === "belum_hadir" ||
+    (evaluated.kind === "recorded" && evaluated.status === "absent")
+  );
+}
+
+/**
+ * Cancels a pending tidak_hadir outbox notice for a student on the given date.
+ * Common case (no pending notice) uses a single getDocument call; if present and pending,
+ * cancels inside a transaction so it never clobbers a concurrently claimed sending/sent item.
+ */
+export async function cancelPendingAbsentWaNotice(options: {
+  firestore: FirestoreClient;
+  studentId: string;
+  dateKey: string;
+  reason?: string;
+  now?: Date;
+}): Promise<{ cancelled: boolean }> {
+  try {
+    const docId = makeWaOutboxDocId(
+      makeWaIdempotencyKey({
+        eventType: "tidak_hadir",
+        studentId: options.studentId,
+        dateKey: options.dateKey,
+      }),
+    );
+    const path = `waOutbox/${docId}`;
+    const snap = await options.firestore.getDocument<Partial<WaOutboxRecord>>(path);
+    if (!snap.exists || !snap.data || snap.data.status !== "pending") {
+      return { cancelled: false };
+    }
+    const reason = options.reason ?? "Dibatalkan otomatis karena status kehadiran siswa berubah.";
+    const nowIso = (options.now ?? new Date()).toISOString();
+    const cancelled = await options.firestore.runTransaction<boolean>(async (tx) => {
+      const latest = await tx.get<Partial<WaOutboxRecord>>(path);
+      if (!latest.exists || !latest.data || latest.data.status !== "pending") {
+        return false;
+      }
+      tx.update(path, {
+        status: "cancelled",
+        nextAttemptAt: null,
+        lastError: reason,
+        updatedAt: nowIso,
+      });
+      return true;
+    });
+    return { cancelled };
+  } catch (error) {
+    console.warn(
+      "[wa-cancel-absent] Failed to cancel pending absent notice:",
+      options.studentId,
+      options.dateKey,
+      error instanceof Error ? error.name : "error",
+    );
+    return { cancelled: false };
+  }
+}
+
 export async function listWaOutbox(options: {
   firestore: FirestoreClient;
   query: WaOutboxListQuery;
+  now?: Date;
 }): Promise<WaOutboxListResponse> {
+  let effectiveDateKey = options.query.dateKey;
+  if (!effectiveDateKey) {
+    const { settings } = await loadSchoolSettingsWithWa(options.firestore);
+    effectiveDateKey = resolveSchoolClock(options.now ?? new Date(), settings.timezone).dateKey;
+  }
+
   const rows = await options.firestore.runQuery<Partial<WaOutboxRecord>>({
     from: [{ collectionId: "waOutbox" }],
+    where: {
+      fieldFilter: {
+        field: { fieldPath: "dateKey" },
+        op: "EQUAL",
+        value: { stringValue: effectiveDateKey },
+      },
+    },
   });
 
-  const allItems: WaOutboxRecord[] = [];
+  const dateItems: WaOutboxRecord[] = [];
   for (const row of rows) {
     const hydrated = hydrateWaOutboxRecord(row.id, row.data);
-    if (hydrated) {
-      allItems.push(hydrated);
+    if (hydrated && hydrated.dateKey === effectiveDateKey) {
+      dateItems.push(hydrated);
     }
   }
 
-  const scopedItems = allItems.filter((item) => {
-    if (options.query.dateKey && item.dateKey !== options.query.dateKey) {
-      return false;
-    }
+  const scopedItems = dateItems.filter((item) => {
     if (options.query.eventType && item.eventType !== options.query.eventType) {
       return false;
     }
@@ -555,8 +750,10 @@ export async function listWaOutbox(options: {
 
   const counts = {
     pending: 0,
+    sending: 0,
     sent: 0,
     failed: 0,
+    uncertain: 0,
     cancelled: 0,
   };
   for (const item of scopedItems) {
@@ -564,7 +761,15 @@ export async function listWaOutbox(options: {
   }
 
   const filtered = scopedItems
-    .filter((item) => (!options.query.status ? true : item.status === options.query.status))
+    .filter((item) => {
+      if (!options.query.status) {
+        return true;
+      }
+      if (options.query.status === "uncertain") {
+        return item.status === "uncertain" || item.status === "sending";
+      }
+      return item.status === options.query.status;
+    })
     .sort(compareNewestFirst);
 
   const resolvedLimit = resolvePagedListLimit(
@@ -604,6 +809,7 @@ export async function listWaOutbox(options: {
     items: page,
     nextCursor,
     totalCount: filtered.length,
+    dateKey: effectiveDateKey,
     counts,
   };
 }
@@ -619,6 +825,36 @@ export async function retryWaOutboxItem(options: {
   const { settings } = await loadSchoolSettingsWithWa(options.firestore);
   const clock = resolveSchoolClock(options.now ?? new Date(), settings.timezone);
   const path = `waOutbox/${options.id}`;
+
+  const preSnap = await options.firestore.getDocument<Partial<WaOutboxRecord>>(path);
+  let cancelReason: string | null = null;
+  if (preSnap.exists && preSnap.data) {
+    const candidate = hydrateWaOutboxRecord(options.id, preSnap.data);
+    if (
+      candidate &&
+      candidate.status === "failed" &&
+      candidate.dateKey === clock.dateKey &&
+      candidate.eventType === "tidak_hadir" &&
+      candidate.studentId
+    ) {
+      const [ctx, studentSnap, entrySnap] = await Promise.all([
+        loadAbsentEvalContext({ firestore: options.firestore, settings, clock }),
+        options.firestore.getDocument<Partial<StudentRecord>>(`students/${candidate.studentId}`),
+        options.firestore.getDocument<Partial<AttendanceEntryRecord>>(
+          `attendanceDays/${clock.dateKey}/entries/${candidate.studentId}`,
+        ),
+      ]);
+      const stillAbsent = isStudentStillAbsentInContext(
+        ctx,
+        studentSnap.exists ? studentSnap.data : null,
+        entrySnap.exists ? entrySnap.data : null,
+        candidate.studentId,
+      );
+      if (!stillAbsent) {
+        cancelReason = STUDENT_NO_LONGER_ABSENT_MESSAGE;
+      }
+    }
+  }
 
   const result = await options.firestore.runTransaction<
     { ok: true; item: WaOutboxRecord } | { ok: false; status: 404 | 422; message: string }
@@ -657,10 +893,28 @@ export async function retryWaOutboxItem(options: {
       };
     }
 
+    if (cancelReason) {
+      const cancelled: WaOutboxRecord = {
+        ...current,
+        status: "cancelled",
+        nextAttemptAt: null,
+        lastError: cancelReason,
+        updatedAt: clock.nowIso,
+      };
+      tx.update(path, {
+        status: cancelled.status,
+        nextAttemptAt: null,
+        lastError: cancelled.lastError,
+        updatedAt: cancelled.updatedAt,
+      });
+      return { ok: true, item: cancelled };
+    }
+
     const updated: WaOutboxRecord = {
       ...current,
       status: "pending",
       attempts: 0,
+      claimedAt: null,
       nextAttemptAt: clock.nowIso,
       lastError: null,
       updatedAt: clock.nowIso,
@@ -669,6 +923,7 @@ export async function retryWaOutboxItem(options: {
     tx.update(path, {
       status: updated.status,
       attempts: updated.attempts,
+      claimedAt: null,
       nextAttemptAt: updated.nextAttemptAt,
       lastError: updated.lastError,
       updatedAt: updated.updatedAt,
@@ -679,7 +934,7 @@ export async function retryWaOutboxItem(options: {
 
   if (result.ok) {
     await writeActivityLog(options.firestore, {
-      action: "wa_outbox_retried",
+      action: result.item.status === "cancelled" ? "wa_outbox_cancelled" : "wa_outbox_retried",
       actorUid: options.actor.uid,
       targetType: "wa_outbox",
       targetId: result.item.id,
@@ -688,6 +943,7 @@ export async function retryWaOutboxItem(options: {
         dateKey: result.item.dateKey,
         maskedPhone: maskWhatsappPhone(result.item.recipientPhone),
         actorName: options.actor.name,
+        ...(result.item.status === "cancelled" ? { reason: result.item.lastError } : {}),
       },
       createdAt: clock.nowIso,
     });
@@ -986,75 +1242,142 @@ interface AbsentNoticeSnapshot {
   isSchoolDay: boolean;
   closeScanTime: string;
   unsyncedSessions: number;
+  offlineScanners: OfflineScannerSession[];
   requiredStudents: number;
   recordedArrivals: number;
   absentStudents: StudentRecord[];
+}
+
+interface SyncSessionDoc {
+  uid?: string;
+  staffName?: string;
+  pendingCount?: number;
+  lastSyncAt?: string;
+  state?: "open" | "closed";
 }
 
 async function computeTodayAbsentNoticeSnapshot(options: {
   firestore: FirestoreClient;
   settings: SchoolSettings;
   clock: ReturnType<typeof resolveSchoolClock>;
+  preloaded?: Partial<ArrivalCloseTickContext>;
 }): Promise<AbsentNoticeSnapshot> {
-  const { firestore, settings, clock } = options;
-  const [schoolDaySnap, scheduleSources, classes, students, entryRows, approvedLeaves, syncRows] =
-    await Promise.all([
-      firestore.getDocument<Record<string, unknown>>(`schoolDays/${clock.dateKey}`),
-      loadScheduleSources(firestore, { todayOverrideDateKey: clock.dateKey }),
-      loadClassesForAcademicYear(firestore, settings.academicYear),
-      loadStudentsForAcademicYear(firestore, settings.academicYear),
-      firestore.runQuery<Partial<AttendanceEntryRecord>>(
-        { from: [{ collectionId: "entries" }] },
-        `attendanceDays/${clock.dateKey}`,
-      ),
-      loadApprovedLeavesCoveringDate(firestore, clock.dateKey),
-      firestore.runQuery<{ pendingCount?: number }>({
-        from: [{ collectionId: "syncSessions" }],
-        where: {
-          fieldFilter: {
-            field: { fieldPath: "dateKey" },
-            op: "EQUAL",
-            value: { stringValue: clock.dateKey },
-          },
-        },
-      }),
-    ]);
-
-  const effectiveSchedule = resolveScheduleForDateFromSources({
-    dateKey: clock.dateKey,
-    todayDateKey: clock.dateKey,
-    weekday: clock.weekday,
-    settings,
-    schoolDaySnap,
-    sources: scheduleSources,
-  });
+  const { firestore, settings, clock, preloaded } = options;
+  const effectiveSchedule = preloaded?.effectiveSchedule
+    ? preloaded.effectiveSchedule
+    : await (async () => {
+        const [schoolDaySnap, scheduleSources] = await Promise.all([
+          firestore.getDocument<Record<string, unknown>>(`schoolDays/${clock.dateKey}`),
+          loadScheduleSources(firestore, { todayOverrideDateKey: clock.dateKey }),
+        ]);
+        return resolveScheduleForDateFromSources({
+          dateKey: clock.dateKey,
+          todayDateKey: clock.dateKey,
+          weekday: clock.weekday,
+          settings,
+          schoolDaySnap,
+          sources: scheduleSources,
+        });
+      })();
 
   if (!effectiveSchedule.isSchoolDay) {
     return {
       isSchoolDay: false,
       closeScanTime: effectiveSchedule.closeScanTime,
       unsyncedSessions: 0,
+      offlineScanners: [],
       requiredStudents: 0,
       recordedArrivals: 0,
       absentStudents: [],
     };
   }
 
+  const [classes, students, loadedEntriesByStudent, approvedLeaves, syncRows] = await Promise.all([
+    preloaded?.classes
+      ? Promise.resolve(preloaded.classes)
+      : loadClassesForAcademicYear(firestore, settings.academicYear),
+    preloaded?.students
+      ? Promise.resolve(preloaded.students)
+      : loadStudentsForAcademicYear(firestore, settings.academicYear),
+    preloaded?.entriesByStudent
+      ? Promise.resolve(preloaded.entriesByStudent)
+      : firestore
+          .runQuery<Partial<AttendanceEntryRecord>>(
+            { from: [{ collectionId: "entries" }] },
+            `attendanceDays/${clock.dateKey}`,
+          )
+          .then((entryRows) => {
+            const map = new Map<string, AttendanceEntryRecord>();
+            for (const row of entryRows) {
+              const hydrated = hydrateAttendanceEntry(row.id, row.data);
+              map.set(hydrated.studentId, hydrated);
+            }
+            return map;
+          }),
+    preloaded?.approvedLeaves
+      ? Promise.resolve(preloaded.approvedLeaves)
+      : loadApprovedLeavesCoveringDate(firestore, clock.dateKey),
+    firestore.runQuery<SyncSessionDoc>({
+      from: [{ collectionId: "syncSessions" }],
+      where: {
+        fieldFilter: {
+          field: { fieldPath: "dateKey" },
+          op: "EQUAL",
+          value: { stringValue: clock.dateKey },
+        },
+      },
+    }),
+  ]);
+
+  const nowMs = Date.parse(clock.nowIso);
   let unsyncedSessions = 0;
+  const rawOffline: Array<{ uid: string; staffName: string; lastSyncAt: string }> = [];
+  const missingNameUids = new Set<string>();
+
   for (const row of syncRows) {
     if (typeof row.data.pendingCount === "number" && row.data.pendingCount > 0) {
       unsyncedSessions += 1;
     }
+    if (row.data.state === "open") {
+      const lastSyncAt = typeof row.data.lastSyncAt === "string" ? row.data.lastSyncAt.trim() : "";
+      const lastSyncMs = lastSyncAt ? Date.parse(lastSyncAt) : Number.NaN;
+      if (Number.isNaN(lastSyncMs) || nowMs - lastSyncMs > SYNC_SESSION_STALE_MS) {
+        const uid = typeof row.data.uid === "string" && row.data.uid.trim() ? row.data.uid : row.id;
+        const staffName = typeof row.data.staffName === "string" ? row.data.staffName.trim() : "";
+        if (!staffName && uid) {
+          missingNameUids.add(uid);
+        }
+        rawOffline.push({
+          uid,
+          staffName,
+          lastSyncAt: lastSyncAt || clock.nowIso,
+        });
+      }
+    }
   }
+
+  const resolvedStaffNames = new Map<string, string>();
+  if (missingNameUids.size > 0) {
+    const staffPaths = [...missingNameUids].map((uid) => `staff/${uid}`);
+    const staffDocs = await firestore.getDocuments<{ name?: string }>(staffPaths);
+    for (const uid of missingNameUids) {
+      const name = staffDocs.get(`staff/${uid}`)?.data?.name?.trim();
+      if (name) {
+        resolvedStaffNames.set(uid, name);
+      }
+    }
+  }
+
+  const offlineScanners: OfflineScannerSession[] = rawOffline.map((item) => ({
+    uid: item.uid,
+    staffName: item.staffName || resolvedStaffNames.get(item.uid) || "Staf pemindai",
+    lastSyncAt: item.lastSyncAt,
+  }));
 
   const classGradeById = new Map<string, SchoolGrade | null>(
     classes.map((cls) => [cls.id, cls.grade ?? null]),
   );
-  const entriesByStudent = new Map<string, AttendanceEntryRecord>();
-  for (const row of entryRows) {
-    const hydrated = hydrateAttendanceEntry(row.id, row.data);
-    entriesByStudent.set(hydrated.studentId, hydrated);
-  }
+  const entriesByStudent = loadedEntriesByStudent;
 
   let requiredStudents = 0;
   let recordedArrivals = 0;
@@ -1121,6 +1444,7 @@ async function computeTodayAbsentNoticeSnapshot(options: {
     isSchoolDay: true,
     closeScanTime: effectiveSchedule.closeScanTime,
     unsyncedSessions,
+    offlineScanners,
     requiredStudents,
     recordedArrivals,
     absentStudents,
@@ -1136,10 +1460,10 @@ async function queueAbsentNoticesForStudents(options: {
   sourceType: "auto_alfa" | "hold_release";
   sourceId: string;
 }): Promise<{ queuedCount: number; skippedNoPhoneCount: number }> {
-  let queuedCount = 0;
   let skippedNoPhoneCount = 0;
   const formattedDate = formatWaDateIndonesian(options.clock.dateKey);
   const formattedTime = formatWaTimeIndonesian(options.clock.timeHHmm);
+  const candidates: WaOutboxRecord[] = [];
 
   for (const student of options.students) {
     const rawPhone = student.parentWhatsapp ?? "";
@@ -1165,7 +1489,7 @@ async function queueAbsentNoticesForStudents(options: {
       }),
     );
 
-    const record: WaOutboxRecord = {
+    candidates.push({
       id: docId,
       idempotencyKey,
       studentId: student.id,
@@ -1185,15 +1509,42 @@ async function queueAbsentNoticesForStudents(options: {
       lastError: null,
       createdAt: options.clock.nowIso,
       updatedAt: options.clock.nowIso,
-    };
-
-    const created = await createOutboxDocIfAbsent(options.firestore, record);
-    if (created) {
-      queuedCount += 1;
-    }
+    });
   }
 
-  return { queuedCount, skippedNoPhoneCount };
+  if (candidates.length === 0) {
+    return { queuedCount: 0, skippedNoPhoneCount };
+  }
+
+  const existingMap = await options.firestore.getDocuments<Partial<WaOutboxRecord>>(
+    candidates.map((record) => `waOutbox/${record.id}`),
+  );
+  const toCreate = candidates.filter((record) => !existingMap.get(`waOutbox/${record.id}`)?.exists);
+  if (toCreate.length === 0) {
+    return { queuedCount: 0, skippedNoPhoneCount };
+  }
+
+  try {
+    const operations: FirestoreBatchOperation[] = toCreate.map((record) => ({
+      type: "set",
+      path: `waOutbox/${record.id}`,
+      data: record as unknown as Record<string, unknown>,
+      currentDocumentExists: false,
+    }));
+    await options.firestore.commitWrites(operations);
+    return { queuedCount: toCreate.length, skippedNoPhoneCount };
+  } catch (error) {
+    if (!(error instanceof FirestoreConflictError)) {
+      throw error;
+    }
+    let queuedCount = 0;
+    for (const record of toCreate) {
+      if (await createOutboxDocIfAbsent(options.firestore, record)) {
+        queuedCount += 1;
+      }
+    }
+    return { queuedCount, skippedNoPhoneCount };
+  }
 }
 
 export async function getTodayWaHold(options: {
@@ -1216,8 +1567,11 @@ export async function getTodayWaHold(options: {
 export async function evaluateAndQueueAbsentNotices(options: {
   firestore: FirestoreClient;
   now?: Date;
+  preloaded?: ArrivalCloseTickContext;
 }): Promise<{ outcome: string; holdCreated: boolean; queuedCount: number }> {
-  const { settings } = await loadSchoolSettingsWithWa(options.firestore);
+  const settings = options.preloaded
+    ? options.preloaded.settings
+    : (await loadSchoolSettingsWithWa(options.firestore)).settings;
   if (settings.waEnabled !== true) {
     return { outcome: "disabled", holdCreated: false, queuedCount: 0 };
   }
@@ -1230,7 +1584,9 @@ export async function evaluateAndQueueAbsentNotices(options: {
   }
 
   const clock = resolveSchoolClock(options.now ?? new Date(), settings.timezone);
-  const insideYear = await isDateInsideActiveSchoolYear(options.firestore, settings, clock.dateKey);
+  const insideYear = options.preloaded
+    ? options.preloaded.insideYear
+    : await isDateInsideActiveSchoolYear(options.firestore, settings, clock.dateKey);
   if (!insideYear) {
     return { outcome: "outside_school_year", holdCreated: false, queuedCount: 0 };
   }
@@ -1243,23 +1599,57 @@ export async function evaluateAndQueueAbsentNotices(options: {
     return { outcome: "hold_exists", holdCreated: false, queuedCount: 0 };
   }
 
-  const snapshot = await computeTodayAbsentNoticeSnapshot({
-    firestore: options.firestore,
-    settings,
-    clock,
-  });
-  if (!snapshot.isSchoolDay) {
+  const effectiveSchedule = options.preloaded
+    ? options.preloaded.effectiveSchedule
+    : await Promise.all([
+        options.firestore.getDocument<Record<string, unknown>>(`schoolDays/${clock.dateKey}`),
+        loadScheduleSources(options.firestore, { todayOverrideDateKey: clock.dateKey }),
+      ]).then(([schoolDaySnap, scheduleSources]) =>
+        resolveScheduleForDateFromSources({
+          dateKey: clock.dateKey,
+          todayDateKey: clock.dateKey,
+          weekday: clock.weekday,
+          settings,
+          schoolDaySnap,
+          sources: scheduleSources,
+        }),
+      );
+  if (!effectiveSchedule.isSchoolDay) {
     return { outcome: "not_school_day", holdCreated: false, queuedCount: 0 };
   }
 
   const waDelayMinutes = settings.waDelayMinutes ?? WA_DELAY_MINUTES_DEFAULT;
   const waArrivalFloorPercent = settings.waArrivalFloorPercent ?? WA_ARRIVAL_FLOOR_PERCENT_DEFAULT;
+  const timeOnlyCheck = evaluateAbsentNoticeGuards({
+    nowTimeHHmm: clock.timeHHmm,
+    closeScanTime: effectiveSchedule.closeScanTime,
+    waDelayMinutes,
+    waArrivalFloorPercent,
+    unsyncedSessions: 0,
+    recordedArrivals: 1,
+    requiredStudents: 1,
+  });
+  if (timeOnlyCheck.outcome === "past_cutoff" || timeOnlyCheck.outcome === "before_delay") {
+    return { outcome: timeOnlyCheck.outcome, holdCreated: false, queuedCount: 0 };
+  }
+
+  const snapshot = await computeTodayAbsentNoticeSnapshot({
+    firestore: options.firestore,
+    settings,
+    clock,
+    preloaded: options.preloaded ? options.preloaded : { effectiveSchedule },
+  });
+  if (!snapshot.isSchoolDay) {
+    return { outcome: "not_school_day", holdCreated: false, queuedCount: 0 };
+  }
+
   const guard = evaluateAbsentNoticeGuards({
     nowTimeHHmm: clock.timeHHmm,
     closeScanTime: snapshot.closeScanTime,
     waDelayMinutes,
     waArrivalFloorPercent,
     unsyncedSessions: snapshot.unsyncedSessions,
+    offlineScannersCount: snapshot.offlineScanners.length,
     recordedArrivals: snapshot.recordedArrivals,
     requiredStudents: snapshot.requiredStudents,
   });
@@ -1274,6 +1664,7 @@ export async function evaluateAndQueueAbsentNotices(options: {
       recordedArrivals: snapshot.recordedArrivals,
       requiredStudents: snapshot.requiredStudents,
       unsyncedSessions: snapshot.unsyncedSessions,
+      ...(guard.reason === "offline_scanner" ? { offlineScanners: snapshot.offlineScanners } : {}),
       floorPercent: waArrivalFloorPercent,
       status: "held",
       decidedBy: null,
@@ -1566,11 +1957,15 @@ export async function dispatchPendingWaOutbox(options: {
   env: WorkerEnvInput;
   now?: Date;
   fetchFn?: typeof fetch;
+  maxPerTick?: number;
+  preloaded?: Pick<ArrivalCloseTickContext, "settings" | "effectiveSchedule" | "classes">;
 }): Promise<{
   processed: number;
   sent: number;
   retried: number;
   failed: number;
+  uncertain: number;
+  cancelled: number;
   expired: number;
   skippedReason?: string;
 }> {
@@ -1579,10 +1974,14 @@ export async function dispatchPendingWaOutbox(options: {
     sent: 0,
     retried: 0,
     failed: 0,
+    uncertain: 0,
+    cancelled: 0,
     expired: 0,
   };
 
-  const { settings } = await loadSchoolSettingsWithWa(options.firestore);
+  const settings = options.preloaded
+    ? options.preloaded.settings
+    : (await loadSchoolSettingsWithWa(options.firestore)).settings;
   if (settings.waEnabled !== true) {
     return { ...summary, skippedReason: "disabled" };
   }
@@ -1617,16 +2016,23 @@ export async function dispatchPendingWaOutbox(options: {
     }
   }
 
+  const expiredOps: FirestoreBatchOperation[] = [];
   const dueItems: WaOutboxRecord[] = [];
   for (const item of pendingItems) {
     if (item.dateKey < clock.dateKey) {
-      await options.firestore.patchDocument(`waOutbox/${item.id}`, {
+      const expiredRecord: WaOutboxRecord = {
+        ...item,
         status: "failed",
         lastError: EXPIRED_PRIOR_DAY_MESSAGE,
         nextAttemptAt: null,
         updatedAt: clock.nowIso,
+      };
+      expiredOps.push({
+        type: "set",
+        path: `waOutbox/${item.id}`,
+        data: expiredRecord as unknown as Record<string, unknown>,
+        currentDocumentExists: true,
       });
-      summary.expired += 1;
       continue;
     }
 
@@ -1637,25 +2043,127 @@ export async function dispatchPendingWaOutbox(options: {
     }
   }
 
+  if (expiredOps.length > 0) {
+    await options.firestore.commitWrites(expiredOps);
+    summary.expired += expiredOps.length;
+  }
+
   dueItems.sort(compareOldestFirst);
-  const batch = dueItems.slice(0, WA_OUTBOX_MAX_PER_TICK);
+  const effectiveMax = Math.max(0, options.maxPerTick ?? WA_OUTBOX_MAX_PER_TICK);
+  const batch = dueItems.slice(0, effectiveMax);
+
+  const absentItems = batch.filter((item) => item.eventType === "tidak_hadir" && item.studentId);
+  let absentCtx: AbsentEvalContext | null = null;
+  let absentDocsMap: Map<string, Awaited<ReturnType<FirestoreClient["getDocument"]>>> | null = null;
+
+  if (absentItems.length > 0) {
+    const uniqueStudentIds = [...new Set(absentItems.map((item) => item.studentId as string))];
+    const paths = uniqueStudentIds.flatMap((studentId) => [
+      `students/${studentId}`,
+      `attendanceDays/${clock.dateKey}/entries/${studentId}`,
+    ]);
+    const [ctx, docsMap] = await Promise.all([
+      loadAbsentEvalContext({
+        firestore: options.firestore,
+        settings,
+        clock,
+        ...(options.preloaded ? { preloaded: options.preloaded } : {}),
+      }),
+      options.firestore.getDocuments<Record<string, unknown>>(paths),
+    ]);
+    absentCtx = ctx;
+    absentDocsMap = docsMap;
+  }
 
   for (const item of batch) {
+    const path = `waOutbox/${item.id}`;
+    const claimResult = await options.firestore.runTransaction<
+      | { action: "skip" }
+      | { action: "cancelled" }
+      | { action: "send"; item: WaOutboxRecord; attemptNumber: number }
+    >(async (tx) => {
+      const snap = await tx.get<Partial<WaOutboxRecord>>(path);
+      if (!snap.exists || !snap.data) {
+        return { action: "skip" };
+      }
+      const current = hydrateWaOutboxRecord(item.id, snap.data);
+      if (
+        current?.status !== "pending" ||
+        current.dateKey !== clock.dateKey ||
+        (current.nextAttemptAt && current.nextAttemptAt > clock.nowIso)
+      ) {
+        return { action: "skip" };
+      }
+
+      if (current.eventType === "tidak_hadir" && current.studentId && absentCtx && absentDocsMap) {
+        const studentDoc = absentDocsMap.get(`students/${current.studentId}`);
+        const entryDoc = absentDocsMap.get(
+          `attendanceDays/${clock.dateKey}/entries/${current.studentId}`,
+        );
+        const stillAbsent = isStudentStillAbsentInContext(
+          absentCtx,
+          studentDoc?.exists ? (studentDoc.data as Partial<StudentRecord>) : null,
+          entryDoc?.exists ? (entryDoc.data as Partial<AttendanceEntryRecord>) : null,
+          current.studentId,
+        );
+        if (!stillAbsent) {
+          tx.update(path, {
+            status: "cancelled",
+            nextAttemptAt: null,
+            lastError: STUDENT_NO_LONGER_ABSENT_MESSAGE,
+            updatedAt: clock.nowIso,
+          });
+          return { action: "cancelled" };
+        }
+      }
+
+      const attemptNumber = current.attempts + 1;
+      tx.update(path, {
+        status: "sending",
+        attempts: attemptNumber,
+        claimedAt: clock.nowIso,
+        nextAttemptAt: null,
+        updatedAt: clock.nowIso,
+      });
+
+      return {
+        action: "send",
+        item: {
+          ...current,
+          status: "sending",
+          attempts: attemptNumber,
+          claimedAt: clock.nowIso,
+          nextAttemptAt: null,
+          updatedAt: clock.nowIso,
+        },
+        attemptNumber,
+      };
+    });
+
+    if (claimResult.action === "skip") {
+      continue;
+    }
+
+    if (claimResult.action === "cancelled") {
+      summary.cancelled += 1;
+      continue;
+    }
+
     summary.processed += 1;
     const result = await sendFonnteMessage({
       apiToken: resolvedEnv.fonnteApiToken,
-      recipientPhone: item.recipientPhone,
-      messageBody: item.messageBody,
+      recipientPhone: claimResult.item.recipientPhone,
+      messageBody: claimResult.item.messageBody,
       fetchFn: options.fetchFn,
     });
 
-    const nextAttempt = item.attempts + 1;
+    // Any Firestore write failure below propagates immediately so the run stops
+    // and leaves the claimed row in "sending" (never automatically resent).
     if (result.ok) {
-      await options.firestore.patchDocument(`waOutbox/${item.id}`, {
+      await options.firestore.patchDocument(path, {
         status: "sent",
         sentAt: clock.nowIso,
         providerMessageId: result.providerMessageId,
-        attempts: nextAttempt,
         nextAttemptAt: null,
         lastError: null,
         updatedAt: clock.nowIso,
@@ -1664,24 +2172,35 @@ export async function dispatchPendingWaOutbox(options: {
       continue;
     }
 
-    const candidateRetryIso = result.retryable ? computeWaNextRetryIso(now, nextAttempt) : null;
+    if (result.uncertain) {
+      await options.firestore.patchDocument(path, {
+        status: "uncertain",
+        nextAttemptAt: null,
+        lastError: toStaffFacingProviderError(result.error),
+        updatedAt: clock.nowIso,
+      });
+      summary.uncertain += 1;
+      continue;
+    }
+
+    const candidateRetryIso = result.retryable
+      ? computeWaNextRetryIso(now, claimResult.attemptNumber)
+      : null;
     const canRetrySameDay =
       candidateRetryIso !== null &&
       formatSchoolDateKey(new Date(candidateRetryIso), settings.timezone) === clock.dateKey;
 
     if (canRetrySameDay && candidateRetryIso) {
-      await options.firestore.patchDocument(`waOutbox/${item.id}`, {
+      await options.firestore.patchDocument(path, {
         status: "pending",
-        attempts: nextAttempt,
         nextAttemptAt: candidateRetryIso,
         lastError: result.error,
         updatedAt: clock.nowIso,
       });
       summary.retried += 1;
     } else {
-      await options.firestore.patchDocument(`waOutbox/${item.id}`, {
+      await options.firestore.patchDocument(path, {
         status: "failed",
-        attempts: nextAttempt,
         nextAttemptAt: null,
         lastError: result.error,
         updatedAt: clock.nowIso,

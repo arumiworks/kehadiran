@@ -1126,4 +1126,256 @@ describe("WhatsApp integration (ADP-P7)", () => {
       waArrivalFloorPercent: 65,
     });
   });
+
+  it("cancels pending tidak_hadir notice on arrival, correction to present/late, and approved leave without parentWhatsapp (PR 2B)", async () => {
+    seedBaseSchool({ waEnabled: true, waDelayMinutes: 60, waArrivalFloorPercent: 50 });
+    const seedPendingAbsent = (studentId: string, name: string) => {
+      putDoc(`waOutbox/tidak_hadir__${studentId}__${DATE_KEY}`, {
+        id: `tidak_hadir__${studentId}__${DATE_KEY}`,
+        idempotencyKey: `tidak_hadir:${studentId}:${DATE_KEY}`,
+        studentId,
+        studentName: name,
+        className: "7A",
+        dateKey: DATE_KEY,
+        eventType: "tidak_hadir",
+        sourceType: "auto_alfa",
+        sourceId: DATE_KEY,
+        recipientPhone: "6281234567890",
+        messageBody: `Ananda ${name} belum hadir.`,
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: "2026-08-18T03:00:00.000Z",
+        sentAt: null,
+        providerMessageId: null,
+        lastError: null,
+        createdAt: "2026-08-18T03:00:00.000Z",
+        updatedAt: "2026-08-18T03:00:00.000Z",
+      });
+    };
+
+    const adminHeaders = await makeStaffAuthHeaders({
+      uid: "staff-admin-rina",
+      name: "Rina Kusuma, S.Pd.",
+      username: "admin.rina",
+      roles: ["admin"],
+    });
+
+    // 1. Arrival scan cancels pending tidak_hadir for Aisyah
+    seedPendingAbsent("stu-aisyah", "Aisyah Putri Ramadhani");
+    const scanRes = await app.request(
+      `${ORIGIN}/api/attendance/scans`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({ nisn: "0091234561" }),
+      },
+      env,
+    );
+    expect(scanRes.status).toBe(201);
+    expect(readDoc(`waOutbox/tidak_hadir__stu-aisyah__${DATE_KEY}`)).toMatchObject({
+      status: "cancelled",
+      nextAttemptAt: null,
+    });
+
+    // 2. Correction to present cancels pending tidak_hadir for Bima
+    seedPendingAbsent("stu-bima", "Bima Prasetyo");
+    putDoc(`attendanceDays/${DATE_KEY}/entries/stu-bima`, {
+      id: "stu-bima",
+      dateKey: DATE_KEY,
+      studentId: "stu-bima",
+      nisn: "0091234562",
+      studentName: "Bima Prasetyo",
+      classId: "2026-2027_7a",
+      className: "7A",
+      academicYear: "2026/2027",
+      status: "absent",
+      arrivalTime: null,
+      lateThresholdTime: "07:00",
+      source: "auto_alfa",
+      reason: "Otomatis Alfa",
+      recordedAt: "2026-08-18T02:05:00.000Z",
+      recordedBy: "system",
+      recordedByName: "Sistem otomatis",
+      updatedAt: "2026-08-18T02:05:00.000Z",
+      updatedBy: "system",
+    });
+    const correctRes = await app.request(
+      `${ORIGIN}/api/attendance/${DATE_KEY}/stu-bima`,
+      {
+        method: "PATCH",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          status: "present",
+          reasonCode: "kesalahan_scan",
+          reasonNote: "Siswa hadir sejak pagi",
+        }),
+      },
+      env,
+    );
+    expect(correctRes.status).toBe(200);
+    expect(readDoc(`waOutbox/tidak_hadir__stu-bima__${DATE_KEY}`)).toMatchObject({
+      status: "cancelled",
+      nextAttemptAt: null,
+    });
+
+    // 3. Approved leave cancels pending tidak_hadir for Citra even though Citra has parentWhatsapp = null
+    seedPendingAbsent("stu-citra", "Citra Lestari");
+    const leaveRes = await app.request(
+      `${ORIGIN}/api/leaves`,
+      {
+        method: "POST",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          studentId: "stu-citra",
+          type: "sakit",
+          startDate: DATE_KEY,
+          endDate: DATE_KEY,
+          description: "Sakit demam",
+          initialStatus: "approved",
+        }),
+      },
+      env,
+    );
+    expect(leaveRes.status).toBe(201);
+    expect(readDoc(`waOutbox/tidak_hadir__stu-citra__${DATE_KEY}`)).toMatchObject({
+      status: "cancelled",
+      nextAttemptAt: null,
+    });
+  });
+
+  it("completes full */5 cron tick with 30 students (10 absent), prior-day expiry, and dispatch under 50 external fetch calls (PR 2B / K9)", async () => {
+    seedBaseSchool({ waEnabled: true, waDelayMinutes: 60, waArrivalFloorPercent: 50 });
+    putDoc("waTemplates/tidak_hadir", {
+      eventType: "tidak_hadir",
+      enabled: true,
+      body: "Ananda {nama} ({kelas}) belum hadir di {sekolah} pada {tanggal}.",
+      updatedBy: "staff-admin-rina",
+      updatedByName: "Rina Kusuma, S.Pd.",
+      updatedAt: "2026-08-01T00:00:00.000Z",
+    });
+
+    // Remove the 3 base students and seed 30 students: 20 arrived, 10 absent with phone numbers.
+    for (const id of ["stu-aisyah", "stu-bima", "stu-citra"]) {
+      docs.delete(`students/${id}`);
+    }
+    putDoc(`attendanceDays/${DATE_KEY}`, { dateKey: DATE_KEY });
+    for (let i = 1; i <= 30; i += 1) {
+      const padded = String(i).padStart(2, "0");
+      const id = `stu-${padded}`;
+      const nisn = `00912345${padded}`;
+      seedStudent({
+        id,
+        nisn,
+        nis: `20${padded}`,
+        name: `Siswa Uji ${padded}`,
+        gender: i % 2 === 0 ? "P" : "L",
+        parentWhatsapp: `6281234567${padded}`,
+      });
+      if (i <= 20) {
+        putDoc(`attendanceDays/${DATE_KEY}/entries/${id}`, {
+          id,
+          dateKey: DATE_KEY,
+          studentId: id,
+          nisn,
+          studentName: `Siswa Uji ${padded}`,
+          classId: "2026-2027_7a",
+          className: "7A",
+          academicYear: "2026/2027",
+          status: "present",
+          arrivalTime: "06:50",
+          lateThresholdTime: "07:00",
+          source: "qr_scan",
+          reason: null,
+          recordedAt: "2026-08-17T23:50:00.000Z",
+          recordedBy: "staff-piket-budi",
+          recordedByName: "Budi Santoso, S.Pd.",
+          updatedAt: "2026-08-17T23:50:00.000Z",
+          updatedBy: "staff-piket-budi",
+        });
+      }
+    }
+
+    // Add 2 prior-day pending items that must expire in one batch without calling Fonnte.
+    for (const oldId of ["old-a", "old-b"]) {
+      putDoc(`waOutbox/${oldId}`, {
+        id: oldId,
+        idempotencyKey: `scan_masuk:${oldId}:2026-08-17`,
+        studentId: "stu-01",
+        studentName: "Siswa Uji 01",
+        className: "7A",
+        dateKey: "2026-08-17",
+        eventType: "scan_masuk",
+        sourceType: "qr_scan",
+        sourceId: oldId,
+        recipientPhone: "628123456701",
+        messageBody: "Pesan kemarin.",
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: "2026-08-17T01:00:00.000Z",
+        sentAt: null,
+        providerMessageId: null,
+        lastError: null,
+        createdAt: "2026-08-17T01:00:00.000Z",
+        updatedAt: "2026-08-17T01:00:00.000Z",
+      });
+    }
+
+    firestoreCalls = [];
+    fonnteCalls = [];
+    const scheduledMs = Date.parse("2026-08-18T03:30:00.000Z"); // 10:30 WIB
+    vi.setSystemTime(new Date(scheduledMs));
+    await scheduled(
+      makeScheduledController(ARRIVAL_CLOSE_CRON_UTC, scheduledMs),
+      env,
+      {} as ExecutionContext,
+    );
+
+    const totalExternalCalls = firestoreCalls.length + fonnteCalls.length + 1; // +1 for cold OAuth
+    console.info(
+      `[PR2B-measured] full */5 cron tick (30 students, 10 auto_alfa, 2 expired, 2 sent): firestore=${firestoreCalls.length}, fonnte=${fonnteCalls.length}, totalWithOAuth=${totalExternalCalls}`,
+    );
+    expect(totalExternalCalls).toBeLessThanOrEqual(50);
+    expect(fonnteCalls).toHaveLength(2);
+    expect(readDoc("waOutbox/old-a")).toMatchObject({ status: "failed" });
+    expect(readDoc("waOutbox/old-b")).toMatchObject({ status: "failed" });
+    const absentSent = listOutboxDocs().filter(
+      (item) => item.eventType === "tidak_hadir" && item.status === "sent",
+    );
+    expect(absentSent).toHaveLength(2);
+  });
+
+  it("sends zero Fonnte messages after a same-day restore disables WA and cancels pending/sending outbox rows (PR 2B)", async () => {
+    seedBaseSchool({ waEnabled: false });
+    putDoc(`waOutbox/tidak_hadir__stu-bima__${DATE_KEY}`, {
+      id: `tidak_hadir__stu-bima__${DATE_KEY}`,
+      idempotencyKey: `tidak_hadir:stu-bima:${DATE_KEY}`,
+      studentId: "stu-bima",
+      studentName: "Bima Prasetyo",
+      className: "7A",
+      dateKey: DATE_KEY,
+      eventType: "tidak_hadir",
+      sourceType: "auto_alfa",
+      sourceId: DATE_KEY,
+      recipientPhone: "6281234567891",
+      messageBody: "Dibatalkan setelah pemulihan.",
+      status: "cancelled",
+      attempts: 0,
+      nextAttemptAt: null,
+      sentAt: null,
+      providerMessageId: null,
+      lastError: "Dibatalkan otomatis setelah pemulihan cadangan.",
+      createdAt: "2026-08-18T03:00:00.000Z",
+      updatedAt: "2026-08-18T03:10:00.000Z",
+    });
+
+    fonnteCalls = [];
+    const scheduledMs = Date.parse("2026-08-18T03:30:00.000Z");
+    vi.setSystemTime(new Date(scheduledMs));
+    await scheduled(
+      makeScheduledController(ARRIVAL_CLOSE_CRON_UTC, scheduledMs),
+      env,
+      {} as ExecutionContext,
+    );
+    expect(fonnteCalls).toHaveLength(0);
+  });
 });

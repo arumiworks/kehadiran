@@ -29,6 +29,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
+  HelpCircle,
+  Loader2,
   type LucideIcon,
   MinusCircle,
   RefreshCw,
@@ -77,8 +79,10 @@ const PREVIEW_STATUS_BY_EVENT: Record<WaEventType, string> = {
 
 const OUTBOX_STATUS_META: Record<WaOutboxStatus, { icon: LucideIcon; className: string }> = {
   pending: { icon: Clock, className: "text-status-late" },
+  sending: { icon: Loader2, className: "text-status-late" },
   sent: { icon: CheckCircle2, className: "text-status-present" },
   failed: { icon: AlertCircle, className: "text-status-reject" },
+  uncertain: { icon: HelpCircle, className: "text-status-late" },
   cancelled: { icon: MinusCircle, className: "text-status-unrecorded" },
 };
 
@@ -312,11 +316,12 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
   // Outbox filters & pagination
   const [statusFilter, setStatusFilter] = useState<WaOutboxStatus | "all">("all");
   const [eventFilter, setEventFilter] = useState<WaEventType | "all">("all");
-  const [dateFilter, setDateFilter] = useState("");
+  const [dateFilter, setDateFilter] = useState(todayDateKey);
   const [cursorStack, setCursorStack] = useState<string[]>([]);
   const [pendingActionId, setPendingActionId] = useState<string | null>(null);
 
   const currentCursor = cursorStack[cursorStack.length - 1];
+  const effectiveDateFilter = dateFilter || todayDateKey;
 
   const settingsQuery = useQuery({
     queryKey: ["admin", "wa", "settings"],
@@ -336,7 +341,7 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
       {
         status: statusFilter,
         eventType: eventFilter,
-        dateKey: dateFilter,
+        dateKey: effectiveDateFilter,
         cursor: currentCursor ?? null,
       },
     ],
@@ -344,7 +349,7 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
       fetchWaOutbox({
         ...(statusFilter !== "all" ? { status: statusFilter } : {}),
         ...(eventFilter !== "all" ? { eventType: eventFilter } : {}),
-        ...(dateFilter ? { dateKey: dateFilter } : {}),
+        dateKey: effectiveDateFilter,
         ...(currentCursor ? { cursor: currentCursor } : {}),
         limit: String(OUTBOX_PAGE_SIZE),
       }),
@@ -388,9 +393,13 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
       setPendingActionId(id);
       return retryWaOutboxRequest(id);
     },
-    onSuccess: async () => {
+    onSuccess: async (item) => {
       await queryClient.invalidateQueries({ queryKey: ["admin", "wa", "outbox"] });
-      toast.success("Pesan sudah dijadwalkan untuk dikirim ulang.");
+      if (item.status === "cancelled") {
+        toast.success("Pesan dibatalkan karena siswa tidak lagi berstatus Alfa.");
+      } else {
+        toast.success("Pesan sudah dijadwalkan untuk dikirim ulang.");
+      }
     },
     onError: (error) => {
       toast.error(error.message);
@@ -489,7 +498,7 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
   function resetOutboxFilters() {
     setStatusFilter("all");
     setEventFilter("all");
-    setDateFilter("");
+    setDateFilter(todayDateKey);
     setCursorStack([]);
   }
 
@@ -506,11 +515,14 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
   const nextCursor = outboxQuery.data?.nextCursor ?? null;
   const counts = outboxQuery.data?.counts ?? {
     pending: 0,
+    sending: 0,
     sent: 0,
     failed: 0,
+    uncertain: 0,
     cancelled: 0,
   };
-  const hasOutboxFilters = statusFilter !== "all" || eventFilter !== "all" || Boolean(dateFilter);
+  const hasOutboxFilters =
+    statusFilter !== "all" || eventFilter !== "all" || effectiveDateFilter !== todayDateKey;
 
   return (
     <div className="space-y-10">
@@ -790,7 +802,7 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
             }}
           >
             <option value="all">Semua</option>
-            {WA_OUTBOX_STATUSES.map((status) => (
+            {WA_OUTBOX_STATUSES.filter((status) => status !== "sending").map((status) => (
               <option key={status} value={status}>
                 {WA_OUTBOX_STATUS_LABELS[status]}
               </option>
@@ -840,6 +852,9 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
             <li>Menunggu: {counts.pending}</li>
             <li>Terkirim: {counts.sent}</li>
             <li>Gagal: {counts.failed}</li>
+            {(counts.uncertain ?? 0) + (counts.sending ?? 0) > 0 ? (
+              <li>Belum pasti: {(counts.uncertain ?? 0) + (counts.sending ?? 0)}</li>
+            ) : null}
             <li>Dibatalkan: {counts.cancelled}</li>
           </ul>
         ) : null}
@@ -876,6 +891,8 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
                   const errorText = item.lastError ? sanitizeStaffMessage(item.lastError) : null;
                   const showRetry = canRetryRow(item);
                   const showCancel = canCancelRow(item);
+                  const displayStatus: WaOutboxStatus =
+                    item.status === "sending" ? "uncertain" : item.status;
 
                   return (
                     <li key={item.id} className="space-y-2 py-4">
@@ -887,7 +904,7 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
                           ) : null}
                         </div>
                         <span className="type-help shrink-0 text-foreground">
-                          <OutboxStatusLabel status={item.status} />
+                          <OutboxStatusLabel status={displayStatus} />
                         </span>
                       </div>
                       <p className="type-body text-foreground">{WA_EVENT_LABELS[item.eventType]}</p>
@@ -960,6 +977,8 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
                       const errorText = item.lastError ? sanitizeStaffMessage(item.lastError) : "-";
                       const showRetry = canRetryRow(item);
                       const showCancel = canCancelRow(item);
+                      const displayStatus: WaOutboxStatus =
+                        item.status === "sending" ? "uncertain" : item.status;
 
                       return (
                         <TableRow key={item.id}>
@@ -975,7 +994,7 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
                             {maskWhatsappPhone(item.recipientPhone)}
                           </TableCell>
                           <TableCell>
-                            <OutboxStatusLabel status={item.status} />
+                            <OutboxStatusLabel status={displayStatus} />
                           </TableCell>
                           <TableCell className="text-right">{item.attempts}</TableCell>
                           <TableCell className="whitespace-nowrap">

@@ -59,7 +59,7 @@ import {
   loadStudentsForAcademicYear,
 } from "./student-store.ts";
 import { hydrateStudentRecord } from "./students.ts";
-import { enqueueArrivalWaNotice } from "./whatsapp-store.ts";
+import { cancelPendingAbsentWaNotice, enqueueArrivalWaNotice } from "./whatsapp-store.ts";
 
 const MAX_BATCH_TX_ATTEMPTS = 4;
 
@@ -665,12 +665,29 @@ async function processSingleBatchItem(params: {
         txResult.result.outcome === "recorded" &&
         txResult.student
       ) {
+        const entry = txResult.result.entry;
+        if (entry.status === "present" || entry.status === "late") {
+          try {
+            await cancelPendingAbsentWaNotice({
+              firestore,
+              studentId: entry.studentId,
+              dateKey: entry.dateKey,
+              reason: "Dibatalkan otomatis karena siswa tercatat hadir.",
+              now: new Date(serverNowMs),
+            });
+          } catch (error) {
+            console.error(
+              "Gagal membatalkan notifikasi tidak hadir setelah kedatangan batch.",
+              error instanceof Error ? error.message : "unknown",
+            );
+          }
+        }
         try {
           await enqueueArrivalWaNotice({
             firestore,
             settings,
             student: txResult.student,
-            entry: txResult.result.entry,
+            entry,
             now: new Date(serverNowMs),
           });
         } catch (error) {
@@ -761,6 +778,7 @@ export async function recordAttendanceBatch(
         dateKey: serverClock.dateKey,
         pendingCount: params.pendingCountAfterBatch ?? 0,
         clockOffsetMs: firstOffset ?? 0,
+        state: "open",
       },
       now: new Date(serverNowMs),
     });

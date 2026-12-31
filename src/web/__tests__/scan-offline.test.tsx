@@ -84,6 +84,11 @@ const BASE_ROSTER: AttendanceRosterResponse = {
 };
 
 let batchRequests: BatchScanRequest[];
+let capturedHeartbeats: Array<{
+  body: Record<string, unknown>;
+  keepalive: boolean;
+  csrfHeader: string | null;
+}>;
 let rosterHandler: () => Promise<Response>;
 let todayHandler: () => Promise<Response>;
 let batchHandler: (body: BatchScanRequest) => Promise<Response>;
@@ -126,6 +131,7 @@ beforeEach(() => {
   resetScanOfflineMemoryStoreForTests();
   detectMock.mockReset().mockResolvedValue([]);
   batchRequests = [];
+  capturedHeartbeats = [];
 
   rosterHandler = async () => Response.json(structuredClone(BASE_ROSTER));
   todayHandler = async () => Response.json(structuredClone(BASE_TODAY));
@@ -227,6 +233,11 @@ beforeEach(() => {
       return batchHandler(parsed);
     }
     if (path === "/api/attendance/sync-heartbeat" && method === "POST") {
+      capturedHeartbeats.push({
+        body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>,
+        keepalive: Boolean(init?.keepalive),
+        csrfHeader: (init?.headers as Record<string, string> | undefined)?.["x-csrf-token"] ?? null,
+      });
       return Response.json({
         id: "staff-duty_teacher_device",
         lastSyncAt: "2026-07-14T23:54:05.000Z",
@@ -670,5 +681,23 @@ describe("Local-first /scan queue and sync UI (ABS-28)", () => {
     expect(screen.getByRole("button", { name: "Mulai kamera" })).toHaveProperty("disabled", true);
     expect(await listQueueItems()).toHaveLength(0);
     expectCleanDom();
+  });
+
+  it("sends open heartbeat on /scan load and closed keepalive heartbeat with CSRF header on hide/pagehide (PR 2B)", async () => {
+    await openScanPage();
+    await waitFor(() => {
+      expect(capturedHeartbeats.some((item) => item.body.state === "open")).toBe(true);
+    });
+
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("pagehide"));
+
+    await waitFor(() => {
+      const closed = capturedHeartbeats.filter((item) => item.body.state === "closed");
+      expect(closed.length).toBeGreaterThanOrEqual(2);
+      expect(closed[0]?.keepalive).toBe(true);
+      expect(closed[0]?.csrfHeader).toBe("test-token");
+    });
   });
 });

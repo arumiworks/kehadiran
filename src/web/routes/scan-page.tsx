@@ -21,6 +21,7 @@ import {
   type BatchScanItemResult,
   computeCorrectedDate,
   rosterArrivalIsAlreadyFinal,
+  SYNC_HEARTBEAT_INTERVAL_MS,
 } from "@shared/scan-offline";
 import { evaluateScanWindow, formatTimeDot } from "@shared/schedule";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -53,7 +54,12 @@ import {
   resolveScanTone,
   writeScanSoundEnabled,
 } from "@/lib/scan-sound";
-import { fetchAttendanceRoster, flushScanQueue, type ScanSyncStatus } from "@/lib/scan-sync";
+import {
+  fetchAttendanceRoster,
+  flushScanQueue,
+  type ScanSyncStatus,
+  sendSyncHeartbeat,
+} from "@/lib/scan-sync";
 import { createNisnCooldownTracker, parseScannedQrPayload } from "@/lib/scanner";
 import { CameraScannerPanel } from "./scan/camera-scanner-panel";
 import { ManualAttendanceForm } from "./scan/manual-attendance-form";
@@ -561,6 +567,63 @@ export function ScanPage({ session }: { session: MePayload }) {
       clearInterval(intervalId);
     };
   }, [triggerFlush]);
+
+  const clockOffsetMsRef = useRef(0);
+  clockOffsetMsRef.current = activeRoster?.clockOffsetMs ?? 0;
+
+  useEffect(() => {
+    if (!effectiveDateKey) {
+      return;
+    }
+    const emitHeartbeat = (state: "open" | "closed", keepalive = false) => {
+      void sendSyncHeartbeat({
+        dateKey: effectiveDateKey,
+        pendingCount: staffPendingCountRef.current,
+        clockOffsetMs: clockOffsetMsRef.current,
+        state,
+        keepalive,
+      });
+    };
+
+    emitHeartbeat("open");
+
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "hidden") {
+        return;
+      }
+      emitHeartbeat("open");
+    }, SYNC_HEARTBEAT_INTERVAL_MS);
+
+    const handleOnline = () => {
+      if (document.visibilityState !== "hidden") {
+        emitHeartbeat("open");
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        emitHeartbeat("closed", true);
+      } else {
+        emitHeartbeat("open");
+      }
+    };
+
+    const handlePageHide = () => {
+      emitHeartbeat("closed", true);
+    };
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("pagehide", handlePageHide);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("pagehide", handlePageHide);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      emitHeartbeat("closed", true);
+    };
+  }, [effectiveDateKey]);
 
   useEffect(() => {
     if (staffPendingCount === 0) {

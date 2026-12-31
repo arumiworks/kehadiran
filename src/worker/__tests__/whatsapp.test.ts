@@ -193,7 +193,7 @@ describe("Fonnte client (ADP-P7)", () => {
     }
   });
 
-  it("classifies timeout/abort errors as retryable without exposing secrets", async () => {
+  it("classifies timeout/abort errors as uncertain and non-retryable without exposing secrets", async () => {
     const abortErr = new DOMException("The operation was aborted", "TimeoutError");
     const result = await sendFonnteMessage({
       apiToken: TEST_TOKEN,
@@ -206,8 +206,9 @@ describe("Fonnte client (ADP-P7)", () => {
 
     expect(result).toEqual({
       ok: false,
-      error: "Batas waktu tunggu layanan WhatsApp habis.",
-      retryable: true,
+      error: "Batas waktu tunggu layanan WhatsApp habis. Status pengiriman belum pasti.",
+      retryable: false,
+      uncertain: true,
     });
   });
 
@@ -254,6 +255,8 @@ describe("WhatsApp routes, enqueue helpers, absent-notice guards & dispatcher (A
   let consoleLogSpy: ReturnType<typeof vi.spyOn>;
   let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
   let firestoreRequestCount: number;
+  let recordedQueries: StructuredQuery[];
+  let failOutboxResultPatch: boolean;
 
   function putDoc(path: string, data: Record<string, unknown>): void {
     docs.set(path, { fields: encodeFirestoreFields(data) });
@@ -400,6 +403,8 @@ describe("WhatsApp routes, enqueue helpers, absent-notice guards & dispatcher (A
     docs = new Map();
     fonnteRequests = [];
     firestoreRequestCount = 0;
+    recordedQueries = [];
+    failOutboxResultPatch = false;
     fonnteHandler = () =>
       new Response(JSON.stringify({ status: true, id: ["fn-msg-1"] }), { status: 200 });
 
@@ -530,6 +535,27 @@ describe("WhatsApp routes, enqueue helpers, absent-notice guards & dispatcher (A
           if (decodedPath.endsWith(":rollback")) {
             return new Response("{}", { status: 200 });
           }
+          if (decodedPath.endsWith(":batchGet")) {
+            const body = JSON.parse(String(init?.body ?? "{}")) as { documents?: string[] };
+            const results = (body.documents ?? []).map((fullName) => {
+              const rel = fullName.slice(dbPrefix.length);
+              const existing = docs.get(rel);
+              if (existing) {
+                return {
+                  found: {
+                    name: fullName,
+                    fields: existing.fields,
+                    updateTime: FIXED_AFTER_DELAY.toISOString(),
+                  },
+                };
+              }
+              return { missing: fullName };
+            });
+            return new Response(JSON.stringify(results), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
           if (decodedPath.endsWith(":commit")) {
             const body = JSON.parse(String(init?.body ?? "{}")) as { writes: FirestoreWrite[] };
             for (const write of body.writes ?? []) {
@@ -578,6 +604,7 @@ describe("WhatsApp routes, enqueue helpers, absent-notice guards & dispatcher (A
             const { structuredQuery } = JSON.parse(String(init?.body ?? "{}")) as {
               structuredQuery: StructuredQuery;
             };
+            recordedQueries.push(structuredQuery);
             const collectionId = structuredQuery.from[0]?.collectionId ?? "";
             const prefix = parentRel ? `${parentRel}/${collectionId}/` : `${collectionId}/`;
             const results: Array<{
@@ -622,6 +649,11 @@ describe("WhatsApp routes, enqueue helpers, absent-notice guards & dispatcher (A
           }
 
           if (method === "PATCH") {
+            if (failOutboxResultPatch && relPath.startsWith("waOutbox/")) {
+              return new Response(JSON.stringify({ error: { status: "INTERNAL" } }), {
+                status: 500,
+              });
+            }
             const exists = docs.has(relPath);
             const currentExistsParam = url.searchParams.get("currentDocument.exists");
             if (currentExistsParam === "false" && exists) {
@@ -954,6 +986,12 @@ describe("WhatsApp routes, enqueue helpers, absent-notice guards & dispatcher (A
         dateKey: "2026-08-19",
         createdAt: "2026-08-19T01:02:00.000Z",
       });
+      seedStudent({
+        id: "stu-1",
+        nisn: "0099999991",
+        name: "Aisyah Putri",
+        parentWhatsapp: "6281234567890",
+      });
       seedOutboxItem({
         id: "ob-3",
         status: "failed",
@@ -980,7 +1018,15 @@ describe("WhatsApp routes, enqueue helpers, absent-notice guards & dispatcher (A
       );
       expect(page1Res.status).toBe(200);
       const page1 = (await page1Res.json()) as WaOutboxListResponse;
-      expect(page1.counts).toEqual({ pending: 1, sent: 1, failed: 1, cancelled: 0 });
+      expect(page1.counts).toEqual({
+        pending: 1,
+        sending: 0,
+        sent: 1,
+        failed: 1,
+        uncertain: 0,
+        cancelled: 0,
+      });
+      expect(page1.dateKey).toBe("2026-08-19");
       expect(page1.totalCount).toBe(3);
       expect(page1.items.map((i) => i.id)).toEqual(["ob-1", "ob-2"]);
       expect(page1.nextCursor).toBeTruthy();
@@ -1491,7 +1537,7 @@ describe("WhatsApp routes, enqueue helpers, absent-notice guards & dispatcher (A
       });
     });
 
-    it("caps sending at 30 items per tick and expires prior-day pending items without calling Fonnte", async () => {
+    it("caps sending at WA_OUTBOX_MAX_PER_TICK items per tick and expires prior-day pending items without calling Fonnte", async () => {
       seedOutboxItem({ id: "old-1", dateKey: "2026-08-18", createdAt: "2026-08-18T00:00:00.000Z" });
       for (let i = 0; i < WA_OUTBOX_MAX_PER_TICK + 5; i += 1) {
         const padded = String(i).padStart(2, "0");
@@ -1512,6 +1558,8 @@ describe("WhatsApp routes, enqueue helpers, absent-notice guards & dispatcher (A
         sent: WA_OUTBOX_MAX_PER_TICK,
         retried: 0,
         failed: 0,
+        uncertain: 0,
+        cancelled: 0,
         expired: 1,
       });
       expect(fonnteRequests).toHaveLength(WA_OUTBOX_MAX_PER_TICK);
@@ -1520,7 +1568,9 @@ describe("WhatsApp routes, enqueue helpers, absent-notice guards & dispatcher (A
         "Melewati batas hari kejadian.",
       );
       expect(readDoc<WaOutboxRecord>("waOutbox/today-00")?.status).toBe("sent");
-      expect(readDoc<WaOutboxRecord>("waOutbox/today-34")?.status).toBe("pending");
+      expect(readDoc<WaOutboxRecord>(`waOutbox/today-0${WA_OUTBOX_MAX_PER_TICK + 4}`)?.status).toBe(
+        "pending",
+      );
     });
 
     it("applies 2m -> 10m retry backoff, marks failed on attempt 3, and fails cross-midnight retries", async () => {
@@ -1584,12 +1634,291 @@ describe("WhatsApp routes, enqueue helpers, absent-notice guards & dispatcher (A
         sent: 0,
         retried: 0,
         failed: 0,
+        uncertain: 0,
+        cancelled: 0,
         expired: 0,
         skippedReason: "missing_token",
       });
       expect(consoleWarnSpy).toHaveBeenCalledTimes(1);
       expect(fonnteRequests).toHaveLength(0);
       expectNoConsoleSecretLeak();
+    });
+  });
+
+  describe("PR 2B safety guarantees", () => {
+    beforeEach(() => {
+      putDoc("settings/school", {
+        ...DEFAULT_SCHOOL_SETTINGS,
+        schoolName: "SMP Negeri 1 Dawe Kudus",
+        academicYear: "2026/2027",
+        activeSchoolYearId: "2026-2027",
+        waEnabled: true,
+        waDelayMinutes: 60,
+        waArrivalFloorPercent: 50,
+      });
+      putDoc("waTemplates/tidak_hadir", {
+        ...DEFAULT_WA_TEMPLATES.tidak_hadir,
+        eventType: "tidak_hadir",
+        enabled: true,
+        updatedBy: "staff-admin",
+        updatedByName: "Admin",
+        updatedAt: "2026-08-01T00:00:00.000Z",
+      });
+    });
+
+    it("holds absent notices when an open scanner session is stale (>10m) and ignores closed/fresh/legacy-synced sessions", async () => {
+      const s1 = seedStudent({
+        id: "stu-1",
+        nisn: "001",
+        name: "Aisyah",
+        parentWhatsapp: "6281111111111",
+      });
+      seedStudent({ id: "stu-2", nisn: "002", name: "Bima", parentWhatsapp: "6281111111112" });
+      seedArrival(s1);
+      putDoc("staff/staff-piket-1", { uid: "staff-piket-1", name: "Budi Santoso, S.Pd." });
+
+      // Closed stale session + fresh open session + legacy session with no state and pendingCount=0 -> allow
+      putDoc("syncSessions/closed-old", {
+        uid: "staff-old",
+        staffName: "Staf Lama",
+        dateKey: "2026-08-19",
+        pendingCount: 0,
+        state: "closed",
+        lastSyncAt: new Date(FIXED_AFTER_DELAY.getTime() - 20 * 60_000).toISOString(),
+      });
+      putDoc("syncSessions/fresh-open", {
+        uid: "staff-fresh",
+        staffName: "Siti Rahma",
+        dateKey: "2026-08-19",
+        pendingCount: 0,
+        state: "open",
+        lastSyncAt: new Date(FIXED_AFTER_DELAY.getTime() - 4 * 60_000).toISOString(),
+      });
+      putDoc("syncSessions/legacy-zero", {
+        uid: "staff-legacy",
+        dateKey: "2026-08-19",
+        pendingCount: 0,
+        lastSyncAt: new Date(FIXED_AFTER_DELAY.getTime() - 30 * 60_000).toISOString(),
+      });
+
+      const okRun = await evaluateAndQueueAbsentNotices({ firestore, now: FIXED_AFTER_DELAY });
+      expect(okRun.outcome).toBe("allow");
+      expect(okRun.holdCreated).toBe(false);
+
+      // Now add stale open session (11m old) with no staffName -> fallback lookup on staff/{uid}
+      docs.delete("waOutbox/tidak_hadir__stu-2__2026-08-19");
+      putDoc("syncSessions/stale-open", {
+        uid: "staff-piket-1",
+        dateKey: "2026-08-19",
+        pendingCount: 0,
+        state: "open",
+        lastSyncAt: new Date(FIXED_AFTER_DELAY.getTime() - 11 * 60_000).toISOString(),
+      });
+
+      const heldRun = await evaluateAndQueueAbsentNotices({ firestore, now: FIXED_AFTER_DELAY });
+      expect(heldRun).toEqual({
+        outcome: "held:offline_scanner",
+        holdCreated: true,
+        queuedCount: 0,
+      });
+      const hold = readDoc<WaHoldRecord>(`waHolds/${makeWaHoldDocId("2026-08-19")}`);
+      expect(hold?.reason).toBe("offline_scanner");
+      expect(hold?.offlineScanners).toEqual([
+        {
+          uid: "staff-piket-1",
+          staffName: "Budi Santoso, S.Pd.",
+          lastSyncAt: new Date(FIXED_AFTER_DELAY.getTime() - 11 * 60_000).toISOString(),
+        },
+      ]);
+    });
+
+    it("cancels queued tidak_hadir before send and on retry when student is no longer absent", async () => {
+      const sArrived = seedStudent({
+        id: "stu-arrived",
+        nisn: "003",
+        name: "Citra",
+        parentWhatsapp: "6281111111113",
+      });
+      seedArrival(sArrived);
+
+      const sLeave = seedStudent({
+        id: "stu-leave",
+        nisn: "004",
+        name: "Dimas",
+        parentWhatsapp: "6281111111114",
+      });
+      const leave: LeaveRequestRecord = {
+        id: "lv-dimas",
+        studentId: sLeave.id,
+        nisn: sLeave.nisn,
+        studentName: sLeave.name,
+        classId: sLeave.classId,
+        className: sLeave.className,
+        academicYear: sLeave.academicYear,
+        type: "sakit",
+        status: "approved",
+        startDate: "2026-08-19",
+        endDate: "2026-08-19",
+        groupId: null,
+        description: "Sakit",
+        attachments: [],
+        verifiedBy: null,
+        verifiedByName: null,
+        verifiedAt: null,
+        decisionNote: null,
+        createdBy: "staff-admin",
+        createdByName: "Admin",
+        createdAt: "2026-08-19T00:00:00.000Z",
+        updatedAt: "2026-08-19T00:00:00.000Z",
+        history: [],
+      };
+      putDoc("leaveRequests/lv-dimas", leave as unknown as Record<string, unknown>);
+
+      seedOutboxItem({
+        id: "tidak_hadir__stu-arrived__2026-08-19",
+        studentId: sArrived.id,
+        studentName: sArrived.name,
+        eventType: "tidak_hadir",
+        sourceType: "auto_alfa",
+        status: "pending",
+      });
+      seedOutboxItem({
+        id: "tidak_hadir__stu-leave__2026-08-19",
+        studentId: sLeave.id,
+        studentName: sLeave.name,
+        eventType: "tidak_hadir",
+        sourceType: "auto_alfa",
+        status: "failed",
+        attempts: 1,
+        nextAttemptAt: null,
+        lastError: "Gangguan sementara",
+      });
+
+      const dispatchSummary = await dispatchPendingWaOutbox({
+        firestore,
+        env,
+        now: FIXED_AFTER_DELAY,
+      });
+      expect(dispatchSummary.cancelled).toBe(1);
+      expect(dispatchSummary.sent).toBe(0);
+      expect(fonnteRequests).toHaveLength(0);
+      expect(readDoc<WaOutboxRecord>("waOutbox/tidak_hadir__stu-arrived__2026-08-19")?.status).toBe(
+        "cancelled",
+      );
+
+      // Retry endpoint also re-evaluates and cancels instead of re-queueing
+      const adminHeaders = await makeStaffHeaders({
+        uid: "staff-admin",
+        name: "Rina Kusuma, S.Pd.",
+        username: "admin.rina",
+        roles: ["admin"],
+      });
+      const retryRes = await testApp.request(
+        `${ORIGIN}/api/admin/wa/outbox/tidak_hadir__stu-leave__2026-08-19/retry`,
+        { method: "POST", headers: adminHeaders },
+        env,
+      );
+      expect(retryRes.status).toBe(200);
+      const retryPayload = (await retryRes.json()) as { item: WaOutboxRecord };
+      expect(retryPayload.item.status).toBe("cancelled");
+    });
+
+    it("stops on first post-send Firestore write failure, leaves item sending, and never resends it", async () => {
+      seedOutboxItem({
+        id: "write-fail-1",
+        createdAt: "2026-08-19T00:01:00.000Z",
+        recipientPhone: "6281111111111",
+      });
+      seedOutboxItem({
+        id: "write-fail-2",
+        createdAt: "2026-08-19T00:02:00.000Z",
+        recipientPhone: "6281111111112",
+      });
+
+      failOutboxResultPatch = true;
+      await expect(
+        dispatchPendingWaOutbox({ firestore, env, now: FIXED_AFTER_DELAY }),
+      ).rejects.toThrow();
+
+      // Item 1 was claimed and sent once, then patch failed; item 2 was never touched.
+      expect(fonnteRequests).toHaveLength(1);
+      expect(readDoc<WaOutboxRecord>("waOutbox/write-fail-1")).toMatchObject({
+        status: "sending",
+        attempts: 1,
+      });
+      expect(readDoc<WaOutboxRecord>("waOutbox/write-fail-1")?.claimedAt).toBeTruthy();
+      expect(readDoc<WaOutboxRecord>("waOutbox/write-fail-2")?.status).toBe("pending");
+
+      // Next tick with healthy Firestore sends ONLY item 2, never resending item 1.
+      failOutboxResultPatch = false;
+      const tick2 = await dispatchPendingWaOutbox({ firestore, env, now: FIXED_AFTER_DELAY });
+      expect(tick2.sent).toBe(1);
+      expect(fonnteRequests).toHaveLength(2);
+      expect(fonnteRequests[1]?.body.target).toBe("6281111111112");
+      expect(readDoc<WaOutboxRecord>("waOutbox/write-fail-1")?.status).toBe("sending");
+      expect(readDoc<WaOutboxRecord>("waOutbox/write-fail-2")?.status).toBe("sent");
+    });
+
+    it("marks timed-out Fonnte call as uncertain and never resends automatically", async () => {
+      fonnteHandler = () => {
+        throw new DOMException("Timed out", "TimeoutError");
+      };
+      seedOutboxItem({
+        id: "timeout-1",
+        createdAt: "2026-08-19T00:01:00.000Z",
+      });
+
+      const tick1 = await dispatchPendingWaOutbox({ firestore, env, now: FIXED_AFTER_DELAY });
+      expect(tick1.uncertain).toBe(1);
+      expect(tick1.retried).toBe(0);
+      expect(readDoc<WaOutboxRecord>("waOutbox/timeout-1")).toMatchObject({
+        status: "uncertain",
+        attempts: 1,
+        nextAttemptAt: null,
+      });
+      expect(fonnteRequests).toHaveLength(1);
+
+      const tick2 = await dispatchPendingWaOutbox({
+        firestore,
+        env,
+        now: new Date(FIXED_AFTER_DELAY.getTime() + 15 * 60_000),
+      });
+      expect(tick2.processed).toBe(0);
+      expect(fonnteRequests).toHaveLength(1);
+    });
+
+    it("queries Firestore strictly by dateKey (defaulting to school today) and includes sending when filtering uncertain", async () => {
+      const adminHeaders = await makeStaffHeaders({
+        uid: "staff-admin",
+        name: "Rina Kusuma, S.Pd.",
+        username: "admin.rina",
+        roles: ["admin"],
+      });
+      seedOutboxItem({ id: "ob-today-uncertain", dateKey: "2026-08-19", status: "uncertain" });
+      seedOutboxItem({ id: "ob-today-sending", dateKey: "2026-08-19", status: "sending" });
+      seedOutboxItem({ id: "ob-other-day", dateKey: "2026-08-18", status: "uncertain" });
+
+      recordedQueries = [];
+      const res = await testApp.request(
+        `${ORIGIN}/api/admin/wa/outbox?status=uncertain`,
+        { headers: adminHeaders },
+        env,
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as WaOutboxListResponse;
+      expect(body.dateKey).toBe("2026-08-19");
+      expect(body.items.map((item) => item.id).sort()).toEqual([
+        "ob-today-sending",
+        "ob-today-uncertain",
+      ]);
+      expect(body.counts).toMatchObject({ uncertain: 1, sending: 1 });
+      expect(recordedQueries[0]?.where).toEqual({
+        fieldFilter: {
+          field: { fieldPath: "dateKey" },
+          op: "EQUAL",
+          value: { stringValue: "2026-08-19" },
+        },
+      });
     });
   });
 });

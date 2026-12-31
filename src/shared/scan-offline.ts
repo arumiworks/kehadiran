@@ -27,6 +27,8 @@ export { MANUAL_REASON_CODES };
 export const ATTENDANCE_BATCH_MAX_ITEMS = 25;
 export const DEVICE_FUTURE_TOLERANCE_MS = 60_000;
 export const CLOCK_DRIFT_FLAG_THRESHOLD_MS = 120_000;
+export const SYNC_HEARTBEAT_INTERVAL_MS = 5 * 60_000;
+export const SYNC_SESSION_STALE_MS = 10 * 60_000;
 
 export const AttendanceRosterStudentSchema = z.object({
   id: z.string().min(1),
@@ -151,6 +153,7 @@ export const SyncHeartbeatInputSchema = z.object({
   dateKey: DateKeySchema,
   pendingCount: z.number().int().nonnegative().max(10_000),
   clockOffsetMs: z.number().finite(),
+  state: z.enum(["open", "closed"]).optional(),
 });
 export type SyncHeartbeatInput = z.infer<typeof SyncHeartbeatInputSchema>;
 
