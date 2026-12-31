@@ -6,6 +6,9 @@ import { sharedAliases } from "./config/aliases.ts";
 
 export default defineConfig({
   plugins: [tailwindcss(), react(), cloudflare()],
+  define: {
+    __APP_COMMIT__: JSON.stringify(process.env.GITHUB_SHA?.trim() || "dev"),
+  },
   resolve: {
     alias: sharedAliases,
   },

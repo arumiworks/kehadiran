@@ -7,6 +7,7 @@ import {
   BACKUP_STORAGE_UNAVAILABLE_MESSAGE,
   createScheduledBackup,
   resolveBackupStorage,
+  writeBackupLastRunStatus,
 } from "./backup-store.ts";
 import type { WorkerEnvInput } from "./env.ts";
 import { isRestoreInProgress } from "./restore-lock.ts";
@@ -27,30 +28,40 @@ export async function handleScheduledBackup(
 ): Promise<void> {
   const firestore = createWorkerFirestore(env);
   if (!firestore) {
-    console.error("Koneksi data sekolah belum siap. Tugas terjadwal dilewati.");
-    return;
+    const message = "Koneksi data sekolah belum siap. Tugas terjadwal dilewati.";
+    console.error(message);
+    throw new Error(message);
   }
 
   const now = new Date(controller.scheduledTime || Date.now());
 
   if (controller.cron === ARRIVAL_CLOSE_CRON_UTC) {
+    const failures: string[] = [];
+
     try {
       await runArrivalCloseFinalizer({ firestore, now });
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown";
       console.error("Finalisasi penutupan sesi masuk gagal diselesaikan.", message);
+      failures.push(`finalizer: ${message}`);
     }
     try {
       await evaluateAndQueueAbsentNotices({ firestore, now });
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown";
       console.error("Evaluasi notifikasi tidak hadir WhatsApp gagal diselesaikan.", message);
+      failures.push(`wa_absent_eval: ${message}`);
     }
     try {
       await dispatchPendingWaOutbox({ firestore, env, now });
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown";
       console.error("Pengiriman antrean WhatsApp gagal diselesaikan.", message);
+      failures.push(`wa_dispatch: ${message}`);
+    }
+
+    if (failures.length > 0) {
+      throw new Error(`Tugas 5 menit selesai dengan kegagalan: ${failures.join("; ")}`);
     }
     return;
   }
@@ -64,6 +75,7 @@ export async function handleScheduledBackup(
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown";
       console.error("Ringkasan kehadiran harian gagal diselesaikan.", message);
+      throw error;
     }
     return;
   }
@@ -71,7 +83,7 @@ export async function handleScheduledBackup(
   const storage = resolveBackupStorage(env);
   if (!storage) {
     console.error(BACKUP_STORAGE_UNAVAILABLE_MESSAGE);
-    return;
+    throw new Error(BACKUP_STORAGE_UNAVAILABLE_MESSAGE);
   }
 
   try {
@@ -85,5 +97,14 @@ export async function handleScheduledBackup(
   } catch (error) {
     const message = error instanceof Error ? error.message : "unknown";
     console.error("Cadangan bulanan gagal diselesaikan.", message);
+    await writeBackupLastRunStatus(storage, {
+      ranAt: now.toISOString(),
+      trigger: "scheduled",
+      status: "failed",
+      backupId: null,
+      reusedExisting: false,
+      error: message.slice(0, 240),
+    });
+    throw error;
   }
 }

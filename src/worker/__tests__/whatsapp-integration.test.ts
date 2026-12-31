@@ -1066,11 +1066,13 @@ describe("WhatsApp integration (ADP-P7)", () => {
     // 2026-08-18 10:30 WIB (past 09:00 close + 60m delay)
     const scheduledMs = Date.parse("2026-08-18T03:30:00.000Z");
     vi.setSystemTime(new Date(scheduledMs));
-    await scheduled(
-      makeScheduledController(ARRIVAL_CLOSE_CRON_UTC, scheduledMs),
-      env,
-      {} as ExecutionContext,
-    );
+    await expect(
+      scheduled(
+        makeScheduledController(ARRIVAL_CLOSE_CRON_UTC, scheduledMs),
+        env,
+        {} as ExecutionContext,
+      ),
+    ).rejects.toThrow(/finalizer/);
 
     expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
-import { R2_PREFIXES } from "../shared/domain.ts";
 import type { WorkerAppEnv } from "./lib/auth.ts";
+import { getBuildCommit } from "./lib/build-info.ts";
 import { inspectWorkerEnv, type WorkerEnvInput } from "./lib/env.ts";
 import { FirestoreConflictError, FirestoreError } from "./lib/firestore.ts";
 import { handleScheduledBackup } from "./lib/scheduled.ts";
@@ -25,12 +25,13 @@ const app = new Hono<WorkerAppEnv>()
   .basePath("/api")
   .get("/health", (context) => {
     const { checks } = inspectWorkerEnv(context.env);
+    const status = Object.values(checks).every(Boolean) ? ("ok" as const) : ("degraded" as const);
 
     return context.json({
-      status: "ok" as const,
+      status,
+      commit: getBuildCommit(),
       runtime: "cloudflare-workers" as const,
       timestamp: new Date().toISOString(),
-      storagePrefixes: Object.values(R2_PREFIXES),
       checks,
     });
   })

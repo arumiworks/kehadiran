@@ -14,6 +14,7 @@ import {
   createManualBackup,
   getBackupFile,
   listBackupManifests,
+  readBackupLastRunStatus,
   resolveBackupStorage,
 } from "../lib/backup-store.ts";
 import { getCacheControlForPrefix } from "../lib/r2.ts";
@@ -35,11 +36,15 @@ export const backupsRoutes = new Hono<WorkerAppEnv>()
       return context.json({ message: BACKUP_STORAGE_UNAVAILABLE_MESSAGE }, 503);
     }
 
-    const backups = await listBackupManifests(storage);
+    const [backups, lastRun] = await Promise.all([
+      listBackupManifests(storage),
+      readBackupLastRunStatus(storage),
+    ]);
     const payload: BackupListResponse = {
       backups,
       latest: backups[0] ?? null,
       retentionDays: BACKUP_RETENTION_DAYS,
+      lastRun,
     };
     return context.json(payload);
   })

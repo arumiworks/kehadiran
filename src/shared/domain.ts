@@ -475,10 +475,21 @@ export type BackupManifest = z.infer<typeof BackupManifestSchema>;
 export const BackupSummarySchema = BackupManifestSchema;
 export type BackupSummary = z.infer<typeof BackupSummarySchema>;
 
+export const BackupLastRunStatusSchema = z.object({
+  ranAt: z.string().min(1),
+  trigger: BackupTriggerSchema,
+  status: z.enum(["ok", "failed"]),
+  backupId: z.string().nullable(),
+  reusedExisting: z.boolean(),
+  error: z.string().nullable(),
+});
+export type BackupLastRunStatus = z.infer<typeof BackupLastRunStatusSchema>;
+
 export const BackupListResponseSchema = z.object({
   backups: z.array(BackupSummarySchema),
   latest: BackupSummarySchema.nullable(),
   retentionDays: z.literal(BACKUP_RETENTION_DAYS),
+  lastRun: BackupLastRunStatusSchema.nullable().optional(),
 });
 export type BackupListResponse = z.infer<typeof BackupListResponseSchema>;
 

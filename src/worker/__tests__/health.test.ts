@@ -42,11 +42,15 @@ describe("Worker API /api/health", () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
       status: string;
+      commit: string;
       checks: Record<string, boolean>;
+      storagePrefixes?: unknown;
     };
     const serialized = JSON.stringify(body);
 
     expect(body.status).toBe("ok");
+    expect(body.commit).toBe("dev");
+    expect(body.storagePrefixes).toBeUndefined();
     expect(body.checks).toEqual({
       firebaseServiceAccountValid: true,
       firebaseProjectConfigured: true,
@@ -57,6 +61,22 @@ describe("Worker API /api/health", () => {
     expect(serialized).not.toContain("prima-test-project");
     expect(serialized).not.toContain("web-api-key-example");
     expect(serialized).not.toContain("0123456789abcdef");
+  });
+
+  it("melaporkan status degraded saat salah satu pemeriksaan env atau R2 bernilai false", async () => {
+    const response = await app.request("/api/health", {}, {} as Cloudflare.Env);
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      status: string;
+      commit: string;
+      checks: Record<string, boolean>;
+      storagePrefixes?: unknown;
+    };
+    expect(body.status).toBe("degraded");
+    expect(body.commit).toBe("dev");
+    expect(body.storagePrefixes).toBeUndefined();
+    expect(Object.values(body.checks).every(Boolean)).toBe(false);
   });
 
   it("mengembalikan 404 JSON untuk rute API yang tidak dikenal", async () => {

@@ -14,6 +14,8 @@ import {
   type BackupFileInfo,
   type BackupFileName,
   BackupIdSchema,
+  type BackupLastRunStatus,
+  BackupLastRunStatusSchema,
   type BackupLeaveAttachmentRef,
   type BackupManifest,
   BackupManifestSchema,
@@ -1086,6 +1088,44 @@ async function writeBackup(options: {
   return parsedManifest;
 }
 
+export const BACKUP_LAST_STATUS_KEY = "backups/last-status.json";
+
+export async function readBackupLastRunStatus(
+  storage: BackupStorage,
+): Promise<BackupLastRunStatus | null> {
+  const object = await storage.get(BACKUP_LAST_STATUS_KEY);
+  if (!object) {
+    return null;
+  }
+  try {
+    const payload = JSON.parse(await object.text()) as unknown;
+    const parsed = BackupLastRunStatusSchema.safeParse(payload);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeBackupLastRunStatus(
+  storage: BackupStorage,
+  status: BackupLastRunStatus,
+): Promise<void> {
+  try {
+    const parsed = BackupLastRunStatusSchema.parse(status);
+    await storage.put(BACKUP_LAST_STATUS_KEY, `${JSON.stringify(parsed, null, 2)}\n`, {
+      httpMetadata: {
+        contentType: "application/json; charset=utf-8",
+        cacheControl: getCacheControlForPrefix("backups"),
+      },
+    });
+  } catch (error) {
+    console.error(
+      "Gagal menyimpan status cadangan terakhir.",
+      error instanceof Error ? error.message : "unknown",
+    );
+  }
+}
+
 export async function createManualBackup(options: {
   firestore: FirestoreClient;
   storage: BackupStorage;
@@ -1093,15 +1133,35 @@ export async function createManualBackup(options: {
   now?: Date;
 }): Promise<CreateBackupResult> {
   const now = options.now ?? new Date();
-  const backup = await writeBackup({
-    firestore: options.firestore,
-    storage: options.storage,
-    backupId: manualBackupId(now),
-    trigger: "manual",
-    actor: options.actor,
-    now,
-  });
-  return { backup, reusedExisting: false };
+  try {
+    const backup = await writeBackup({
+      firestore: options.firestore,
+      storage: options.storage,
+      backupId: manualBackupId(now),
+      trigger: "manual",
+      actor: options.actor,
+      now,
+    });
+    await writeBackupLastRunStatus(options.storage, {
+      ranAt: now.toISOString(),
+      trigger: "manual",
+      status: "ok",
+      backupId: backup.id,
+      reusedExisting: false,
+      error: null,
+    });
+    return { backup, reusedExisting: false };
+  } catch (error) {
+    await writeBackupLastRunStatus(options.storage, {
+      ranAt: now.toISOString(),
+      trigger: "manual",
+      status: "failed",
+      backupId: null,
+      reusedExisting: false,
+      error: (error instanceof Error ? error.message : "unknown").slice(0, 240),
+    });
+    throw error;
+  }
 }
 
 export async function createScheduledBackup(options: {
@@ -1119,6 +1179,14 @@ export async function createScheduledBackup(options: {
       storage: options.storage,
       todaySchoolDate: schoolDate,
     });
+    await writeBackupLastRunStatus(options.storage, {
+      ranAt: now.toISOString(),
+      trigger: "scheduled",
+      status: "ok",
+      backupId: existing.id,
+      reusedExisting: true,
+      error: null,
+    });
     return { backup: existing, reusedExisting: true };
   }
 
@@ -1129,6 +1197,14 @@ export async function createScheduledBackup(options: {
     trigger: "scheduled",
     actor: null,
     now,
+  });
+  await writeBackupLastRunStatus(options.storage, {
+    ranAt: now.toISOString(),
+    trigger: "scheduled",
+    status: "ok",
+    backupId: backup.id,
+    reusedExisting: false,
+    error: null,
   });
   return { backup, reusedExisting: false };
 }
