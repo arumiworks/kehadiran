@@ -111,7 +111,7 @@ Load the scanner, chart, and output libraries when the feature is opened. The ca
 ### Configuration and secrets
 
 - **Worker secrets** (`.dev.vars` locally, Cloudflare Workers Secrets in production, example in `.dev.vars.example`): `FIREBASE_SERVICE_ACCOUNT_JSON` (contains `project_id`, `client_email`, `private_key`, optional `FIREBASE_PROJECT_ID` fallback), `FIREBASE_WEB_API_KEY`, and `SESSION_SECRET`.
-- **R2 and CI/CD configuration** (GitHub repository secrets): `CLOUDFLARE_API_TOKEN`, `R2_ACCOUNT_ID` (also `CLOUDFLARE_ACCOUNT_ID`), `R2_BUCKET_NAME`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`. `cloudflare.config.ts` reads `R2_BUCKET_NAME` at build/deploy, with a local fallback for development.
+- **R2 and CI/CD configuration** (GitHub repository secrets): `CLOUDFLARE_API_TOKEN`, `R2_ACCOUNT_ID` (also `CLOUDFLARE_ACCOUNT_ID`), and `R2_BUCKET_NAME` are wired in `deploy.yml`. `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` are still stored but unused; the owner is deleting them (K8), and they leave this list once the owner confirms it. `cloudflare.config.ts` reads `R2_BUCKET_NAME` at build/deploy, with a local fallback for development.
 - **Public frontend variables** (`.env.local` / build time, example in `.env.example`): `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID`.
 - Validate every environment variable with a Zod schema at startup or request so a configuration error is detected immediately. Provide a helper script to sync secrets to Cloudflare Workers without storing real values in Git.
 

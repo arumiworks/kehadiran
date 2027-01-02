@@ -1,8 +1,8 @@
 # Adaptation security, privacy, and retention (ADP-04)
 
-This is part 2 of batch 4 of the [Spensada adaptation](README.md). It specifies the security controls, personal-data safeguards (UU No. 27 Tahun 2022), and retention rules for the approved target features on Cloudflare Workers, Firestore, and private R2 (`D-96` through `D-122`).
+This is part 2 of batch 4 of the [Spensada adaptation](README.md). It specifies the security controls, personal-data safeguards (UU No. 27 Tahun 2022), and retention rules for the adaptation features on Cloudflare Workers, Firestore, and private R2 (`D-96` through `D-122`).
 
-**Live-app boundary (D-98, D-122):** No security rules, headers, or retention behavior change in production until the approved implementation phase ships.
+**Status (D-123, D-126):** The controls in this document shipped in production with `ADP-P1` through `ADP-P7` (PRs #58 to #64). WhatsApp parent notices are built but switched off in production (`waEnabled: false`, no `FONNTE_API_TOKEN`) until the owner enables them. Retention stays manual: nothing is deleted automatically until a written school policy exists (D-118).
 
 ## 1. Threat surface added by adaptation
 

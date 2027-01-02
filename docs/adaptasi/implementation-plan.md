@@ -2,7 +2,7 @@
 
 This is batch 5 of the [Spensada adaptation](README.md). It breaks the complete approved specification (`D-96` through `D-122`) into **7 sequential, production-safe implementation phases** (`ADP-P1` through `ADP-P7`).
 
-**Implementation status (D-73, D-96, D-122):** **All seven phases (`ADP-P1` through `ADP-P7`) DONE.** Every merge to `main` deploys directly to production (`docs/deployment.md`), so each phase shipped as its own PR from `main` with full backward compatibility and verification.
+**Implementation status (D-73, D-96, D-122, D-123, D-126):** **All seven phases (`ADP-P1` through `ADP-P7`) DONE** and in production. WhatsApp parent notices (`ADP-P7`) are built but switched off in production until the owner enables them. Every merge to `main` deploys directly to production (`docs/deployment.md`), so each phase shipped as its own PR from `main` with full backward compatibility and verification.
 
 ## 1. Phase overview and dependency order
 
@@ -154,5 +154,5 @@ Before enabling new rules for live school use:
 1. Owner sets academic year and odd/even semester dates, verifies weekly arrival hours (Monday–Saturday), and enters any grade/class holidays.
 2. Owner assigns `counselor` and `vice_headmaster` roles to designated staff accounts and reviews `privacyNoticeText`.
 3. TU updates optional `parentWhatsapp` numbers via XLSX diff import if WhatsApp notices will be used.
-4. Owner sets `FONNTE_API_TOKEN` in Cloudflare Workers Secrets (using `scripts/sync-cf-secrets.mjs` or Cloudflare dashboard), tests one message to an owner phone, and enables `scan_masuk` first before turning on `tidak_hadir`.
+4. Owner adds `FONNTE_API_TOKEN` as a GitHub Actions secret and runs the Deploy workflow by hand (deploys sync Worker secrets with `--force`, so do not set it in the Cloudflare dashboard; see [deployment](../deployment.md)), tests one message to an owner phone, and enables `scan_masuk` first before turning on `tidak_hadir`. The full rollout order is tracked as `OWN-04` in [Tasks](../agent/TASKS.md) (D-126).
 5. Owner runs a dry-run backup and restore check in a non-production environment (never touching live data from an agent session, D-65).
