@@ -9,7 +9,7 @@ Work in the GitHub repo for PRIMA Absensi (arumiworks/kehadiran), the student ar
 
 1. Read AGENTS.md and follow its "Read in this order" list and Rules.
 2. Check open pull requests so you do not duplicate work.
-3. Pick the first open task in docs/agent/TASKS.md that you can finish without a school printer, a physical camera, or live school data. Say which task you chose and why.
+3. Pick a task in docs/agent/TASKS.md with status Ready. If there is none, stop and report. Say which task you chose and why.
 4. Follow the matching skill in .agents/skills/ and the rules in AGENTS.md (including DESIGN.md before staff screen changes and visuals/MASTER.md before pictures).
 5. Keep protected behavior, brand assets, and live-data safety rules from AGENTS.md intact.
 6. Run pnpm verify and fix everything it reports.

@@ -75,6 +75,9 @@ jobs:
       - name: Lint documentation formatting
         run: pnpm lint
 
+      - name: Lint documentation rules
+        run: pnpm docs:lint
+
       - name: Check affected docs
         continue-on-error: true
         env:

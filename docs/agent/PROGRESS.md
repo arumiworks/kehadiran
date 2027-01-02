@@ -2,6 +2,7 @@
 
 10 newest completed tasks (`date | ID | result`). Older records live in [Progress history archive](archive/PROGRESS-history.md).
 
+- 2027-01-02 | PR-5 | Added `docs:lint` CI check/tests, `docs/spec` `doc-sync` mapping, 3-step `sync-docs`, PR template, 3 workflow skills
 - 2027-01-02 | PR-4 | Split live spec into `docs/spec/` (all 55 `BR-*` IDs kept), archived `adaptasi`/`absensi`, tightened byte-budgeted docs (`D-129`, `D-130`)
 - 2027-01-02 | PR-3 | Fixed shipped adaptation doc status, decision statuses, added `D-123`/`D-127`/`D-128`, `OWN-01`–`05`, shadcn/studio visual guides
 - 2026-12-31 | PR-2B | Hardened WhatsApp outbox claiming, `offline_scanner` hold, cancel/re-eval, `dateKey` list, restore safety, Workers Free cap (`D-126`)
@@ -11,4 +12,3 @@
 - 2026-12-31 | PR-A | Kept Beranda, 31-day recap, and 17:00 summary cron under 50 subrequests with `trendPendingDays`/`trendUnavailable`
 - 2026-12-30 | ADP-P7 | Built Fonnte WhatsApp outbox, templates, holds, and guards (switched off in production per `D-126`)
 - 2026-12-30 | ADP-P6 | Shipped zero-PII `/publik`, announcements, subjects, and read-only class schedules
-- 2026-12-30 | ADP-P5 | Shipped `Dispensasi` reporting, semester recap, student history, Option C flyer, and admin audit logs

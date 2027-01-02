@@ -2,26 +2,31 @@ import { describe, expect, it } from "vitest";
 import { findAffectedDocs, formatAffectedDocsReport } from "../../../scripts/doc-sync.ts";
 
 describe("doc-sync affected document detection", () => {
-  it("always flags core agent docs and marks updated ones", () => {
-    const reports = findAffectedDocs(["src/web/styles.css", "docs/agent/PROGRESS.md"]);
-    const byDoc = new Map(reports.map((item) => [item.doc, item]));
-
-    expect(byDoc.get("docs/agent/TASKS.md")?.updatedInDiff).toBe(false);
-    expect(byDoc.get("docs/agent/PROGRESS.md")?.updatedInDiff).toBe(true);
-    expect(byDoc.get("docs/agent/CONTEXT.md")?.updatedInDiff).toBe(false);
-    expect(byDoc.get("DESIGN.md")?.matchedFiles).toEqual(["src/web/styles.css"]);
-  });
-
-  it("maps Worker, shared, and plan changes to rancangan, plans, and PRODUCT", () => {
+  it("does not emit always-flagged docs and maps worker/shared files to docs/spec topics", () => {
     const reports = findAffectedDocs([
       "src/worker/routes/attendance.ts",
-      "docs/absensi/plans/school-calendar.md",
+      "src/shared/whatsapp.ts",
+      "src/worker/lib/restore-store.ts",
+      "src/shared/public-info.ts",
     ]);
     const docs = reports.map((item) => item.doc);
 
-    expect(docs).toContain("docs/absensi/rancangan.md");
-    expect(docs).toContain("docs/absensi/plans/README.md");
+    expect(docs).not.toContain("docs/agent/TASKS.md");
+    expect(docs).not.toContain("docs/agent/PROGRESS.md");
+    expect(docs).not.toContain("docs/agent/CONTEXT.md");
+    expect(docs).toContain("docs/spec/attendance.md");
+    expect(docs).toContain("docs/spec/notifications.md");
+    expect(docs).toContain("docs/spec/backup.md");
+    expect(docs).toContain("docs/spec/public.md");
     expect(docs).toContain("PRODUCT.md");
+  });
+
+  it("maps DESIGN.md changes to .impeccable/design.json and visuals/MASTER.md", () => {
+    const reports = findAffectedDocs(["DESIGN.md"]);
+    const docs = reports.map((item) => item.doc);
+
+    expect(docs).toContain(".impeccable/design.json");
+    expect(docs).toContain("visuals/MASTER.md");
   });
 
   it("maps workflow, skill, and script changes to agent and repo guides", () => {
@@ -34,8 +39,6 @@ describe("doc-sync affected document detection", () => {
 
     expect(docs).toContain("AGENTS.md");
     expect(docs).toContain("README.md");
-    expect(docs).toContain("docs/agent/README.md");
-    expect(docs).toContain("docs/agent/START-PROMPTS.md");
     expect(docs).toContain("docs/deployment.md");
   });
 
@@ -48,15 +51,13 @@ describe("doc-sync affected document detection", () => {
     expect(output).toContain("pnpm visuals:index");
   });
 
-  it("never marks archives as always docs and maps decisions/ edits to DECISIONS.md and PRODUCT.md", () => {
-    const reports = findAffectedDocs(["docs/agent/decisions/D-81-D-120.md"]);
-    const alwaysDocs = reports.filter((item) => item.always).map((item) => item.doc);
-    const allDocs = reports.map((item) => item.doc);
+  it("maps decisions/ edits to DECISIONS.md and marks updated files", () => {
+    const reports = findAffectedDocs([
+      "docs/agent/decisions/D-81-D-120.md",
+      "docs/agent/DECISIONS.md",
+    ]);
+    const byDoc = new Map(reports.map((item) => [item.doc, item]));
 
-    expect(alwaysDocs.some((doc) => doc.includes("/archive/") || doc.includes("/decisions/"))).toBe(
-      false,
-    );
-    expect(allDocs).toContain("docs/agent/DECISIONS.md");
-    expect(allDocs).toContain("PRODUCT.md");
+    expect(byDoc.get("docs/agent/DECISIONS.md")?.updatedInDiff).toBe(true);
   });
 });

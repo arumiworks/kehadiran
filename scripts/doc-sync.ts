@@ -1,13 +1,11 @@
 export interface DocSyncRule {
   readonly doc: string;
-  readonly always?: boolean;
   readonly reason: string;
-  readonly match?: (filePath: string) => boolean;
+  readonly match: (filePath: string) => boolean;
 }
 
 export interface AffectedDocReport {
   readonly doc: string;
-  readonly always: boolean;
   readonly updatedInDiff: boolean;
   readonly reason: string;
   readonly matchedFiles: readonly string[];
@@ -15,75 +13,152 @@ export interface AffectedDocReport {
 
 export const DOC_SYNC_RULES: readonly DocSyncRule[] = [
   {
-    doc: "docs/agent/TASKS.md",
-    always: true,
-    reason:
-      "Keep only open/in-progress/blocked tasks here and move completed tasks to docs/agent/archive/TASKS-done.md.",
-  },
-  {
-    doc: "docs/agent/PROGRESS.md",
-    always: true,
-    reason:
-      "Record actual verification results, keep 10 most recent history entries, and archive older notes in docs/agent/archive/PROGRESS-history.md.",
-  },
-  {
-    doc: "docs/agent/CONTEXT.md",
-    always: true,
-    reason:
-      "Keep under 8 KB with current decision range, shipped state, and handoff facts for the next session.",
-  },
-  {
     doc: "docs/agent/DECISIONS.md",
-    reason:
-      "Full decision archive files changed; keep the one-line index in docs/agent/DECISIONS.md aligned.",
+    reason: "Full decision archive files changed; keep the in-force index aligned.",
     match: (file) => file.startsWith("docs/agent/decisions/"),
   },
   {
+    doc: "docs/spec/roles.md",
+    reason: "Roles, capability groups, or auth flow changed.",
+    match: (file) =>
+      file === "src/shared/domain.ts" ||
+      file === "src/worker/lib/auth.ts" ||
+      file === "src/worker/routes/auth.ts" ||
+      file === "src/worker/routes/me.ts",
+  },
+  {
+    doc: "docs/spec/attendance.md",
+    reason: "Scanning, offline queue, daily status engine, or correction rules changed.",
+    match: (file) =>
+      file === "src/shared/attendance.ts" ||
+      file === "src/shared/attendance-status.ts" ||
+      file === "src/shared/scan-offline.ts" ||
+      file.startsWith("src/worker/lib/attendance-") ||
+      file === "src/worker/lib/scan-batch.ts" ||
+      file === "src/worker/routes/attendance.ts",
+  },
+  {
+    doc: "docs/spec/calendar.md",
+    reason: "School calendar, arrival schedules, overrides, or student active periods changed.",
+    match: (file) =>
+      file === "src/shared/calendar.ts" ||
+      file === "src/shared/schedule.ts" ||
+      file.startsWith("src/shared/calendar/") ||
+      file === "src/worker/lib/school-schedule.ts" ||
+      file === "src/worker/routes/schedule.ts",
+  },
+  {
+    doc: "docs/spec/leaves.md",
+    reason: "Leave/Dispensasi rules or private R2 attachment handling changed.",
+    match: (file) =>
+      file === "src/shared/leaves.ts" ||
+      file.startsWith("src/worker/lib/leave-") ||
+      file === "src/worker/routes/leaves.ts",
+  },
+  {
+    doc: "docs/spec/reports.md",
+    reason: "Reporting, exports, flyer, QR cards, student XLSX import, or photo rules changed.",
+    match: (file) =>
+      file === "src/shared/reports.ts" ||
+      file === "src/shared/exports.ts" ||
+      file === "src/shared/dashboard.ts" ||
+      file === "src/shared/students.ts" ||
+      file === "src/shared/row-numbers.ts" ||
+      file === "src/worker/lib/semester-recap.ts" ||
+      file === "src/worker/lib/student-history.ts" ||
+      file === "src/worker/lib/student-import.ts" ||
+      file === "src/worker/lib/student-photo.ts" ||
+      file === "src/worker/lib/export-archive.ts" ||
+      file === "src/worker/routes/reports.ts" ||
+      file === "src/worker/routes/dashboard.ts" ||
+      file === "src/worker/routes/exports.ts" ||
+      file === "src/worker/routes/students.ts" ||
+      file.startsWith("src/web/lib/report-") ||
+      file.startsWith("src/web/lib/student-"),
+  },
+  {
+    doc: "docs/spec/public.md",
+    reason: "Public page, announcements, subjects, or class schedules changed.",
+    match: (file) =>
+      file === "src/shared/public-info.ts" ||
+      file === "src/worker/lib/public-info-store.ts" ||
+      file === "src/worker/routes/public.ts" ||
+      file === "src/worker/routes/schedules.ts",
+  },
+  {
+    doc: "docs/spec/notifications.md",
+    reason: "WhatsApp notices, Fonnte adapter, outbox, or hold safeguards changed.",
+    match: (file) =>
+      file === "src/shared/whatsapp.ts" ||
+      file === "src/worker/lib/fonnte.ts" ||
+      file === "src/worker/lib/whatsapp-store.ts" ||
+      file === "src/worker/routes/whatsapp.ts" ||
+      file === "src/web/lib/scan-sync.ts",
+  },
+  {
+    doc: "docs/spec/data-model.md",
+    reason: "Firestore schema, security rules, logs, or R2 storage layout changed.",
+    match: (file) =>
+      file === "firestore.rules" ||
+      file === "src/shared/schemas.ts" ||
+      file === "src/shared/logs.ts" ||
+      file === "src/worker/lib/firestore.ts" ||
+      file === "src/worker/lib/activity-log.ts" ||
+      file === "src/worker/lib/admin-logs.ts" ||
+      file === "src/worker/lib/school-data.ts",
+  },
+  {
+    doc: "docs/spec/api.md",
+    reason: "Worker entrypoint, routes, crons, env validation, or rate limiting changed.",
+    match: (file) =>
+      file === "src/worker/index.ts" ||
+      file === "src/worker/lib/scheduled.ts" ||
+      file === "src/worker/lib/env.ts" ||
+      file === "src/worker/lib/rate-limit.ts" ||
+      file === "src/worker/routes/admin.ts" ||
+      file === "src/worker/routes/assets.ts" ||
+      file === "src/worker/routes/classes.ts" ||
+      file === "cloudflare.config.ts",
+  },
+  {
+    doc: "docs/spec/backup.md",
+    reason: "Backup, snapshot stores, or restore logic changed.",
+    match: (file) =>
+      file === "src/worker/lib/backup-store.ts" ||
+      file === "src/worker/lib/restore-store.ts" ||
+      file === "src/worker/routes/backups.ts",
+  },
+  {
     doc: "DESIGN.md",
-    reason:
-      "Staff UI, shadcn/studio styles, or screen tests changed; verify component/test table, styles.css tokens, and copy/layout guidelines.",
+    reason: "Staff UI screens, shared components, or styles changed.",
     match: (file) =>
       file.startsWith("src/web/routes/") ||
       file.startsWith("src/web/components/") ||
-      file.startsWith("src/web/__tests__/") ||
       file === "src/web/styles.css" ||
       file === "components.json",
   },
   {
-    doc: "docs/absensi/rancangan.md",
-    reason:
-      "Worker API, shared domain rules, schema, storage, or stage plans changed; sync feature rules, roles, routes, and data model.",
-    match: (file) =>
-      file.startsWith("src/worker/") ||
-      file.startsWith("src/shared/") ||
-      file.startsWith("docs/absensi/plans/") ||
-      file === "firestore.rules" ||
-      file === "cloudflare.config.ts",
+    doc: ".impeccable/design.json",
+    reason: "DESIGN.md changed; keep Impeccable design tokens aligned.",
+    match: (file) => file === "DESIGN.md",
   },
   {
-    doc: "docs/absensi/plans/README.md",
-    reason:
-      "Planned feature files or feature implementation changed; mark completed stages done and move shipped rules into rancangan.md.",
-    match: (file) =>
-      file.startsWith("docs/absensi/plans/") ||
-      file.startsWith("src/worker/") ||
-      file.startsWith("src/web/routes/"),
+    doc: "visuals/MASTER.md",
+    reason: "DESIGN.md changed; keep the visual illustration guide aligned.",
+    match: (file) => file === "DESIGN.md",
   },
   {
     doc: "PRODUCT.md",
-    reason:
-      "User-facing capabilities, brand assets, or binding decisions changed; keep capabilities and decision range current.",
+    reason: "User-facing capabilities, brand assets, or binding decisions changed.",
     match: (file) =>
       file.startsWith("src/web/routes/") ||
       file.startsWith("src/worker/") ||
       file.startsWith("public/brand/") ||
-      file === "docs/agent/DECISIONS.md" ||
-      file.startsWith("docs/agent/decisions/"),
+      file === "docs/agent/DECISIONS.md",
   },
   {
     doc: "README.md",
-    reason:
-      "Commands, skills, workflows, or top-level documentation links changed; update Main commands and Documents.",
+    reason: "Commands, skills, workflows, or top-level docs changed.",
     match: (file) =>
       file === "package.json" ||
       file === "AGENTS.md" ||
@@ -94,36 +169,15 @@ export const DOC_SYNC_RULES: readonly DocSyncRule[] = [
   },
   {
     doc: "AGENTS.md",
-    reason:
-      "Agent skills, rules, or repo commands changed; verify read order, rules, and Commands.",
+    reason: "Skills, scripts, or agent workflow docs changed.",
     match: (file) =>
       file === "package.json" ||
       file.startsWith(".agents/skills/") ||
-      file.startsWith("docs/agent/README.md"),
-  },
-  {
-    doc: "docs/agent/README.md",
-    reason:
-      "Agent workflow, skills, or verification steps changed; keep subagent coordination aligned.",
-    match: (file) =>
-      file === "AGENTS.md" ||
-      file.startsWith(".agents/skills/") ||
-      file.startsWith(".github/workflows/"),
-  },
-  {
-    doc: "docs/agent/START-PROMPTS.md",
-    reason:
-      "Core commands, workflow rules, or visual pipeline changed; keep session prompts current.",
-    match: (file) =>
-      file === "AGENTS.md" ||
-      file === "package.json" ||
-      file.startsWith(".agents/skills/") ||
-      file.startsWith("visuals/"),
+      file === "docs/agent/README.md",
   },
   {
     doc: "docs/deployment.md",
-    reason:
-      "CI workflows, actions, Cloudflare config, or deploy scripts changed; verify deploy documentation.",
+    reason: "CI workflows, actions, Cloudflare config, or deploy scripts changed.",
     match: (file) =>
       file.startsWith(".github/workflows/") ||
       file.startsWith(".github/actions/") ||
@@ -134,8 +188,7 @@ export const DOC_SYNC_RULES: readonly DocSyncRule[] = [
   },
   {
     doc: "visuals/INDEX.md",
-    reason:
-      "Visual tasks or deliveries changed; regenerate with `pnpm visuals:index` and validate with `pnpm visuals`.",
+    reason: "Visual tasks or illustrations changed; regenerate with `pnpm visuals:index`.",
     match: (file) =>
       (file.startsWith("visuals/") && file !== "visuals/INDEX.md") ||
       file.startsWith("public/illustrations/"),
@@ -153,31 +206,17 @@ export function findAffectedDocs(changedFiles: readonly string[]): AffectedDocRe
   const changedSet = new Set(normalized);
 
   const reports: AffectedDocReport[] = [];
-
   for (const rule of DOC_SYNC_RULES) {
-    if (rule.always) {
-      reports.push({
-        doc: rule.doc,
-        always: true,
-        updatedInDiff: changedSet.has(rule.doc),
-        reason: rule.reason,
-        matchedFiles: [],
-      });
-      continue;
-    }
-
-    const matchedFiles = rule.match ? normalized.filter((file) => rule.match?.(file)) : [];
+    const matchedFiles = normalized.filter((file) => rule.match(file));
     if (matchedFiles.length > 0) {
       reports.push({
         doc: rule.doc,
-        always: false,
         updatedInDiff: changedSet.has(rule.doc),
         reason: rule.reason,
         matchedFiles,
       });
     }
   }
-
   return reports;
 }
 
@@ -204,19 +243,13 @@ export function formatAffectedDocsReport(
 
   for (const item of reports) {
     const marker = item.updatedInDiff ? "[updated]" : "[review] ";
-    const scope = item.always ? "always" : `${item.matchedFiles.length} trigger(s)`;
-    lines.push(`  ${marker} ${item.doc} (${scope}) — ${item.reason}`);
-    if (item.matchedFiles.length > 0) {
-      const sample = item.matchedFiles.slice(0, 4).join(", ");
-      const extra = item.matchedFiles.length > 4 ? ` (+${item.matchedFiles.length - 4} more)` : "";
-      lines.push(`            triggers: ${sample}${extra}`);
-    }
+    lines.push(`  ${marker} ${item.doc} (${item.matchedFiles.length} trigger(s)) — ${item.reason}`);
+    const sample = item.matchedFiles.slice(0, 4).join(", ");
+    const extra = item.matchedFiles.length > 4 ? ` (+${item.matchedFiles.length - 4} more)` : "";
+    lines.push(`            triggers: ${sample}${extra}`);
   }
 
-  const needsVisualsIndex = reports.some(
-    (item) => item.doc === "visuals/INDEX.md" && !item.updatedInDiff,
-  );
-  if (needsVisualsIndex) {
+  if (reports.some((item) => item.doc === "visuals/INDEX.md" && !item.updatedInDiff)) {
     lines.push("");
     lines.push("Next command: run `pnpm visuals:index` then `pnpm visuals`.");
   }
