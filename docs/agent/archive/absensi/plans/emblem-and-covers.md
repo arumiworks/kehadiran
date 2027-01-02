@@ -16,7 +16,7 @@ Tests: the four corners are transparent, the size is square, and QR cards and th
 
 ## Covers and share image (ABS-25)
 
-The four covers in `public/changelog/` and `public/og-login.png` still show the look before Carbon. The scenes that draw them are already Carbon, so they only need a new capture. The routes and commands are in [changelog images](../../changelog_images.md).
+The four covers in `public/changelog/` and `public/og-login.png` still show the look before Carbon. The scenes that draw them are already Carbon, so they only need a new capture. The routes and commands are in [changelog images](../../../../changelog_images.md).
 
 The capture needs a browser that can open a local address. The agent sessions so far had none. Proposal, W-10: a GitHub Actions workflow that a person starts by hand. It builds the app, opens the five routes with their built-in fictional data, and keeps the five PNG files as a download of that run. It has no secret, no school data, and does not deploy. An agent then looks at the files and adds them in a pull request.
 

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/** Tests the `/scan` camera lifecycle, QR decode, camera switching, denied permission, holiday/before-open/after-close lockouts (keeping manual entry enabled after close with D-120 reasons), Grade 9 scoped holiday rejection, and single-primary-button network retry */
 import type { AttendanceRecordResult, AttendanceTodayContext } from "@shared/attendance";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";

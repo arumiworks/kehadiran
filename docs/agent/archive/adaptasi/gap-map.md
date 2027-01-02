@@ -2,7 +2,7 @@
 
 This map compares [`arumiforge/spensada` `docs/`](https://github.com/arumiforge/spensada/tree/main/docs) with the live PRIMA Absensi product after all adaptation interviews (`W-12` through `W-33`) closed in decisions `D-96` through `D-122`. Labels follow the [adaptation index](README.md).
 
-`ADP-P1` through `ADP-P7` are in production (PRs #58 to #64, D-123), so `TARGET` and `APPROVED` rows now describe shipped behavior. WhatsApp parent notices are built but switched off in production until the owner enables them (D-126). The live app follows `D-01` through `D-95` only where a later decision did not replace them (see [Decisions](../agent/DECISIONS.md)).
+`ADP-P1` through `ADP-P7` are in production (PRs #58 to #64, D-123), so `TARGET` and `APPROVED` rows now describe shipped behavior. WhatsApp parent notices are built but switched off in production until the owner enables them (D-126). The live app follows `D-01` through `D-95` only where a later decision did not replace them (see [Decisions](../../DECISIONS.md)).
 
 ## Product shape
 

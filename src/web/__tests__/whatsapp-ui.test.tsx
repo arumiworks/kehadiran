@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/** Tests ADP-P7 `/admin` **Notifikasi WhatsApp** tab (missing-key state, settings save, template edit modal + live fictional preview, test send with masked phone toast, outbox filter/retry/cancel, single primary action, plain Indonesian copy) and `WaHoldBanner` on `/` and `/scan` (admin/duty teacher only, release/cancel modals, `<= 1` primary button) */
 import { TZDate } from "@date-fns/tz";
 import type { StaffRole } from "@shared/domain";
 import {

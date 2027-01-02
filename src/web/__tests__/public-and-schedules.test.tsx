@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/** Tests ADP-P6 `/publik` zero-PII overview, `"Data hari ini belum final"`, closed-day and scoped-holiday notices, read-only timetable rendering, strict plain-text XSS escaping (`<script>`, `<img onerror>`, `<b>`), `/schedules` for staff and admin, and `/admin` **Pengumuman**, **Mata pelajaran**, and **Jadwal kelas** tabs */
 import type { StaffRole } from "@shared/domain";
 import type { PublicOverview } from "@shared/public-info";
 import { DEFAULT_PRIVACY_NOTICE_TEXT } from "@shared/schemas";

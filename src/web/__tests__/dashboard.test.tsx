@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/** Tests ABS-30/ADP-P5 Beranda dashboard questions, `Dispensasi`, `Belum hadir`, `"Data hari ini belum final"` notice, `(Hadir + Terlambat + Dispensasi)` formula caption, `"Lihat sebagai tabel"` toggles, closed-day mode, empty state, and duty-teacher scope */
 import type { DashboardResponse } from "@shared/dashboard";
 import type { StaffRole } from "@shared/domain";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

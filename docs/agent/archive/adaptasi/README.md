@@ -40,4 +40,4 @@ Adapted from `arumiforge/spensada` `main` (`docs/00`–`15`, read 28–29 Decemb
 
 ## Next step
 
-All seven implementation phases are in production. Complete the owner setup steps tracked in [Tasks](../agent/TASKS.md) (`OWN-01` through `OWN-05`) before enabling WhatsApp notifications (`ADP-P7`).
+All seven implementation phases are in production. Complete the owner setup steps tracked in [Tasks](../../TASKS.md) (`OWN-01` through `OWN-05`) before enabling WhatsApp notifications (`ADP-P7`).
