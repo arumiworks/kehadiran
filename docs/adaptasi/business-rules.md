@@ -1,22 +1,22 @@
 # Adaptation business rules (ADP-03)
 
-This is batch 3 of the [Spensada adaptation](README.md). It defines the approved target business rules for PRIMA Absensi on Cloudflare Workers, incorporating all owner decisions `D-96` through `D-122`.
+This is batch 3 of the [Spensada adaptation](README.md). It records the business rules for PRIMA Absensi on Cloudflare Workers (`D-96` through `D-122`).
 
-**Live-app boundary (D-98, D-122):** None of these rules alter the currently deployed application until the owner explicitly starts the corresponding implementation phase in [implementation-plan.md](implementation-plan.md). Live production behavior remains governed by [`docs/absensi/rancangan.md`](../absensi/rancangan.md) and `D-01` through `D-95`.
+**Current production status (`D-123`, `D-126`):** All seven implementation phases (`ADP-P1` through `ADP-P7`) are shipped and merged to production (PRs `#58`–`#64`). WhatsApp rules (`BR-WA-*`) are built and deployed but **switched off in production** (`waEnabled: false`, no `FONNTE_API_TOKEN`) until PR 1, PR 2, and PR 2B are live and the owner switches them on.
 
 ## 1. Decision replacement map
 
-| Live decision | Live rule                                                      | Approved target rule                                                                          | Replacing decision |
-| ------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------ |
-| D-01          | One arrival record per student per school day                  | **Unchanged** (arrival-only stays; checkout dropped)                                          | D-105              |
-| D-03          | Single global `lateThresholdTime`                              | Versioned weekly arrival-hours pattern + special schedules + today override                   | D-110, D-112       |
-| D-22          | No automatic backdate lock on corrections                      | **Unchanged** (no 7-day backdate limit; no emergency mode)                                    | D-114              |
-| D-25          | Retain attendance records >= 3 years                           | Do not auto-delete school/attendance records until a written school policy exists             | D-118              |
-| D-35, D-49    | Required free-text reason (3–300 chars), no chips              | Standardized Spensada reason list + optional note (mandatory 5–255 chars for "Lainnya")       | D-120              |
-| D-47, D-48    | Five roles; correction limited to homeroom + admin             | Seven roles; adds `counselor` (school-wide view/correct/verify) and `vice_headmaster`         | D-103, D-113       |
-| D-50          | Five statuses + separate unrecorded                            | Six statuses (adds `Dispensasi`, counted as attendance); temporary `Belum hadir` before close | D-107, D-109       |
-| D-74          | School-wide closed days                                        | School-wide, grade-level (7/8/9), and class-level holidays                                    | D-111              |
-| D-82          | Unrecorded never auto-converts to Alfa; scan overrides absence | Automatic Alfa after arrival close; approved leave wins over scan with conflict marker        | D-107, D-108       |
+| Prior decision | Prior rule                                                     | Shipped rule                                                                                  | Replacing decision |
+| -------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------------ |
+| D-01           | One arrival record per student per school day                  | **Unchanged** (arrival-only stays; checkout dropped)                                          | D-105              |
+| D-03           | Single global `lateThresholdTime`                              | Versioned weekly arrival-hours pattern + special schedules + today override                   | D-110, D-112       |
+| D-22           | No automatic backdate lock on corrections                      | **Unchanged** (no 7-day backdate limit; no emergency mode)                                    | D-114              |
+| D-25           | Retain attendance records >= 3 years                           | Do not auto-delete school/attendance records until a written school policy exists             | D-118              |
+| D-35, D-49     | Required free-text reason (3–300 chars), no chips              | Standardized Spensada reason list + optional note (mandatory 5–255 chars for "Lainnya")       | D-120              |
+| D-47, D-48     | Five roles; correction limited to homeroom + admin             | Seven roles; adds `counselor` (school-wide view/correct/verify) and `vice_headmaster`         | D-103, D-113       |
+| D-50           | Five statuses + separate unrecorded                            | Six statuses (adds `Dispensasi`, counted as attendance); temporary `Belum hadir` before close | D-107, D-109       |
+| D-74           | School-wide closed days                                        | School-wide, grade-level (7/8/9), and class-level holidays                                    | D-111              |
+| D-82           | Unrecorded never auto-converts to Alfa; scan overrides absence | Automatic Alfa after arrival close; approved leave wins over scan with conflict marker        | D-107, D-108       |
 
 ## 2. Calendar, school days, and active periods (`KAL`)
 

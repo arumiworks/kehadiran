@@ -2,27 +2,29 @@
 
 Mandatory. Every picture for PRIMA Absensi follows this file, whoever makes it: an image agent or a coding agent installing a reviewed file. `style.json` holds the same rules in the words that go into prompts. Change both together, in one pull request, and only when the owner asks for a new direction.
 
-This is a staff work tool for SMP Negeri 1 Dawe Kudus. The look is light Carbon surfaces, IBM Plex Sans on the screens, square corners, and Carbon blue for actions. An illustration helps one staff job. It is not decoration, and it is not a marketing scene.
+This is a staff work tool for SMP Negeri 1 Dawe Kudus. The look is shadcn/studio neutral monochrome as described in [`DESIGN.md`](../DESIGN.md): white and zinc 100 surfaces, zinc 200 borders, IBM Plex Sans on the screens, small 0.5rem corners, and near-black zinc 900 for the one main action (D-87, D-127). An illustration helps one staff job. It is not decoration, and it is not a marketing scene.
 
 Three questions decide whether a visual may ship, in this order:
 
 1. **Is it true?** The objects match the staff job. The image does not invent a feature, a chart, or a school record.
 2. **Does it help the job?** Staff can see the empty, denied, holiday, or sign-in state without treating the picture as the only instruction.
-3. **Does it fit a work screen?** Light, quiet, and readable next to Carbon chrome. A picture that shouts is left out.
+3. **Does it fit a work screen?** Light, quiet, and readable next to the neutral shadcn/studio chrome. A picture that shouts is left out.
 
 ## 1. One world
 
-Light Carbon surfaces. White and Gray 10 grounds. One Carbon blue accent. Calm flat illustration with a clear silhouette and little shadow. Square, quiet framing that can sit on a work screen. Do not use clay, paper-craft toys, 3D, video, Gerbang pagi navy, or glossy stock art.
+Light neutral surfaces. White and zinc 100 grounds. No brand accent colour: the screens are monochrome, so a picture uses soft neutrals and the real colours of real objects. Calm flat illustration with a clear silhouette and little shadow. Quiet framing that can sit on a work screen. Do not use clay, paper-craft toys, 3D, video, Gerbang pagi navy, or glossy stock art.
 
-| Rule     | Value                                                                                                |
-| -------- | ---------------------------------------------------------------------------------------------------- |
-| Surfaces | White `#ffffff` or Gray 10 `#f4f4f4`. No dark theme, no purple gradient, no neon, no background grid |
-| Accent   | Carbon blue `#0f62fe` as the one action colour in the picture. Real objects keep their real colour   |
-| Light    | Soft daylight. Gentle contact shadow. No hard glare, no lens flare                                   |
-| Frame    | One subject, empty space at the edges, quiet backdrop                                                |
-| Corners  | Square or nearly square, matching Carbon. Do not draw rounded marketing cards                        |
-| Text     | Never inside a picture. The app adds real Indonesian text                                            |
-| Motion   | Still. Illustrations do not animate                                                                  |
+| Rule     | Value                                                                                                 |
+| -------- | ----------------------------------------------------------------------------------------------------- |
+| Surfaces | White `#ffffff` or zinc 100 `#f4f4f5`. No dark theme, no purple gradient, no neon, no background grid |
+| Accent   | None added. Zinc 900 `#18181b` for the darkest detail. Real objects keep their real colour            |
+| Light    | Soft daylight. Gentle contact shadow. No hard glare, no lens flare                                    |
+| Frame    | One subject, empty space at the edges, quiet backdrop                                                 |
+| Corners  | Small soft corners, matching the 0.5rem shadcn/studio radius. Do not draw rounded marketing cards     |
+| Text     | Never inside a picture. The app adds real Indonesian text                                             |
+| Motion   | Still. Illustrations do not animate                                                                   |
+
+The 7 delivered images stay in use. They were made under the earlier Carbon guide, and `visuals/out/` keeps their prompts and notes unchanged as a record. New images follow this guide.
 
 ## 2. What an image may show
 
@@ -68,13 +70,13 @@ Empty states that already exist in code and may receive an image: no students, n
 | Name     | Value     | Use                                        |
 | -------- | --------- | ------------------------------------------ |
 | white    | `#ffffff` | Page and card ground                       |
-| gray-10  | `#f4f4f4` | Quiet backdrop                             |
-| gray-20  | `#e0e0e0` | Soft edge, paper                           |
-| gray-100 | `#161616` | Darkest detail. Never pure black as a fill |
-| blue-60  | `#0f62fe` | The one Carbon accent                      |
+| zinc-100 | `#f4f4f5` | Quiet backdrop                             |
+| zinc-200 | `#e4e4e7` | Soft edge, paper                           |
+| zinc-600 | `#52525b` | Quiet line and secondary detail            |
+| zinc-900 | `#18181b` | Darkest detail. Never pure black as a fill |
 
 - Real things keep their real colour: paper, wood, foliage, a camera body.
-- Carbon uses blue for actions. A picture must not show a tick, a cross, a button, or a status colour used as decoration.
+- The screens keep colour for attendance status and errors only. A picture must not show a tick, a cross, a button, or a status colour used as decoration.
 - Never let colour carry the meaning alone.
 
 ## 5. Privacy, brand, and honesty
@@ -92,14 +94,14 @@ Empty states that already exist in code and may receive an image: no students, n
 - Stock office-people illustration unrelated to a school
 - Clay, felt, thick cut paper, 3D toys, or a children's classroom look
 - Gerbang pagi navy as the main accent
-- A style that conflicts with Carbon light surfaces
+- A style that conflicts with the light neutral shadcn/studio surfaces, including a return to Carbon blue (D-127)
 
 ## 7. Before you deliver
 
 - [ ] Shrink it to 200 pixels wide. Is the subject still clear?
 - [ ] Look for letters, numbers, a fake logo, a fake QR, or a face
 - [ ] Confirm there is no attendance number and no student data
-- [ ] Put it beside the other delivered staff-tool images. Same light, same Carbon surfaces, same quiet framing?
+- [ ] Put it beside the other delivered staff-tool images. Same light, same neutral surfaces, same quiet framing?
 - [ ] Would staff understand the empty, denied, holiday, or sign-in state if the picture failed to load? The text must still carry the job
 
 One "no" means make it again, not explain it in the notes.

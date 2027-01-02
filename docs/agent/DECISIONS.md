@@ -5,8 +5,8 @@ Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](de
 | ID    | Status     | Rule                                                                                                                         | Link                                   |
 | ----- | ---------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | D-01  | Active     | Duty teacher scans NISN QR on arrival; one record per student per day; threshold separates Present and Late.                 | [Full](decisions/D-01-D-40.md#d-01)    |
-| D-02  | Active     | Five staff roles (Admin, TU, duty teacher, homeroom teacher, headmaster); students have no accounts.                         | [Full](decisions/D-01-D-40.md#d-02)    |
-| D-03  | Active     | Single-school deployment; Admin sets time zone and late threshold during initial setup.                                      | [Full](decisions/D-01-D-40.md#d-03)    |
+| D-02  | Updated    | Five staff roles (Admin, TU, duty teacher, homeroom, headmaster); students have no accounts (updated by D-103, D-113).       | [Full](decisions/D-01-D-40.md#d-02)    |
+| D-03  | Superseded | Single-school deployment; Admin sets time zone and late threshold during initial setup (superseded by D-110).                | [Full](decisions/D-01-D-40.md#d-03)    |
 | D-04  | Active     | Admin assigns a unique username and allowed staff Google email.                                                              | [Full](decisions/D-01-D-40.md#d-04)    |
 | D-05  | Active     | Design and decision log preceded implementation.                                                                             | [Full](decisions/D-01-D-40.md#d-05)    |
 | D-06  | Updated    | QR code holds only the NISN (UI stack later updated by D-87).                                                                | [Full](decisions/D-01-D-40.md#d-06)    |
@@ -28,17 +28,17 @@ Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](de
 | D-22  | Active     | Homeroom teacher records Excused/Sick/Absent with required reason; no auto-lock; every change audited.                       | [Full](decisions/D-01-D-40.md#d-22)    |
 | D-23  | Active     | Arrival at threshold is Present; after threshold is Late; scanning on holidays is rejected.                                  | [Full](decisions/D-01-D-40.md#d-23)    |
 | D-24  | Active     | Staff may hold multiple roles; homeroom visibility follows active/historical `classAssignments`.                             | [Full](decisions/D-01-D-40.md#d-24)    |
-| D-25  | Active     | Firestore Standard in `asia-southeast2`/`1`; retain records >=3 years + R2 (target retention updated by D-118).              | [Full](decisions/D-01-D-40.md#d-25)    |
+| D-25  | Superseded | Firestore Standard in `asia-southeast2`/`1`; retain records >=3 years + R2 (retention superseded by D-118).                  | [Full](decisions/D-01-D-40.md#d-25)    |
 | D-26  | Active     | All 13 infrastructure/auth secrets live in GitHub secrets; `cloudflare.config.ts` reads `R2_BUCKET_NAME`.                    | [Full](decisions/D-01-D-40.md#d-26)    |
 | D-27  | Active     | First admin created once via `/api/auth/setup-status` and `/api/auth/setup`, locking atomically.                             | [Full](decisions/D-01-D-40.md#d-27)    |
 | D-28  | Active     | Public cached `GET /api/assets/school/:filename` and admin `PUT` (<=2 MB).                                                   | [Full](decisions/D-01-D-40.md#d-28)    |
 | D-29  | Active     | `GET /api/me` reads active homeroom assignments; staff form can sync optional `homeroomClassName`.                           | [Full](decisions/D-01-D-40.md#d-29)    |
-| D-30  | Active     | Student/XLSX schema: NISN, NIS, name, class, sex (`L`/`P`), birth date, active (target fields extended by D-115).            | [Full](decisions/D-01-D-40.md#d-30)    |
+| D-30  | Active     | Student/XLSX schema: NISN, NIS, name, class, sex (`L`/`P`), birth date, active (optional fields added by D-115).             | [Full](decisions/D-01-D-40.md#d-30)    |
 | D-31  | Active     | QR cards generated in browser as A4 PDF and PNG/ZIP showing emblem, name, class, NISN, and 10-digit QR.                      | [Full](decisions/D-01-D-40.md#d-31)    |
 | D-32  | Active     | Graduated/transferred students are deactivated; permanent delete only when `lastAttendanceDate` is null.                     | [Full](decisions/D-01-D-40.md#d-32)    |
 | D-33  | Active     | Classes belong to active school year; older attendance keeps the class recorded at the time.                                 | [Full](decisions/D-01-D-40.md#d-33)    |
 | D-34  | Active     | ABS-06 and ABS-07 built in parallel by subagents with exclusive file boundaries.                                             | [Full](decisions/D-01-D-40.md#d-34)    |
-| D-35  | Active     | Manual arrival requires a 3–300 character free-text reason with no quick-choice chips (target list in D-120).                | [Full](decisions/D-01-D-40.md#d-35)    |
+| D-35  | Superseded | Manual arrival requires a 3–300 character free-text reason with no quick-choice chips (superseded by D-120).                 | [Full](decisions/D-01-D-40.md#d-35)    |
 | D-36  | Active     | Scanner uses Web Audio tones (present/late/rejected) and ignores duplicate NISN for 3 seconds.                               | [Full](decisions/D-01-D-40.md#d-36)    |
 | D-37  | Active     | Impeccable design hooks enabled; `impeccable detect --json` runs after UI changes.                                           | [Full](decisions/D-01-D-40.md#d-37)    |
 | D-38  | Updated    | 16 skills from `paralect/saas-skills` installed under `.agents/skills/` (pruned to 9 skills by D-92).                        | [Full](decisions/D-01-D-40.md#d-38)    |
@@ -50,10 +50,10 @@ Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](de
 | D-44  | Active     | UI must feel like a school work tool, not a marketing site.                                                                  | [Full](decisions/D-41-D-80.md#d-44)    |
 | D-45  | Superseded | Gerbang pagi navy-rail visual world (superseded by D-67, then D-87).                                                         | [Full](decisions/D-41-D-80.md#d-45)    |
 | D-46  | Active     | Cropped PRIMA landscape logo at `public/brand/logo-prima-landscape.png` used on sign-in.                                     | [Full](decisions/D-41-D-80.md#d-46)    |
-| D-47  | Active     | Role access matrix for scan/manual, attendance view, and reports.                                                            | [Full](decisions/D-41-D-80.md#d-47)    |
-| D-48  | Active     | Correction limited to active homeroom teacher for that class plus Admin (target adds counselor in D-113).                    | [Full](decisions/D-41-D-80.md#d-48)    |
-| D-49  | Active     | Correction requires 3–300 character free-text reason and applies to existing records (target list in D-120).                 | [Full](decisions/D-41-D-80.md#d-49)    |
-| D-50  | Active     | Present and Late are disjoint counts; Total arrivals sums them; unrecorded is separate (target Dispensasi in D-109).         | [Full](decisions/D-41-D-80.md#d-50)    |
+| D-47  | Updated    | Role access matrix for scan/manual, attendance view, and reports (updated by D-103, D-113).                                  | [Full](decisions/D-41-D-80.md#d-47)    |
+| D-48  | Updated    | Correction limited to active homeroom teacher for that class plus Admin (counselor added by D-113; see D-103).               | [Full](decisions/D-41-D-80.md#d-48)    |
+| D-49  | Superseded | Correction requires 3–300 character free-text reason and applies to existing records (superseded by D-120).                  | [Full](decisions/D-41-D-80.md#d-49)    |
+| D-50  | Updated    | Present and Late are disjoint counts; Total arrivals sums them; unrecorded is separate (updated by D-107, D-109).            | [Full](decisions/D-41-D-80.md#d-50)    |
 | D-51  | Active     | Browser exports match `GET /api/reports/attendance` for full filtered scope and archive to R2.                               | [Full](decisions/D-41-D-80.md#d-51)    |
 | D-52  | Active     | ABS-10 finished with fake Chrome camera, attendance changelog note, and `PRODUCT.md` cleanup.                                | [Full](decisions/D-41-D-80.md#d-52)    |
 | D-53  | Updated    | Periodic backup shipped as ABS-14 with 1,095-day retention (schedule updated to monthly by D-55).                            | [Full](decisions/D-41-D-80.md#d-53)    |
@@ -85,7 +85,7 @@ Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](de
 | D-79  | Active     | Beranda dashboard draws real attendance charts lazily; invented `attendance-chart` stays banned.                             | [Full](decisions/D-41-D-80.md#d-79)    |
 | D-80  | Active     | Redesign recap flyer look while preserving D-10/D-51 content rules.                                                          | [Full](decisions/D-41-D-80.md#d-80)    |
 | D-81  | Active     | Shipped ABS-23, 24, 26, 27, 29 in PR #34; transparent emblem exterior only (W-11).                                           | [Full](decisions/D-81-D-120.md#d-81)   |
-| D-82  | Active     | Active homeroom teachers and Admin may record Izin/Sakit/Alfa for unrecorded students on school days (W-09).                 | [Full](decisions/D-81-D-120.md#d-82)   |
+| D-82  | Superseded | Active homeroom teachers and Admin may record Izin/Sakit/Alfa for unrecorded students (W-09; superseded by D-107, D-108).    | [Full](decisions/D-81-D-120.md#d-82)   |
 | D-83  | Active     | Approved local headless Chrome recapture of 4 covers and `og-login.png` via fictional routes (W-10).                         | [Full](decisions/D-81-D-120.md#d-83)   |
 | D-84  | Active     | Generated three fictional-data layout previews for ABS-31 recap flyer before coding.                                         | [Full](decisions/D-81-D-120.md#d-84)   |
 | D-85  | Active     | Shipped ABS-25, 28, 30, 32 together in PR #35 via coordinator and 4 parallel subagents.                                      | [Full](decisions/D-81-D-120.md#d-85)   |
@@ -125,7 +125,10 @@ Compact index of binding decisions. Full verbatim text lives in [D-01–D-40](de
 | D-119 | Active     | Leave attachments: up to 3 files (JPG/PNG/WebP/PDF, <=10 MB) in private R2 with append-only staff open/download log (W-30).  | [Full](decisions/D-81-D-120.md#d-119)  |
 | D-120 | Active     | Adopt standardized Spensada reason lists + optional note (mandatory 5–255 chars for "Lainnya") for manual/correction (W-31). | [Full](decisions/D-81-D-120.md#d-120)  |
 | D-121 | Active     | Do not add CSV export; keep Excel (XLSX), PDF, and daily Option C JPG flyer (W-32).                                          | [Full](decisions/D-121-D-160.md#d-121) |
-| D-122 | Active     | Complete ADP-03, ADP-04, and ADP-05 docs before implementation; full implementation postponed until docs are complete.       | [Full](decisions/D-121-D-160.md#d-122) |
+| D-122 | Updated    | Complete ADP-03, ADP-04, and ADP-05 docs before implementation (updated by D-123: all phases opened and shipped).            | [Full](decisions/D-121-D-160.md#d-122) |
+| D-123 | Active     | Owner opened and shipped ADP-P1 to ADP-P7 between 29 and 31 December 2026 (PRs #58 to #64; WhatsApp off per D-126).          | [Full](decisions/D-121-D-160.md#d-123) |
 | D-124 | Active     | Every push to `main` runs a full deploy, including docs-only pushes (replaces deploy half of D-90; K2).                      | [Full](decisions/D-121-D-160.md#d-124) |
 | D-125 | Active     | Standing rule: no ruleset on `main` and repo visibility is settled; never check, propose, or ask about either (K1).          | [Full](decisions/D-121-D-160.md#d-125) |
 | D-126 | Active     | Keep ADP-P7 WhatsApp off until PR 1, PR 2, and PR 2B are live (K3); size jobs for Workers Free 50-subrequest cap (K9).       | [Full](decisions/D-121-D-160.md#d-126) |
+| D-127 | Active     | Visual guides follow the shadcn/studio look in `DESIGN.md`, not Carbon; keep the 7 delivered images (K6, guide half).        | [Full](decisions/D-121-D-160.md#d-127) |
+| D-128 | Active     | Owner deletes unused GitHub R2 secrets (`R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`); agents never touch (K8). | [Full](decisions/D-121-D-160.md#d-128) |

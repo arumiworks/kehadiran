@@ -2,7 +2,7 @@
 
 This is part 1 of batch 4 of the [Spensada adaptation](README.md). It translates the approved [business rules](business-rules.md) and [roles](roles.md) (`D-96` through `D-122`) onto the existing **Cloudflare Workers + Hono + Cloud Firestore REST + private R2 + Firebase Auth** stack.
 
-**Live-app boundary (D-98, D-122):** No Firestore collection, R2 prefix, Worker route, or cron schedule changes in code until the owner starts the corresponding phase in [implementation-plan.md](implementation-plan.md).
+**Status (D-123, D-126):** The collections, R2 prefixes, Worker routes, and cron schedules in this document shipped in production across `ADP-P1` through `ADP-P7` (PRs #58 to #64). The WhatsApp outbox and the Fonnte call are built but switched off in production (`waEnabled: false`, no `FONNTE_API_TOKEN`) until the owner enables them. Column headings that say "target" describe the fields these phases added.
 
 ## 1. Backward-compatibility contract
 

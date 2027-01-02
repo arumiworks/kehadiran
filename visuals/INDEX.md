@@ -27,8 +27,8 @@ MUST BE TRUE
 - No QR pattern and no photo appear
 
 LOOK
-Calm flat illustration for a staff work tool. Light Carbon surfaces: white #ffffff or Gray 10 #f4f4f4. One clear subject, quiet backdrop, little shadow, square quiet framing. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
-White #ffffff, Gray 10 #f4f4f4, Gray 20 #e0e0e0, Gray 100 #161616, Carbon blue #0f62fe as the one accent. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
+Calm flat illustration for a staff work tool. Light neutral surfaces: white #ffffff or zinc 100 #f4f4f5. One clear subject, quiet backdrop, little shadow, quiet framing with small soft corners. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
+White #ffffff, zinc 100 #f4f4f5, zinc 200 #e4e4e7, zinc 600 #52525b, zinc 900 #18181b for the darkest detail. No added accent colour. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
 
 AVOID
 - A readable code, a face, or interface buttons
@@ -63,8 +63,8 @@ MUST BE TRUE
 - No person is in the frame
 
 LOOK
-Calm flat illustration for a staff work tool. Light Carbon surfaces: white #ffffff or Gray 10 #f4f4f4. One clear subject, quiet backdrop, little shadow, square quiet framing. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
-White #ffffff, Gray 10 #f4f4f4, Gray 20 #e0e0e0, Gray 100 #161616, Carbon blue #0f62fe as the one accent. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
+Calm flat illustration for a staff work tool. Light neutral surfaces: white #ffffff or zinc 100 #f4f4f5. One clear subject, quiet backdrop, little shadow, quiet framing with small soft corners. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
+White #ffffff, zinc 100 #f4f4f5, zinc 200 #e4e4e7, zinc 600 #52525b, zinc 900 #18181b for the darkest detail. No added accent colour. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
 
 AVOID
 - Class names, schedules, or chalk writing
@@ -91,7 +91,7 @@ Deliver to `visuals/out/empty-students/`.
 
 ```text
 SCENE
-A tidy TU desk on a light Carbon surface. One closed class folder and two or three blank sheets of paper. No people.
+A tidy TU desk on a light neutral surface. One closed class folder and two or three blank sheets of paper. No people.
 
 MUST BE TRUE
 - A class folder and blank sheets are visible
@@ -99,8 +99,8 @@ MUST BE TRUE
 - No person is in the frame
 
 LOOK
-Calm flat illustration for a staff work tool. Light Carbon surfaces: white #ffffff or Gray 10 #f4f4f4. One clear subject, quiet backdrop, little shadow, square quiet framing. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
-White #ffffff, Gray 10 #f4f4f4, Gray 20 #e0e0e0, Gray 100 #161616, Carbon blue #0f62fe as the one accent. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
+Calm flat illustration for a staff work tool. Light neutral surfaces: white #ffffff or zinc 100 #f4f4f5. One clear subject, quiet backdrop, little shadow, quiet framing with small soft corners. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
+White #ffffff, zinc 100 #f4f4f5, zinc 200 #e4e4e7, zinc 600 #52525b, zinc 900 #18181b for the darkest detail. No added accent colour. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
 
 AVOID
 - Names, NISN, photos, or filled forms
@@ -135,8 +135,8 @@ MUST BE TRUE
 - No letters or numbers appear
 
 LOOK
-Calm flat illustration for a staff work tool. Light Carbon surfaces: white #ffffff or Gray 10 #f4f4f4. One clear subject, quiet backdrop, little shadow, square quiet framing. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
-White #ffffff, Gray 10 #f4f4f4, Gray 20 #e0e0e0, Gray 100 #161616, Carbon blue #0f62fe as the one accent. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
+Calm flat illustration for a staff work tool. Light neutral surfaces: white #ffffff or zinc 100 #f4f4f5. One clear subject, quiet backdrop, little shadow, quiet framing with small soft corners. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
+White #ffffff, zinc 100 #f4f4f5, zinc 200 #e4e4e7, zinc 600 #52525b, zinc 900 #18181b for the darkest detail. No added accent colour. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
 
 AVOID
 - A holiday greeting, a calendar date, or a crowd
@@ -171,8 +171,8 @@ MUST BE TRUE
 - No emblem or sign writing appears
 
 LOOK
-Calm flat illustration for a staff work tool. Light Carbon surfaces: white #ffffff or Gray 10 #f4f4f4. One clear subject, quiet backdrop, little shadow, square quiet framing. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
-White #ffffff, Gray 10 #f4f4f4, Gray 20 #e0e0e0, Gray 100 #161616, Carbon blue #0f62fe as the one accent. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
+Calm flat illustration for a staff work tool. Light neutral surfaces: white #ffffff or zinc 100 #f4f4f5. One clear subject, quiet backdrop, little shadow, quiet framing with small soft corners. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
+White #ffffff, zinc 100 #f4f4f5, zinc 200 #e4e4e7, zinc 600 #52525b, zinc 900 #18181b for the darkest detail. No added accent colour. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
 
 AVOID
 - Students arriving, uniforms, or faces
@@ -207,8 +207,8 @@ MUST BE TRUE
 - No person is in the frame
 
 LOOK
-Calm flat illustration for a staff work tool. Light Carbon surfaces: white #ffffff or Gray 10 #f4f4f4. One clear subject, quiet backdrop, little shadow, square quiet framing. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
-White #ffffff, Gray 10 #f4f4f4, Gray 20 #e0e0e0, Gray 100 #161616, Carbon blue #0f62fe as the one accent. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
+Calm flat illustration for a staff work tool. Light neutral surfaces: white #ffffff or zinc 100 #f4f4f5. One clear subject, quiet backdrop, little shadow, quiet framing with small soft corners. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
+White #ffffff, zinc 100 #f4f4f5, zinc 200 #e4e4e7, zinc 600 #52525b, zinc 900 #18181b for the darkest detail. No added accent colour. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
 
 AVOID
 - A scan result, a name, or an NISN
@@ -242,8 +242,8 @@ MUST BE TRUE
 - The image does not replace the interface crop
 
 LOOK
-Calm flat illustration for a staff work tool. Light Carbon surfaces: white #ffffff or Gray 10 #f4f4f4. One clear subject, quiet backdrop, little shadow, square quiet framing. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
-White #ffffff, Gray 10 #f4f4f4, Gray 20 #e0e0e0, Gray 100 #161616, Carbon blue #0f62fe as the one accent. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
+Calm flat illustration for a staff work tool. Light neutral surfaces: white #ffffff or zinc 100 #f4f4f5. One clear subject, quiet backdrop, little shadow, quiet framing with small soft corners. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
+White #ffffff, zinc 100 #f4f4f5, zinc 200 #e4e4e7, zinc 600 #52525b, zinc 900 #18181b for the darkest detail. No added accent colour. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
 
 AVOID
 - A fake changelog screenshot
@@ -277,8 +277,8 @@ MUST BE TRUE
 - No letters or numbers appear
 
 LOOK
-Calm flat illustration for a staff work tool. Light Carbon surfaces: white #ffffff or Gray 10 #f4f4f4. One clear subject, quiet backdrop, little shadow, square quiet framing. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
-White #ffffff, Gray 10 #f4f4f4, Gray 20 #e0e0e0, Gray 100 #161616, Carbon blue #0f62fe as the one accent. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
+Calm flat illustration for a staff work tool. Light neutral surfaces: white #ffffff or zinc 100 #f4f4f5. One clear subject, quiet backdrop, little shadow, quiet framing with small soft corners. Soft daylight. No clay, no paper-craft toys, no 3D, no glossy stock art, no Gerbang pagi navy as the main accent.
+White #ffffff, zinc 100 #f4f4f5, zinc 200 #e4e4e7, zinc 600 #52525b, zinc 900 #18181b for the darkest detail. No added accent colour. Real objects keep their real colour. Use few colours. No purple gradient, no neon, no background grid.
 
 AVOID
 - A fake app screenshot

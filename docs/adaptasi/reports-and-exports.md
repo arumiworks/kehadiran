@@ -1,8 +1,8 @@
 # Adaptation reports, flyer, and XLSX import (ADP-04)
 
-This is part 3 of batch 4 of the [Spensada adaptation](README.md). It defines the target reporting matrix, formulas, XLSX/PDF layouts, Option C JPG flyer updates, and student XLSX import extensions (`D-96` through `D-122`).
+This is part 3 of batch 4 of the [Spensada adaptation](README.md). It defines the reporting matrix, formulas, XLSX/PDF layouts, Option C JPG flyer updates, and student XLSX import extensions (`D-96` through `D-122`).
 
-**Live-app boundary (D-98, D-122):** Existing Excel exports, IBM Plex Sans PDFs (`report-pdf.ts`), Option C JPG flyer (`report-flyer.ts`), and QR cards (`student-qr-cards.ts`) stay unchanged in production until the approved reporting phase ships. Per **D-121**, **CSV export is not added**.
+**Status (D-123):** The reporting phase shipped in production with the other `ADP-P1` through `ADP-P7` phases (PRs #58 to #64). Excel exports, IBM Plex Sans PDFs (`report-pdf.ts`), the Option C JPG flyer (`report-flyer.ts`), and QR cards (`student-qr-cards.ts`) follow this document. Per **D-121**, **CSV export is not added**. Section headings that say "target" describe what the phase added.
 
 ## 1. General reporting rules
 

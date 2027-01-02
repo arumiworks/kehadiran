@@ -2,14 +2,14 @@
 
 Still images for PRIMA Absensi, made by agents that are good at them. A reviewed file is installed into `public/illustrations/` with provenance. The app keeps using those public paths.
 
-| File         | What it is                                                                       |
-| ------------ | -------------------------------------------------------------------------------- |
-| `MASTER.md`  | **The mandatory design guide**: light Carbon surfaces, catalog, and prohibitions |
-| `AGENTS.md`  | How to take a task and deliver it                                                |
-| `INDEX.md`   | Every task with a complete prompt, ready to paste. Generated                     |
-| `style.json` | The words of the master design that go into each prompt                          |
-| `tasks/`     | One file per allowed catalog row                                                 |
-| `out/`       | Deliveries, one folder per task                                                  |
+| File         | What it is                                                                                      |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| `MASTER.md`  | **The mandatory design guide**: light neutral shadcn/studio surfaces, catalog, and prohibitions |
+| `AGENTS.md`  | How to take a task and deliver it                                                               |
+| `INDEX.md`   | Every task with a complete prompt, ready to paste. Generated                                    |
+| `style.json` | The words of the master design that go into each prompt                                         |
+| `tasks/`     | One file per allowed catalog row                                                                |
+| `out/`       | Deliveries, one folder per task                                                                 |
 
 Where each kind appears:
 

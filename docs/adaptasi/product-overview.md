@@ -1,14 +1,14 @@
 # Adaptation product overview
 
-This document describes the agreed target product for the [Spensada adaptation](README.md) after all interview questions (`W-12` through `W-33`) closed in decisions `D-96` through `D-122`. It does **not** change the live app.
+This document describes the [Spensada adaptation](README.md) product scope incorporated into PRIMA Absensi after all interview questions (`W-12` through `W-33`) closed in decisions `D-96` through `D-122`.
 
-Live behavior still follows [`docs/absensi/rancangan.md`](../absensi/rancangan.md) and decisions `D-01` through `D-95` until the owner starts each implementation phase in [implementation-plan.md](implementation-plan.md) (D-98, D-122).
+**Current production status (`D-123`, `D-126`):** All seven implementation phases (`ADP-P1` through `ADP-P7`) are shipped and merged to production (PRs `#58`–`#64`). WhatsApp parent notifications (`ADP-P7`) are built and deployed but **switched off in production** (`waEnabled: false`, no `FONNTE_API_TOKEN`) until PR 1, PR 2, and PR 2B are live and the owner switches them on.
 
-## Target
+## Shipped scope
 
-PRIMA Absensi stays the arrival attendance app for SMP Negeri 1 Dawe Kudus, rewritten for Cloudflare Workers, Hono, Firestore, private R2, React 19 (shadcn/studio), and Firebase Auth (D-96, D-97, D-105).
+PRIMA Absensi stays the arrival attendance app for SMP Negeri 1 Dawe Kudus, built on Cloudflare Workers, Hono, Firestore, private R2, React 19 (shadcn/studio), and Firebase Auth (D-96, D-97, D-105).
 
-On top of the shipped arrival product, the approved target adds:
+On top of the original arrival product, `ADP-P1` through `ADP-P7` added:
 
 - **Versioned weekly arrival hours, special schedules, today overrides, and grade/class holidays** (D-110, D-111, D-112)
 - **Automatic Alfa** after the arrival session closes on effective school days, never on closed days (D-107)
@@ -17,7 +17,7 @@ On top of the shipped arrival product, the approved target adds:
 - **Staff leave, sick, and Dispensasi workflow** with date ranges, bulk Dispensasi, verification states, and up to 3 private R2 attachments with append-only open/download logging (D-102, D-119)
 - **Standardized reason lists** plus optional notes for manual arrival and corrections (D-120)
 - **Two new staff roles**: counselor teacher (`Guru BK`, school-wide view/recap/correction/leave verification) and vice headmaster (`Wakasek`, matching headmaster) (D-103, D-113)
-- **Parent WhatsApp notices via Fonnte** (HTTPS outbox, token in Worker secrets, delay/sync/50%-floor safeguards for absent notices) backed by optional parent WhatsApp/name/address student fields (D-106, D-115)
+- **Parent WhatsApp notices via Fonnte (switched off until owner enables, D-126)** (HTTPS outbox, token in Worker secrets, delay/sync/50%-floor/offline-scanner safeguards for absent notices) backed by optional parent WhatsApp/name/address student fields (D-106, D-115)
 - **Public pages** (no login) with school info, public announcements, today's per-class aggregate counts (zero PII), and read-only class schedules (D-116, D-117)
 - **No-auto-delete retention rule** for school/attendance records until a written school policy exists (D-118)
 
@@ -35,7 +35,7 @@ The owner explicitly excluded these Spensada features (`D-101`, `D-102`, `D-103`
 
 ## Actors
 
-| Actor              | Target use                                                                                               | Account |
+| Actor              | Use                                                                                                      | Account |
 | ------------------ | -------------------------------------------------------------------------------------------------------- | ------- |
 | Admin              | School setup, staff, calendar/hours, public content, WhatsApp settings, backups, restore, full control   | Staff   |
 | TU                 | Student and class data (incl. optional parent WA/name/address), photos, import, attendance view, reports | Staff   |
@@ -45,26 +45,26 @@ The owner explicitly excluded these Spensada features (`D-101`, `D-102`, `D-103`
 | Headmaster         | School recap, downloads, and read-only leave attachment viewing; no correction                           | Staff   |
 | Vice headmaster    | Same rights as headmaster (D-103)                                                                        | Staff   |
 | Student            | Carries the NISN QR card; does not sign in (D-102)                                                       | None    |
-| Parent or guardian | Receives Fonnte WhatsApp notices when enabled and phone number is stored (D-106, D-115)                  | None    |
+| Parent or guardian | Receives Fonnte WhatsApp notices once enabled and phone number is stored (D-106, D-115, D-126)           | None    |
 | Public visitor     | Views public info, announcements, today's aggregate class counts, and class schedules (zero PII)         | None    |
 
 One staff member may hold several roles (D-24). The Worker checks every operation.
 
 ## Product boundaries that stay
 
-- One school (D-03), arrival-only daily record (D-01, D-105).
+- One school (`D-03` arrival-threshold rule replaced by `D-110`), arrival-only daily record (D-01, D-105).
 - QR holds only the 10-digit NISN (D-06).
 - Students do not use the app (D-02, D-102).
 - Staff sign in with username or an allowed Google email (D-04).
 - Staff screens stay shadcn/studio neutral monochrome with plain Indonesian copy addressing staff as "Anda" (D-41, D-87).
-- Official logos, QR cards, report PDFs, and the Option C JPG flyer stay intact unless an approved implementation plan explicitly updates a count or column (D-86, D-87, D-121).
+- Official logos, QR cards, report PDFs, and the Option C JPG flyer stay intact (D-86, D-87, D-121).
 - Development and tests use fictional data only (D-65, D-72).
 
-## Approved rule replacements (for implementation stages)
+## Rule replacements (shipped in `ADP-P1`–`ADP-P7`)
 
-These replacements are approved by the owner (`D-105`–`D-121`) and take effect only when their implementation phase ships (D-98, D-122):
+These owner-approved replacements (`D-105`–`D-121`) are now live in production (`D-123`; WhatsApp remains switched off per `D-126`):
 
-| Topic          | Live rule (`D-01`–`D-95`)                              | Approved target rule                                                              | Decision     |
+| Topic          | Prior rule (`D-01`–`D-95`)                             | Shipped rule                                                                      | Decision     |
 | -------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------- | ------------ |
 | Daily record   | One arrival record per student per day (D-01)          | Unchanged — arrival-only stays (checkout dropped)                                 | D-105        |
 | Automatic Alfa | Unrecorded never becomes Alfa automatically (D-82)     | Automatic Alfa after arrival session closes on effective school days              | D-107        |
