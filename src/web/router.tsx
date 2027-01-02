@@ -16,10 +16,10 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hasAnyRole, type MePayload, meQueryOptions } from "@/lib/auth";
-import { HomePage } from "@/routes/home-page";
 import { LoginPage } from "@/routes/login-page";
 import { ScanPage } from "@/routes/scan-page";
 
+const HomePage = lazyRouteComponent(() => import("@/routes/home-page"), "HomePage");
 const AdminPage = lazyRouteComponent(() => import("@/routes/admin-page"), "AdminPage");
 const PublicPage = lazyRouteComponent(() => import("@/routes/public-page"), "PublicPage");
 const SchedulesPage = lazyRouteComponent(() => import("@/routes/schedules-page"), "SchedulesPage");
@@ -189,7 +189,15 @@ const fotoSiswaCoverRoute = createRoute({
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  component: () => <ProtectedLayout>{(session) => <HomePage session={session} />}</ProtectedLayout>,
+  component: () => (
+    <ProtectedLayout>
+      {(session) => (
+        <LazyRoute>
+          <HomePage session={session} />
+        </LazyRoute>
+      )}
+    </ProtectedLayout>
+  ),
 });
 
 const scanRoute = createRoute({

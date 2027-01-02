@@ -4,6 +4,7 @@ import {
   STUDENT_IMPORT_COLUMNS,
   STUDENT_IMPORT_MAX_BYTES,
   STUDENT_IMPORT_MAX_ROWS,
+  STUDENT_IMPORT_MAX_UNCOMPRESSED_BYTES,
   type StudentImportColumnKey,
 } from "@shared/students";
 
@@ -315,6 +316,74 @@ export interface ParsedStudentImportFile {
   rows: RawStudentImportRow[];
 }
 
+const ZIP_EOCD_SIGNATURE = 0x06054b50;
+const ZIP_CDH_SIGNATURE = 0x02014b50;
+const ZIP64_SENTINEL_32 = 0xffffffff;
+const MAX_ZIP_COMMENT_BYTES = 0xffff;
+
+export const STUDENT_IMPORT_UNCOMPRESSED_SIZE_ERROR =
+  "Ukuran isi berkas Excel setelah dibuka melebihi batas 50 MB. Perkecil berkas, lalu unggah lagi.";
+
+export function assertSafeXlsxUncompressedSize(
+  input: ArrayBuffer | Uint8Array,
+  maxUncompressedBytes = STUDENT_IMPORT_MAX_UNCOMPRESSED_BYTES,
+): void {
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input.slice(0));
+  if (bytes.byteLength < 22) {
+    return;
+  }
+
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const searchStart = Math.max(0, bytes.byteLength - (22 + MAX_ZIP_COMMENT_BYTES));
+  let eocdOffset = -1;
+  for (let offset = bytes.byteLength - 22; offset >= searchStart; offset -= 1) {
+    if (view.getUint32(offset, true) === ZIP_EOCD_SIGNATURE) {
+      eocdOffset = offset;
+      break;
+    }
+  }
+  if (eocdOffset === -1) {
+    return;
+  }
+
+  const totalEntries = view.getUint16(eocdOffset + 10, true);
+  const centralDirSize = view.getUint32(eocdOffset + 12, true);
+  const centralDirOffset = view.getUint32(eocdOffset + 16, true);
+  if (
+    totalEntries === 0xffff ||
+    centralDirSize === ZIP64_SENTINEL_32 ||
+    centralDirOffset === ZIP64_SENTINEL_32
+  ) {
+    throw new Error(STUDENT_IMPORT_UNCOMPRESSED_SIZE_ERROR);
+  }
+
+  let cursor = centralDirOffset;
+  const centralDirEnd = Math.min(bytes.byteLength, centralDirOffset + centralDirSize);
+  let totalUncompressed = 0;
+
+  for (let i = 0; i < totalEntries; i += 1) {
+    if (cursor + 46 > centralDirEnd) {
+      break;
+    }
+    if (view.getUint32(cursor, true) !== ZIP_CDH_SIGNATURE) {
+      break;
+    }
+    const uncompressedSize = view.getUint32(cursor + 24, true);
+    const fileNameLen = view.getUint16(cursor + 28, true);
+    const extraLen = view.getUint16(cursor + 30, true);
+    const commentLen = view.getUint16(cursor + 32, true);
+
+    if (uncompressedSize === ZIP64_SENTINEL_32) {
+      throw new Error(STUDENT_IMPORT_UNCOMPRESSED_SIZE_ERROR);
+    }
+    totalUncompressed += uncompressedSize;
+    if (totalUncompressed > maxUncompressedBytes) {
+      throw new Error(STUDENT_IMPORT_UNCOMPRESSED_SIZE_ERROR);
+    }
+    cursor += 46 + fileNameLen + extraLen + commentLen;
+  }
+}
+
 /**
  * Mem-parse berkas `.xlsx` menjadi baris mentah siap pratinjau tanpa menghilangkan nol di depan NISN,
  * memeriksa batas ukuran & jumlah baris, serta menandai sel rumus pada kolom non-No.
@@ -325,6 +394,7 @@ export async function parseStudentImportWorkbook(
   if (input.byteLength > STUDENT_IMPORT_MAX_BYTES) {
     throw new Error("Ukuran berkas impor paling besar 5 MB. Perkecil berkas, lalu unggah lagi.");
   }
+  assertSafeXlsxUncompressedSize(input);
 
   const ExcelJS = await loadExcelJs();
   const workbook = new ExcelJS.Workbook();

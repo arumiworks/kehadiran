@@ -107,4 +107,42 @@ describe("CI scripts (PR 1)", () => {
       expect(existsSync(dirname(recorded.secretPath as string))).toBe(false);
     }
   });
+
+  it("enforces the 260 kB gzip entry JS budget in bundle-report.mjs (1 kB = 1000 bytes)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "prima-bundle-test-"));
+    try {
+      const assetsDir = join(dir, "assets");
+      const entryHtml = join(dir, "index.html");
+      const scriptUrl = new URL("../../../scripts/ci/bundle-report.mjs", import.meta.url).href;
+      const runCheck = (budgetBytes: number) =>
+        spawnSync(
+          process.execPath,
+          [
+            "--input-type=module",
+            "-e",
+            `import { mkdirSync, writeFileSync } from "node:fs";
+             import { evaluateEntryBudget, runBundleReport } from ${JSON.stringify(scriptUrl)};
+             mkdirSync(${JSON.stringify(assetsDir)}, { recursive: true });
+             writeFileSync(${JSON.stringify(entryHtml)}, '<script type="module" src="/assets/index-test.js"></script>');
+             writeFileSync(${JSON.stringify(join(assetsDir, "index-test.js"))}, "console.log('hello world');");
+             const over = evaluateEntryBudget({ name: "index-big.js", rawBytes: 900_000, gzipBytes: 260_001 });
+             if (over.ok || !over.message.includes("260.00 kB")) process.exit(2);
+             const result = runBundleReport({ candidates: [${JSON.stringify(assetsDir)}], summaryPath: "", budgetBytes: ${budgetBytes} });
+             process.exit(result.ok ? 0 : 1);`,
+          ],
+          { encoding: "utf8" },
+        );
+
+      const pass = runCheck(260_000);
+      expect(pass.status).toBe(0);
+      expect(pass.stdout).toContain("Entry JS budget passed:");
+      expect(pass.stdout).toContain("260.00 kB");
+
+      const fail = runCheck(1);
+      expect(fail.status).toBe(1);
+      expect(fail.stderr).toContain("Entry JS budget exceeded:");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

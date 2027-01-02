@@ -10,7 +10,7 @@ Unauthenticated visitors may open `/publik` (`D-116`, `D-117`) to read school id
 
 ## Caching, privacy notice, and rate limiting
 
-- Public API responses set `Cache-Control: public, max-age=60, stale-while-revalidate=300` (`PUBLIC_CACHE_CONTROL`) and `X-Content-Type-Options: nosniff`.
-- Per-IP rate limiting in `src/worker/lib/rate-limit.ts` currently allows `60` requests per `60 s` window (`PUBLIC_RATE_LIMIT_MAX_REQUESTS`), returning HTTP `429` with `Retry-After` and `Cache-Control: no-store`.
+- Public API responses (`200` only) cache at Cloudflare's edge (`caches.default`) for `60 s` under canonical URL keys (ignoring unknown query parameters while separating validated `?classId=` on `/schedules`). Responses set `Cache-Control: public, max-age=60, stale-while-revalidate=300` (`PUBLIC_CACHE_CONTROL`) and `X-Content-Type-Options: nosniff`.
+- Per-IP rate limiting in `src/worker/lib/rate-limit.ts` allows `300` requests per `60 s` window (`PUBLIC_RATE_LIMIT_MAX_REQUESTS`), returning HTTP `429` with `Retry-After` and `Cache-Control: no-store`.
 - When today is before `closeScanTime`, `/publik` displays `"Data hari ini belum final"` plus closed-day and scoped-holiday notices matching staff views (`BR-REK-03`).
 - `privacyNoticeText` is editable by Admin in Settings and shown on both `/login` (via safe zero-PII `GET /api/auth/setup-status`) and the `/publik` footer.

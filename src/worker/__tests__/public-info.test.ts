@@ -922,8 +922,8 @@ describe("ADP-P6 public zero-PII endpoints, rate limiting, schedules, and admin 
     expect(hiddenRecap.todayAttendance).toBeNull();
   });
 
-  it("enforces 60 req/min/IP rate limiting on /api/public/* with Retry-After and per-IP isolation", async () => {
-    for (let i = 0; i < 60; i += 1) {
+  it("enforces 300 req/min/IP rate limiting on /api/public/* with Retry-After and per-IP isolation", async () => {
+    for (let i = 0; i < 300; i += 1) {
       const res = await app.request(
         `${ORIGIN}/api/public/overview`,
         { method: "GET", headers: { "cf-connecting-ip": "203.0.113.10" } },
@@ -956,5 +956,79 @@ describe("ADP-P6 public zero-PII endpoints, rate limiting, schedules, and admin 
       env,
     );
     expect(resetRes.status).toBe(200);
+  });
+
+  it("caches 200 /api/public/* responses for 60s via canonical keys and never caches errors", async () => {
+    const store = new Map<string, Response>();
+    const mockCache = {
+      async match(request: Request) {
+        const saved = store.get(request.url);
+        return saved ? saved.clone() : undefined;
+      },
+      async put(request: Request, response: Response) {
+        store.set(request.url, response.clone());
+      },
+    };
+    const origDescriptor = Object.getOwnPropertyDescriptor(globalThis, "caches");
+    Object.defineProperty(globalThis, "caches", {
+      configurable: true,
+      value: { default: mockCache },
+    });
+
+    try {
+      const fetchSpy = vi.spyOn(globalThis, "fetch");
+      const first = await app.request(
+        `${ORIGIN}/api/public/overview?random=1`,
+        { method: "GET", headers: { "cf-connecting-ip": "203.0.113.30" } },
+        env,
+      );
+      expect(first.status).toBe(200);
+      expect(store.has(`${ORIGIN}/api/public/overview`)).toBe(true);
+      const callsAfterFirst = fetchSpy.mock.calls.length;
+      expect(callsAfterFirst).toBeGreaterThan(0);
+
+      // Unknown query param hits the canonical cache key with zero extra Firestore calls
+      const second = await app.request(
+        `${ORIGIN}/api/public/overview?random=2`,
+        { method: "GET", headers: { "cf-connecting-ip": "203.0.113.30" } },
+        env,
+      );
+      expect(second.status).toBe(200);
+      expect(second.headers.get("Cache-Control")).toBe(PUBLIC_CACHE_CONTROL);
+      expect(fetchSpy.mock.calls.length).toBe(callsAfterFirst);
+
+      // Separate ?classId= cache keys and non-200 never cached
+      const schedMissing = await app.request(
+        `${ORIGIN}/api/public/schedules?classId=missing-class`,
+        { method: "GET", headers: { "cf-connecting-ip": "203.0.113.30" } },
+        env,
+      );
+      expect(schedMissing.status).toBe(404);
+      expect(store.has(`${ORIGIN}/api/public/schedules?classId=missing-class`)).toBe(false);
+
+      const schedAll = await app.request(
+        `${ORIGIN}/api/public/schedules?ignored=1`,
+        { method: "GET", headers: { "cf-connecting-ip": "203.0.113.30" } },
+        env,
+      );
+      expect(schedAll.status).toBe(200);
+      expect(store.has(`${ORIGIN}/api/public/schedules`)).toBe(true);
+      const callsAfterSched = fetchSpy.mock.calls.length;
+
+      const schedAllHit = await app.request(
+        `${ORIGIN}/api/public/schedules?ignored=2`,
+        { method: "GET", headers: { "cf-connecting-ip": "203.0.113.30" } },
+        env,
+      );
+      expect(schedAllHit.status).toBe(200);
+      expect(fetchSpy.mock.calls.length).toBe(callsAfterSched);
+      fetchSpy.mockRestore();
+    } finally {
+      if (origDescriptor) {
+        Object.defineProperty(globalThis, "caches", origDescriptor);
+      } else {
+        delete (globalThis as { caches?: unknown }).caches;
+      }
+    }
   });
 });
