@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/** Tests ABS-28/ADP-P4 local-first scan queueing, D-120 manual reasons (`Catatan (opsional)`), reload flush, `"Perlu diperiksa"`, colleague isolation, stale next-day transition, sign-out warning modal, already-recorded timed homeroom gate, and offline rejection for scoped holidays / out-of-window scans */
 import type { AttendanceTodayContext } from "@shared/attendance";
 import type {
   AttendanceRosterResponse,

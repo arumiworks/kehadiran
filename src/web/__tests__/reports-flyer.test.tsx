@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/** Tests ABS-31/ADP-P5 closed-day, scoped-holiday (`scopedClosedReason`), and range-mode flyer button disabling, Indonesian hints, and `downloadFlyerJpg` rejection */
 import type { ClosedDaySummary } from "@shared/calendar";
 import type { AttendanceReportResponse } from "@shared/reports";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

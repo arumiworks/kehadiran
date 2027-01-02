@@ -34,7 +34,7 @@ Open each `[review]` file reported by `pnpm docs:check` and update only what cha
   - `docs/agent/CONTEXT.md`: keep under 8 KB with current decision range, shipped state, and handoff facts.
 - **Conditional documents (when flagged by `pnpm docs:check`):**
   - `docs/agent/DECISIONS.md` + `docs/agent/decisions/D-xx-D-yy.md`: add one index line in `DECISIONS.md` and full verbatim text in the matching range file when new owner decisions are recorded.
-  - `DESIGN.md`, `docs/absensi/rancangan.md`, `docs/absensi/plans/README.md`, `PRODUCT.md`, `README.md`, `AGENTS.md`, `docs/agent/README.md`, `docs/agent/START-PROMPTS.md`, `docs/deployment.md`, and `visuals/INDEX.md` (`pnpm visuals:index` + `pnpm visuals`).
+  - `DESIGN.md`, `docs/spec/*.md`, `docs/plans/README.md`, `PRODUCT.md`, `README.md`, `AGENTS.md`, `docs/agent/README.md`, `docs/agent/START-PROMPTS.md`, `docs/deployment.md`, and `visuals/INDEX.md` (`pnpm visuals:index` + `pnpm visuals`).
 
 ### 3. Check for stale mentions, format, and verify
 

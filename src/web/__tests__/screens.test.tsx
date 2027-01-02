@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/** Opens every screen (including `/schedules`, `/login` -> `/publik` link, `/leaves`, `/reports` 2-tab view, `/reports/students/$studentId`, and `/admin` log tabs) with fictional data and checks plain Indonesian copy, single primary action, zero `.cds--*` remnants, zero CSV buttons, labels, duplicate IDs, `/calendar` 3-tab flows, and the `"Ubah jam hari ini"` modal */
 import type { StaffRole } from "@shared/domain";
 import { DEFAULT_PRIVACY_NOTICE_TEXT } from "@shared/schemas";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

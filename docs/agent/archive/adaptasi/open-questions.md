@@ -2,7 +2,7 @@
 
 All adaptation interview questions (`W-12` through `W-33`) are now **closed** by binding owner decisions (`D-96` through `D-122`). Zero open questions remain before implementation planning.
 
-The owner opened every approved implementation stage, and `ADP-P1` through `ADP-P7` are in production (D-123). WhatsApp parent notices are built but switched off in production until the owner enables them (D-126). Remaining owner setup steps live in [Tasks](../agent/TASKS.md) under Waiting for owner.
+The owner opened every approved implementation stage, and `ADP-P1` through `ADP-P7` are in production (D-123). WhatsApp parent notices are built but switched off in production until the owner enables them (D-126). Remaining owner setup steps live in [Tasks](../../TASKS.md) under Waiting for owner.
 
 ## Closed in batch 2 (W-13 through W-16)
 

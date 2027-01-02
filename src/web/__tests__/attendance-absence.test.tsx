@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+/** Tests ABS-32/ADP-P4 Alfa-only unrecorded recording modal (`BR-KOR-07`), D-120 correction dropdowns, `"Catat Alfa"`, leave links, permissions, and plain Indonesian copy (wrapped in minimal TanStack Router context for student-history links) */
 import type { AttendanceEntryRecord, AttendanceListResponse } from "@shared/attendance";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {

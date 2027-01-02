@@ -154,5 +154,5 @@ Before enabling new rules for live school use:
 1. Owner sets academic year and odd/even semester dates, verifies weekly arrival hours (Monday–Saturday), and enters any grade/class holidays.
 2. Owner assigns `counselor` and `vice_headmaster` roles to designated staff accounts and reviews `privacyNoticeText`.
 3. TU updates optional `parentWhatsapp` numbers via XLSX diff import if WhatsApp notices will be used.
-4. Owner adds `FONNTE_API_TOKEN` as a GitHub Actions secret and runs the Deploy workflow by hand (deploys sync Worker secrets with `--force`, so do not set it in the Cloudflare dashboard; see [deployment](../deployment.md)), tests one message to an owner phone, and enables `scan_masuk` first before turning on `tidak_hadir`. The full rollout order is tracked as `OWN-04` in [Tasks](../agent/TASKS.md) (D-126).
+4. Owner adds `FONNTE_API_TOKEN` as a GitHub Actions secret and runs the Deploy workflow by hand (deploys sync Worker secrets with `--force`, so do not set it in the Cloudflare dashboard; see [deployment](../../../deployment.md)), tests one message to an owner phone, and enables `scan_masuk` first before turning on `tidak_hadir`. The full rollout order is tracked as `OWN-04` in [Tasks](../../TASKS.md) (D-126).
 5. Owner runs a dry-run backup and restore check in a non-production environment (never touching live data from an agent session, D-65).

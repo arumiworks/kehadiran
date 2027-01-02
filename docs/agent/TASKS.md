@@ -1,24 +1,21 @@
-# Attendance app task list
+# Task list
 
-Only open, in-progress, or blocked tasks live here. Completed tasks (ABS-01 through ABS-33, AUD-01 through AUD-08, ADP-01 through ADP-05, and ADP-P1 through ADP-P7) are archived in [Completed tasks](archive/TASKS-done.md).
+Only open, in-progress, waiting, or blocked tasks live here. Allowed statuses: `Ready`, `In progress`, `Waiting for owner`, or `Blocked`. Completed tasks live in [Completed tasks](archive/TASKS-done.md).
 
-All Spensada adaptation documentation (`ADP-01` through `ADP-05`, `D-96` through `D-122`) and **all seven implementation phases (`ADP-P1` through `ADP-P7`) are done and in production** ([implementation plan](../adaptasi/implementation-plan.md), D-123). WhatsApp parent notices are built but switched off until the owner enables them (D-126).
+## Ready
 
-| ID  | Work | Status | Owner and acceptance |
-| --- | ---- | ------ | -------------------- |
+None.
 
 ## Waiting for owner
 
-Owner-only steps from Section 4 of the [implementation plan](../adaptasi/implementation-plan.md) and the PR 2B rollout. Agents never do these steps (D-65, D-72, D-126).
+Owner-only setup steps from [implementation plan](archive/adaptasi/implementation-plan.md) Section 4 and [notifications spec](../spec/notifications.md). Agents never perform these steps (`D-65`, `D-72`, `D-126`, `D-128`).
 
-| ID     | Work                                       | Status            | Owner and acceptance                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------ | ------------------------------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| OWN-01 | School year, semesters, and holidays       | Waiting for owner | Owner sets the academic year with odd and even semester dates, and enters grade or class holidays.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| OWN-02 | Weekly arrival hours                       | Waiting for owner | Owner checks the weekly arrival hours (Monday to Saturday) and any special schedules.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| OWN-03 | Counselor, vice headmaster, privacy notice | Waiting for owner | Owner assigns the `counselor` and `vice_headmaster` roles to the right staff accounts and reviews `privacyNoticeText`.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| OWN-04 | Switch WhatsApp notices on                 | Waiting for owner | Only after PR 1, PR 2, and PR 2B are live (D-126). In order: finish OWN-01 and OWN-02; check the Cloudflare plan; TU adds optional `parentWhatsapp` numbers by XLSX import; add `FONNTE_API_TOKEN` as a GitHub secret and run Deploy by hand; send one test message to the owner's own phone; enable the arrival notice (`scan_masuk`) first; enable the absent notice (`tidak_hadir`) about a week later with an arrival floor of 85 to 90 percent. Also answer the PR 2B question on how long message text and parent phone numbers are kept (D-118). |
-| OWN-05 | Unused GitHub secrets and restore drill    | Waiting for owner | Owner deletes `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` in GitHub and confirms it, so the docs can drop them (K8, D-128). Owner runs a backup and restore dry run in a non-production environment.                                                                                                                                                                                                                                                                                                                                  |
+- `OWN-01` | Waiting for owner | Set academic year with odd/even semester dates and grade/class holidays.
+- `OWN-02` | Waiting for owner | Check weekly arrival hours (Monday–Saturday) and any special schedules.
+- `OWN-03` | Waiting for owner | Assign `counselor` and `vice_headmaster` roles and review `privacyNoticeText`.
+- `OWN-04` | Waiting for owner | Switch WhatsApp on (only after PR 1, PR 2, and PR 2B are live, `D-126`): finish `OWN-01`/`OWN-02`; check Cloudflare plan; TU adds optional `parentWhatsapp` via XLSX; add `FONNTE_API_TOKEN` in GitHub secrets and run Deploy manually; send one test to owner's phone; enable `scan_masuk` first; enable `tidak_hadir` ~1 week later (floor 85–90%); decide retention for message text and parent phones (`D-118`).
+- `OWN-05` | Waiting for owner | Delete unused GitHub secrets `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and confirm so docs drop them (`K8`, `D-128`); run non-production backup/restore dry run.
 
-Use the statuses Ready, In progress, Waiting for owner, or Blocked when adding new work, and move completed tasks to [Completed tasks](archive/TASKS-done.md) after recording verification evidence in [Progress](PROGRESS.md).
+## Blocked
 
-ABS-15 and ABS-16 stay closed; the owner restores live school data themselves. The physical phone offline-morning check for ABS-28 remains optional at school.
+None.

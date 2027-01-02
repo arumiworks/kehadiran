@@ -1,3 +1,4 @@
+/** Tests ADP-P1 student XLSX template (`No.` `ROW()-1`, text `@` format, `quotePrefix` safety), 3 optional parent/address columns, formula rejection, and 5 MB / 2,000-row limits */
 import {
   STUDENT_IMPORT_COLUMNS,
   STUDENT_IMPORT_MAX_BYTES,

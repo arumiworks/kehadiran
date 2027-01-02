@@ -20,7 +20,7 @@ Staff of SMP Negeri 1 Dawe Kudus. Students have no accounts and do not open the 
 
 One staff member may hold several roles at once.
 
-Roles, tasks, and limits for the live app follow decisions D-01 through D-122, with **all seven phases (`ADP-P1` through `ADP-P7`)** of the Spensada adaptation (`docs/adaptasi/`) now shipped. Preserved exclusions: arrival-only attendance (no checkout, D-105), no 7-day backdate lock and no emergency mode (D-114, D-22), and no CSV export (D-121). The usage scenes, a bright corridor, a duty-teacher phone, and a TU or admin laptop, come from the UI brief and are marked as inference.
+Roles, tasks, and limits for the live app follow decisions D-01 through D-130, with **all seven phases (`ADP-P1` through `ADP-P7`)** of the Spensada adaptation ([`docs/spec/`](docs/spec/README.md)) now shipped. Preserved exclusions: arrival-only attendance (no checkout, D-105), no 7-day backdate lock and no emergency mode (D-114, D-22), and no CSV export (D-121). The usage scenes, a bright corridor, a duty-teacher phone, and a TU or admin laptop, come from the UI brief and are marked as inference.
 
 ## Product Purpose
 

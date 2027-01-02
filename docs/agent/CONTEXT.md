@@ -1,33 +1,35 @@
-# Next session context
+# Session context
 
-This file is the **only mandatory read** when starting a session (D-91). Read [Decisions](DECISIONS.md) (index), [Open tasks](TASKS.md), and the relevant sections of [Attendance design](../absensi/rancangan.md) as needed for your task.
+System map, invariants, and known pitfalls. Live behavior: [`docs/spec/`](../spec/README.md). Decisions: [`DECISIONS.md`](DECISIONS.md). Open work: [`TASKS.md`](TASKS.md).
 
-## Product and status
+## System map
 
-- **PRIMA Absensi** is the student arrival app for **SMP Negeri 1 Dawe Kudus** (`arumiworks/kehadiran`).
-- **Decisions through D-122** are binding. All interview questions **W-03 through W-33** are closed ([open questions archive](../adaptasi/open-questions.md)).
-- **Spensada adaptation (`D-96` to `D-122`):** Docs `ADP-01`–`ADP-05` complete in [`docs/adaptasi/`](../adaptasi/README.md). **All 7 phases `ADP-P1`–`ADP-P7` are in production** (D-123; `ADP-P1` PR #58, `ADP-P2` PR #59, `ADP-P3`/`P4` PR #60, `ADP-P5` PR #62, `ADP-P6` PR #63, `ADP-P7` PR #64):
-  - `ADP-P1`: 7 staff roles (`counselor`, `vice_headmaster`), optional `nip`, `schoolYears` CRUD, `/login` `privacyNoticeText`, `retentionPolicyStatus: "hold_until_policy"` (D-118), optional parent WA/name/address/`activePeriods`, formula-safe XLSX (5 MB / 2,000 rows).
-  - `ADP-P2` (`D-105`, `D-110`–`D-112`): `src/shared/schedule.ts` (`todayOverride > special > weekly > legacy`), numeric `classes.grade`, scoped holidays, `/api/schedule/*`, `/api/admin/schedules/*`, 3-tab `/calendar`, `"Ubah jam hari ini"` modal, scan window/holiday banners.
-  - `ADP-P3` (`D-102`, `D-109`, `D-113`, `D-119`): `src/shared/leaves.ts`, `dispensasi`/`leave`/`leave-attachments/`, `/api/leaves/*` (single, bulk Dispensasi, verify, decisions, EXIF-stripped <=10 MB/<=24 MP attachments + 10-min deduped access logs), backup/restore parity, lazy 3-tab `/leaves`.
-  - `ADP-P4` (`D-107`, `D-108`, `D-114`, `D-120`): `src/shared/attendance-status.ts`, `attendance-engine.ts`, `*/5 0-10 * * *` auto-Alfa cron + read-time eval, leave precedence + `hasLeaveScanConflict`, D-120 reason dropdowns, manual cancel & correction delete, `422 USE_LEAVE_WORKFLOW`, `syncSessions`, `flaggedScans` + backup/restore parity.
-  - `ADP-P5` (`D-109`, `D-121`): `Dispensasi` (`#0f766e`), `Belum hadir`, exact integer half-up `(Hadir+Terlambat+Dispensasi)/effectiveDays`, `quotePrefix` XLSX, `LP-03` semester recap, `LP-04` class report, `LP-05` student history (max 185 days), Option C flyer (zero names/NISN), optional homeroom NIP PDF signature, `export_report` & Admin log tabs. No CSV.
-  - `ADP-P6` (`D-116`, `D-117`): `src/shared/public-info.ts`, `announcements`/`subjects`/`classSchedules` + `publicRecapEnabled`, unauthenticated zero-PII `/api/public/overview` & `/schedules` (`60 req/min/IP`), staff `/api/schedules/classes`, lazy `/publik` & `/schedules`, Admin CRUD tabs, backup/restore parity.
-  - `ADP-P7` (`D-106`; built but **switched off in production** until the owner enables it, D-126): `src/shared/whatsapp.ts`, optional `FONNTE_API_TOKEN` secret wiring (excluded from `/api/health` and `cloudflare.config.ts`), `fonnte.ts` (8 s timeout, masked logs), `whatsapp-store.ts` & `/api/admin/wa/*` + `/api/wa/holds/*`, cron `BR-WA-05` guards (plus offline-scanner hold) + outbox dispatch sized for Workers Free (4 per tick, 2 when the same tick queued work; transactional claim, `uncertain` never resent; `2m -> 10m`, max 3 attempts same day), non-blocking scan/manual/batch/leave hooks (0 extra Firestore calls when disabled; no correction notices), backup/restore parity (incl. pre-P7), Admin 9-tab **Notifikasi WhatsApp**, `WaHoldBanner` on `/` & `/scan`.
-- **Owner follow-up & exclusions:** Owner setup and the WhatsApp switch-on order are `OWN-01` to `OWN-05` under Waiting for owner in [Tasks](TASKS.md). QR cards, `public/brand/`, and Firebase setup stay **unchanged**. Excludes checkout (D-105), emergency mode & 7-day backdate lock (D-114, D-22), student/station accounts (D-102, D-104), and CSV export (D-121).
-- **ABS-01–ABS-33 & AUD-01–AUD-08:** All merged on `main`. Local-first QR scanning (`prima-absensi-scan-v1`), daily summaries (17:00 WIB) + lazy Recharts Beranda, `/calendar`, Excel/PDF/Option C JPG flyer exports, deduplicated monthly backups (last day 22:00 WIB), admin-only restore, and student photos.
-- **Visuals:** `changelog-cover` (priority 3) is the only open task in `visuals/INDEX.md` (7 of 8 delivered).
+- **Product:** PRIMA Absensi for SMP Negeri 1 Dawe Kudus (arrival-only QR attendance, 7 staff roles, no student accounts).
+- **Stack:** React 19 + Vite 8 + TanStack Router/Query/Table + Tailwind v4 + shadcn/studio (`radix-ui`, `lucide-react`, lazy `recharts`), Hono 5 on Cloudflare Workers (`cf` + `@cloudflare/vite-plugin`), Zod + Hono RPC, `jose`, Firestore REST, Firebase Auth, private R2 (`STORAGE`), Node 26, `pnpm` 12, Biome, Vitest.
+- **Paths:**
+  - `src/shared/` — domain constants, Zod schemas, pure calculators (`attendance-status.ts`, `schedule.ts`, `leaves.ts`, `reports.ts`, `public-info.ts`, `whatsapp.ts`).
+  - `src/worker/` — Hono routes (`routes/*.ts`), Firestore/R2/Auth/cron stores (`lib/*.ts`), `scheduled.ts`.
+  - `src/web/` — router (`router.tsx`), screens (`routes/*.tsx`), primitives (`components/ui/`), scan queue (`lib/scan-{offline,sync}.ts`), exporters (`report-{xlsx,pdf,flyer}.ts`, `student-{xlsx,qr-cards,bulk-photos}.ts`).
+  - `config/aliases.ts` — shared `@`, `@worker`, `@shared` aliases.
+- **Crons (UTC, `Asia/Jakarta`):** `*/5 0-10 * * *` (arrival-close finalizer, WA absent check, WA dispatch), `0 10 * * *` (daily summary + 90-day backfill), `0 15 28-31 * *` (monthly backup).
+- **UI system:** shadcn/studio neutral monochrome light theme (`DESIGN.md` + `deslop-ui` win over Impeccable); visual guides in `visuals/MASTER.md` and `.impeccable/`.
 
-## Stack and design
+## Invariants
 
-- **Runtime & tooling:** Node.js 26.15.1, pnpm 12.31.0, React 19, Vite 8, TypeScript 7, Hono 5 on Cloudflare Workers, private R2 (`STORAGE`), Cloud Firestore REST, Firebase Auth, `jose`, Biome, Vitest.
-- **UI system (D-87):** **shadcn/studio** full React (`radix-ui`, `lucide-react`, `class-variance-authority`, `tw-animate-css`, lazy `recharts`) in the **neutral monochrome** light theme with semantic status colors. Carbon Design is removed — do not reintroduce it. Read [`DESIGN.md`](../../DESIGN.md) before UI changes (`DESIGN.md` + `deslop-ui` win over Impeccable).
-- **Exports & brand assets:** `report-xlsx.ts` (`quotePrefix`-safe `LP-01`–`LP-05`), `report-pdf.ts` (IBM Plex Sans, optional homeroom NIP signature), Option C `report-flyer.ts` (zero names/NISN), browser QR cards (`student-qr-cards.ts`), square emblem (`public/brand/logo-smp-1-dawe-square.png`), PRIMA logo (`public/brand/logo-prima-landscape.png`), PNG covers. QR cards and `public/brand/` stay unchanged.
-- **Visuals:** Managed through `visuals/` (D-71). Image models must never generate the emblem, a QR code, a student photo, or an invented `attendance-chart`.
+- **Protected behavior:** Do not change attendance rules, roles, QR cards, PDF/flyer output, Firebase setup, or `public/brand/` unless written in an active plan in `docs/plans/`.
+- **Live-data safety:** Never touch production Firebase, R2, live snapshots, or GitHub secrets. The owner restores live data and deletes unused secrets (`D-65`, `D-72`, `D-128`).
+- **WhatsApp safety:** Never call the real Fonnte API or send any WhatsApp message (`D-126`).
+- **Language:** Repo docs, commits, and PR text in English; staff UI in plain Indonesian addressing staff as `"Anda"` (`D-41`, `D-57`, `D-68`). Fictional data only.
+- **Boundaries:** Keep `deslopify-ui` installed; no Carbon (`D-87`), no unrequested videos (`D-54`), no CSV export (`D-121`).
+- **Zero PII public/flyer:** `/publik`, `/api/public/*`, and JPG flyers never expose student names, NISN, NIS, photos, parent contacts, or staff emails (`D-10`, `D-116`, `D-117`).
+- **Retention:** Never auto-delete live Firestore records (`D-118`).
+- **Deploy:** Every push to `main` runs `cf deploy --force` (`D-124`); never edit Worker settings in the dashboard. Do not check, propose, or ask about `main` ruleset or repo visibility (`D-125`).
 
-## Access, safety, and operations
+## Known pitfalls
 
-- **Live roles (7-role matrix, ADP-P1–P7):** `/publik` strictly zero-PII; all 7 roles view `/schedules`; scan, today override, & WA absent-hold release/cancel (`duty_teacher`, `admin`); view attendance, reports (`LP-01`–`LP-05`), & student history (`homeroom_teacher` assigned, `counselor`, `tu`, `headmaster`, `vice_headmaster`, `admin`); view `/leaves` (`homeroom_teacher` assigned, `counselor`, `headmaster`/`vice_headmaster` RO, `admin`; `tu`/`duty_teacher` denied); manage/verify `/leaves` & corrections/Alfa (`active homeroom teacher` no grade bulk, `counselor` school-wide, `admin`); student/class CRUD (`tu`, `admin`); admin settings/WA/school years/calendar/schedules/announcements/subjects/logs/backup/restore (`admin` only). `vice_headmaster` = `headmaster` RO; `tu` cannot correct.
-- **Live data:** Never use production Firebase, production R2, or live snapshots in development or tests (D-65, D-72). The owner restores live school data themselves. Always use fictional student/staff data.
-- **Closed field checks:** Laptop/phone cameras (ABS-15) and printed PDF/flyer/QR cards (ABS-16) confirmed at school; do not reopen unless asked.
-- **CI/CD:** PRs run `Test` (full `pnpm verify` on code/config/visuals; light `docs-lint` on docs-only PRs). Merges to `main` deploy straight to production via one `Verify and deploy` job with `/api/health` check (`vars.PRODUCTION_URL`), skipping docs-only pushes (`workflow_dispatch` always deploys). No PR preview (D-72). Never auto-merge.
+- **Workers Free 50-subrequest cap (`D-126`):** Use `FirestoreClient.getDocuments` (`batchGet`, max 500) and batched `:commit` writes; avoid per-student/day REST loops.
+- **Browser-only `exceljs`:** Never import `exceljs` in `src/worker/`.
+- **Date strings:** `Math.min` returns `NaN` on `YYYY-MM-DD`; use lexicographical ternaries.
+- **Legacy backups/schemas:** Keep hydration defaults and restore parity with pre-change backups.
+- **Temp secret cleanup:** `scripts/deploy-cf.mjs` and `scripts/sync-cf-secrets.mjs` must delete temp dirs in `finally` using `process.exitCode`.
+- **Node version:** Run `bash scripts/agent-setup.sh` if Node 26 is missing.
