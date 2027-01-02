@@ -1,7 +1,7 @@
 import type { AttendanceEntryRecord } from "@shared/attendance";
-import { AlertTriangle, RefreshCw, XCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { AttendanceStatus } from "@/components/attendance-status";
+import { Alert02Icon, CancelCircleIcon, RefreshIcon } from "@/components/icons";
 import { StudentPhoto } from "@/components/student-photo";
 import { Button } from "@/components/ui/button";
 import { InlineSpinner } from "@/components/ui/spinner";
@@ -54,7 +54,7 @@ function StudentResult({ entry, children }: { entry: AttendanceEntryRecord; chil
       </div>
       {entry.hasLeaveScanConflict ? (
         <p className="type-body flex items-center gap-2 text-status-late">
-          <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+          <Alert02Icon aria-hidden="true" className="size-4 shrink-0" />
           Perlu diperiksa: ada izin dan scan masuk
         </p>
       ) : null}
@@ -114,7 +114,7 @@ export function ScanResultCard({ feedback, isRetrying, onRetry }: ScanResultCard
       {feedback.kind === "rejected" ? (
         <>
           <p className="type-item flex items-center gap-2">
-            <XCircle aria-hidden="true" className="size-5 shrink-0 text-status-reject" />
+            <CancelCircleIcon aria-hidden="true" className="size-5 shrink-0 text-status-reject" />
             Tidak tercatat
           </p>
           <h2 className="type-section">{feedback.message}</h2>
@@ -129,7 +129,7 @@ export function ScanResultCard({ feedback, isRetrying, onRetry }: ScanResultCard
       {feedback.kind === "unconfirmed_network" ? (
         <>
           <p className="type-item flex items-center gap-2">
-            <AlertTriangle aria-hidden="true" className="size-5 shrink-0 text-status-late" />
+            <Alert02Icon aria-hidden="true" className="size-5 shrink-0 text-status-late" />
             Belum pasti tersimpan
           </p>
           <h2 className="type-section tabular-nums">NISN {feedback.submission.nisn}</h2>
@@ -139,7 +139,7 @@ export function ScanResultCard({ feedback, isRetrying, onRetry }: ScanResultCard
             disabled={isRetrying}
             onClick={() => onRetry(feedback.submission)}
           >
-            <RefreshCw aria-hidden="true" />
+            <RefreshIcon aria-hidden="true" />
             {isRetrying ? "Mengirim ulang…" : "Coba lagi"}
           </Button>
         </>

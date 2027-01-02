@@ -1,6 +1,6 @@
 import type { SortDirection } from "@shared/students";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import type { ReactNode } from "react";
+import { ArrowDown02RoundIcon, ArrowUp02RoundIcon, ArrowUpDownRoundIcon } from "@/components/icons";
 import { TableHead } from "@/components/ui/table";
 
 interface SortHeaderProps {
@@ -14,7 +14,11 @@ interface SortHeaderProps {
 /** Judul kolom tabel yang mengurutkan lewat TanStack Table atau server. */
 export function SortHeader({ label, active, direction, onToggle, children }: SortHeaderProps) {
   const next = active && direction === "asc" ? "menurun" : "menaik";
-  const Icon = active ? (direction === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
+  const Icon = active
+    ? direction === "asc"
+      ? ArrowUp02RoundIcon
+      : ArrowDown02RoundIcon
+    : ArrowUpDownRoundIcon;
 
   return (
     <TableHead

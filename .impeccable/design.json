@@ -88,12 +88,13 @@
     }
   ],
   "narrative": {
-    "northStar": "shadcn/studio neutral monochrome, light only (D-87, D-127)",
-    "overview": "Staff read this app in a bright corridor and at the TU desk. The local shadcn/studio primitives in src/web/components/ui/ decide how controls look. The student name, class, and status stay the largest things on the scan screen. DESIGN.md wins when this file disagrees.",
+    "northStar": "shadcn/studio neutral monochrome with Hugeicons Pro stroke-rounded icons, light only (D-87, D-127, D-131)",
+    "overview": "Staff read this app in a bright corridor and at the TU desk. The local shadcn/studio primitives in src/web/components/ui/ and inlined Hugeicons Pro components in src/web/components/icons/ decide how controls and icons look. The student name, class, and status stay the largest things on the scan screen. DESIGN.md wins when this file disagrees.",
     "keyCharacteristics": [
       "White background, zinc 100 muted surfaces, zinc 200 borders, 0.5rem radius",
       "Near-black zinc 900 only for the main action and focus ring",
-      "Attendance status has an icon and a word",
+      "Hugeicons Pro stroke-rounded icons inlined in src/web/components/icons/",
+      "Attendance status has its own icon and word",
       "Plain Indonesian with Anda"
     ],
     "rules": [
@@ -115,6 +116,7 @@
     ],
     "dos": [
       "Do use a shadcn/studio primitive from src/web/components/ui/ before writing one.",
+      "Do import icons only from src/web/components/icons/ (Hugeicons Pro stroke rounded).",
       "Do write dates like 4 Juni 2026 and times like 07.00.",
       "Do give each primitive its Indonesian label."
     ],
@@ -122,7 +124,7 @@
       "Don't invent a PRIMA landscape logo.",
       "Don't show task IDs, Firestore, R2, or Hono to staff.",
       "Don't place an illustration on the scan result.",
-      "Don't add another colour, a gradient, a heavy shadow, a coloured left border, or Carbon."
+      "Don't add another colour, a gradient, a heavy shadow, a coloured left border, Lucide, or Carbon."
     ]
   }
 }

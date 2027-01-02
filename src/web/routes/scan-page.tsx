@@ -26,9 +26,9 @@ import {
 import { evaluateScanWindow, formatTimeDot } from "@shared/schedule";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Facts } from "@/components/facts";
+import { VolumeHighIcon, VolumeMute02Icon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -1186,7 +1186,11 @@ export function ScanPage({ session }: { session: MePayload }) {
               </Button>
             ) : null}
             <Button variant="ghost" aria-pressed={soundEnabled} onClick={handleToggleSound}>
-              {soundEnabled ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
+              {soundEnabled ? (
+                <VolumeHighIcon aria-hidden="true" />
+              ) : (
+                <VolumeMute02Icon aria-hidden="true" />
+              )}
               {soundEnabled ? "Suara aktif" : "Suara mati"}
             </Button>
           </>

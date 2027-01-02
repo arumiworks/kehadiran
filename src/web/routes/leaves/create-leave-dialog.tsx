@@ -6,7 +6,6 @@ import {
   type LeaveType,
 } from "@shared/leaves";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import {
@@ -16,6 +15,7 @@ import {
   TextareaField,
   TextField,
 } from "@/components/form-fields";
+import { Delete02Icon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -361,7 +361,7 @@ export function CreateLeaveDialog({ open, options, onClose }: CreateLeaveDialogP
                       setSelectedFiles((prev) => prev.filter((_, itemIndex) => itemIndex !== index))
                     }
                   >
-                    <Trash2 aria-hidden="true" />
+                    <Delete02Icon aria-hidden="true" />
                     Hapus
                   </Button>
                 </li>

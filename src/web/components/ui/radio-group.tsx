@@ -1,6 +1,6 @@
-import { Circle } from "lucide-react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 import type { ComponentProps } from "react";
+import { CircleIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export function RadioGroup({
@@ -30,7 +30,7 @@ export function RadioGroupItem({
       {...props}
     >
       <RadioGroupPrimitive.Indicator className="flex items-center justify-center">
-        <Circle className="size-2.5 fill-current text-current" aria-hidden="true" />
+        <CircleIcon className="size-2.5 fill-current text-current" aria-hidden="true" />
       </RadioGroupPrimitive.Indicator>
     </RadioGroupPrimitive.Item>
   );

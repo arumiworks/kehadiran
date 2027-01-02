@@ -11,7 +11,7 @@ The public page (`/publik`) displays school info, announcements, today's per-cla
 - **Backend and hosting:** Hono 5 and TypeScript on Cloudflare Workers (`cf` and `@cloudflare/vite-plugin`, single origin), Zod, Hono RPC, `jose`, `date-fns` + `@date-fns/tz`.
 - **Database and auth:** Cloud Firestore REST with a service account, plus Firebase Authentication.
 - **Storage:** One private Cloudflare R2 bucket (`STORAGE`): `school-assets/`, `exports/`, `imports/`, `students/`, `leave-attachments/`, and `backups/`. QR cards stay browser-only.
-- **Frontend:** React 19, Vite 8, TanStack Router/Query/Table, shadcn/studio (`radix-ui`, `lucide-react`, lazy `recharts`), Tailwind CSS v4, React Hook Form, Sonner ([`DESIGN.md`](DESIGN.md)).
+- **Frontend:** React 19, Vite 8, TanStack Router/Query/Table, shadcn/studio (`radix-ui`, Hugeicons Pro, lazy `recharts`), Tailwind CSS v4, React Hook Form, Sonner ([`DESIGN.md`](DESIGN.md)).
 - **QR and export:** `barcode-detector` (`zxing-wasm`), `qrcode`, lazy `exceljs`, lazy `fflate`, `jspdf` + `jspdf-autotable`, canvas JPEG.
 - **Tooling:** `pnpm` 12, Biome, Vitest, GitHub Actions, Node.js `>=26.0.0`.
 

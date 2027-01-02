@@ -1,25 +1,25 @@
 import { ATTENDANCE_STATUS_LABELS } from "@shared/attendance";
 import type { AttendanceStatus as Status } from "@shared/domain";
 import {
-  Award,
-  CheckCircle2,
-  CircleDashed,
-  Clock,
-  FileText,
-  HeartPulse,
-  type LucideIcon,
-  XCircle,
-} from "lucide-react";
+  type AppIcon,
+  Award01Icon,
+  CancelCircleIcon,
+  Cardiogram02Icon,
+  CheckmarkCircle02Icon,
+  Clock01Icon,
+  File02Icon,
+  MoreHorizontalCircle02Icon,
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 const STATUS_LOOK = {
-  present: { icon: CheckCircle2, colour: "text-status-present" },
-  late: { icon: Clock, colour: "text-status-late" },
-  excused: { icon: FileText, colour: "text-status-excused" },
-  sick: { icon: HeartPulse, colour: "text-status-sick" },
-  dispensasi: { icon: Award, colour: "text-status-dispensasi" },
-  absent: { icon: XCircle, colour: "text-status-reject" },
-} as const satisfies Record<Status, { icon: LucideIcon; colour: string }>;
+  present: { icon: CheckmarkCircle02Icon, colour: "text-status-present" },
+  late: { icon: Clock01Icon, colour: "text-status-late" },
+  excused: { icon: File02Icon, colour: "text-status-excused" },
+  sick: { icon: Cardiogram02Icon, colour: "text-status-sick" },
+  dispensasi: { icon: Award01Icon, colour: "text-status-dispensasi" },
+  absent: { icon: CancelCircleIcon, colour: "text-status-reject" },
+} as const satisfies Record<Status, { icon: AppIcon; colour: string }>;
 
 interface AttendanceStatusProps {
   /** `null` berarti siswa belum punya catatan pada tanggal itu. */
@@ -32,7 +32,7 @@ interface AttendanceStatusProps {
 export function AttendanceStatus({ status, pendingLabel, className }: AttendanceStatusProps) {
   const look = status
     ? STATUS_LOOK[status]
-    : { icon: CircleDashed, colour: "text-muted-foreground" };
+    : { icon: MoreHorizontalCircle02Icon, colour: "text-muted-foreground" };
   const Icon = look.icon;
 
   return (

@@ -11,8 +11,8 @@ import {
   type BackupSummary,
 } from "@shared/backups";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
 import { useState } from "react";
+import { ArrowDown01RoundIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -286,7 +286,7 @@ export function BackupsTab({ timeZone }: BackupsTabProps) {
                             aria-label={`Unduh berkas cadangan ${dateLabel}`}
                           >
                             {downloading ? "Mengunduh…" : "Unduh"}
-                            <ChevronDown aria-hidden="true" />
+                            <ArrowDown01RoundIcon aria-hidden="true" />
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">

@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react";
+import { RotateClockwiseIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export function InlineSpinner({
@@ -14,7 +14,10 @@ export function InlineSpinner({
       aria-live="polite"
       className={cn("inline-flex items-center gap-2 text-sm text-muted-foreground", className)}
     >
-      <Loader2 className="size-4 shrink-0 animate-spin text-foreground" aria-hidden="true" />
+      <RotateClockwiseIcon
+        className="size-4 shrink-0 animate-spin text-foreground"
+        aria-hidden="true"
+      />
       <span>{description}</span>
     </span>
   );

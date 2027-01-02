@@ -1,9 +1,9 @@
 import type { ClassSummary } from "@shared/students";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import { TextField } from "@/components/form-fields";
+import { Add01Icon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -153,7 +153,7 @@ export function ClassesDialog({
           }}
         />
         <Button type="submit" disabled={createMutation.isPending}>
-          <Plus aria-hidden="true" />
+          <Add01Icon aria-hidden="true" />
           {createMutation.isPending ? "Menambahkan…" : "Tambah"}
         </Button>
       </form>

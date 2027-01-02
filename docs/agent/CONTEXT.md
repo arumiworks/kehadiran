@@ -5,7 +5,7 @@ System map, invariants, and known pitfalls. Live behavior: [`docs/spec/`](../spe
 ## System map
 
 - **Product:** PRIMA Absensi for SMP Negeri 1 Dawe Kudus (arrival-only QR attendance, 7 staff roles, no student accounts).
-- **Stack:** React 19 + Vite 8 + TanStack Router/Query/Table + Tailwind v4 + shadcn/studio (`radix-ui`, `lucide-react`, lazy `recharts`), Hono 5 on Cloudflare Workers (`cf` + `@cloudflare/vite-plugin`), Zod + Hono RPC, `jose`, Firestore REST, Firebase Auth, private R2 (`STORAGE`), Node 26, `pnpm` 12, Biome, Vitest.
+- **Stack:** React 19 + Vite 8 + TanStack Router/Query/Table + Tailwind v4 + shadcn/studio (`radix-ui`, Hugeicons Pro, lazy `recharts`), Hono 5 on Cloudflare Workers (`cf` + `@cloudflare/vite-plugin`), Zod + Hono RPC, `jose`, Firestore REST, Firebase Auth, private R2 (`STORAGE`), Node 26, `pnpm` 12, Biome, Vitest.
 - **Paths:**
   - `src/shared/` — domain constants, Zod schemas, pure calculators (`attendance-status.ts`, `schedule.ts`, `leaves.ts`, `reports.ts`, `public-info.ts`, `whatsapp.ts`).
   - `src/worker/` — Hono routes (`routes/*.ts`), Firestore/R2/Auth/cron stores (`lib/*.ts`), `scheduled.ts`.

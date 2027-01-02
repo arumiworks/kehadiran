@@ -10,11 +10,11 @@ import {
 } from "@shared/leaves";
 import { rowNumberForIndex } from "@shared/row-numbers";
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { CursorPagination } from "@/components/cursor-pagination";
 import { EmptyState } from "@/components/empty-state";
 import { SelectField, TextField } from "@/components/form-fields";
+import { Add01Icon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -233,7 +233,7 @@ export function LeavesPage({ session: _session }: { session: MePayload }) {
           actions={
             canManage && scopeTab !== "pending" ? (
               <Button variant="outline" onClick={() => setActiveModal({ kind: "create" })}>
-                <Plus aria-hidden="true" />
+                <Add01Icon aria-hidden="true" />
                 Catat izin
               </Button>
             ) : undefined
@@ -347,7 +347,7 @@ export function LeavesPage({ session: _session }: { session: MePayload }) {
         actions={
           canManage ? (
             <Button onClick={() => setActiveModal({ kind: "create" })}>
-              <Plus aria-hidden="true" />
+              <Add01Icon aria-hidden="true" />
               Catat izin
             </Button>
           ) : null

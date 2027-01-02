@@ -1,5 +1,11 @@
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import {
+  Alert02Icon,
+  AlertCircleIcon,
+  type AppIcon,
+  CheckmarkCircle02Icon,
+  InformationCircleIcon,
+} from "@/components/icons";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -17,13 +23,13 @@ const NOTICE_STYLES: Record<
   NoticeKind,
   {
     variant: "destructive" | "warning" | "info" | "success";
-    icon: LucideIcon;
+    icon: AppIcon;
   }
 > = {
-  error: { variant: "destructive", icon: AlertCircle },
-  warning: { variant: "warning", icon: AlertTriangle },
-  info: { variant: "info", icon: Info },
-  success: { variant: "success", icon: CheckCircle2 },
+  error: { variant: "destructive", icon: AlertCircleIcon },
+  warning: { variant: "warning", icon: Alert02Icon },
+  info: { variant: "info", icon: InformationCircleIcon },
+  success: { variant: "success", icon: CheckmarkCircle02Icon },
 };
 
 interface NoticeProps {

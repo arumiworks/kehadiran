@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft01RoundIcon, ArrowRight01RoundIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
 interface CursorPaginationProps {
@@ -26,12 +26,12 @@ export function CursorPagination({
       <p className="type-body text-muted-foreground">Halaman {page}</p>
       <div className="flex gap-2">
         <Button variant="ghost" disabled={page === 1 || busy} onClick={onPrevious}>
-          <ChevronLeft aria-hidden="true" />
+          <ArrowLeft01RoundIcon aria-hidden="true" />
           Sebelumnya
         </Button>
         <Button variant="ghost" disabled={!hasNext || busy} onClick={onNext}>
           Berikutnya
-          <ChevronRight aria-hidden="true" />
+          <ArrowRight01RoundIcon aria-hidden="true" />
         </Button>
       </div>
     </nav>

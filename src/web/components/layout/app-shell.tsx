@@ -3,23 +3,23 @@ import { ROLE_CAPABILITY_GROUPS, type StaffRole } from "@shared/domain";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { format } from "date-fns";
-import {
-  BarChart3,
-  BookOpen,
-  CalendarDays,
-  ClipboardCheck,
-  FileCheck2,
-  GraduationCap,
-  Home,
-  LogOut,
-  type LucideIcon,
-  Menu,
-  QrCode,
-  Settings,
-} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import { BrandMark } from "@/components/brand-mark";
+import {
+  Analytics01Icon,
+  type AppIcon,
+  BookOpen01Icon,
+  Calendar03Icon,
+  FileVerifiedIcon,
+  Home01Icon,
+  Logout03Icon,
+  Menu01Icon,
+  Mortarboard02Icon,
+  QrCodeIcon,
+  Setting02Icon,
+  TaskDone01Icon,
+} from "@/components/icons";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -32,52 +32,52 @@ import { cn } from "@/lib/utils";
 interface NavItem {
   to: string;
   label: string;
-  icon: LucideIcon;
+  icon: AppIcon;
   roles?: readonly StaffRole[];
 }
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  { to: "/", label: "Beranda", icon: Home },
-  { to: "/scan", label: "Pindai QR", icon: QrCode, roles: ROLE_CAPABILITY_GROUPS.scan },
+  { to: "/", label: "Beranda", icon: Home01Icon },
+  { to: "/scan", label: "Pindai QR", icon: QrCodeIcon, roles: ROLE_CAPABILITY_GROUPS.scan },
   {
     to: "/attendance",
     label: "Absensi kelas",
-    icon: ClipboardCheck,
+    icon: TaskDone01Icon,
     roles: ROLE_CAPABILITY_GROUPS.viewAttendance,
   },
   {
     to: "/leaves",
     label: "Izin dan Dispensasi",
-    icon: FileCheck2,
+    icon: FileVerifiedIcon,
     roles: ROLE_CAPABILITY_GROUPS.viewLeaves,
   },
   {
     to: "/students",
     label: "Data siswa",
-    icon: GraduationCap,
+    icon: Mortarboard02Icon,
     roles: ROLE_CAPABILITY_GROUPS.manageStudents,
   },
   {
     to: "/reports",
     label: "Rekap",
-    icon: BarChart3,
+    icon: Analytics01Icon,
     roles: ROLE_CAPABILITY_GROUPS.viewReports,
   },
   {
     to: "/schedules",
     label: "Jadwal kelas",
-    icon: BookOpen,
+    icon: BookOpen01Icon,
   },
   {
     to: "/calendar",
     label: "Kalender sekolah",
-    icon: CalendarDays,
+    icon: Calendar03Icon,
     roles: ROLE_CAPABILITY_GROUPS.manageAdmin,
   },
   {
     to: "/admin",
     label: "Administrasi",
-    icon: Settings,
+    icon: Setting02Icon,
     roles: ROLE_CAPABILITY_GROUPS.manageAdmin,
   },
 ];
@@ -233,7 +233,7 @@ export function AppShell({ session, children }: AppShellProps) {
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
           >
-            <Menu className="size-5" aria-hidden="true" />
+            <Menu01Icon className="size-5" aria-hidden="true" />
           </Button>
           <Link
             to="/"
@@ -258,7 +258,7 @@ export function AppShell({ session, children }: AppShellProps) {
             disabled={loggingOut}
             onClick={() => void handleLogout()}
           >
-            <LogOut className="size-4" aria-hidden="true" />
+            <Logout03Icon className="size-4" aria-hidden="true" />
           </Button>
         </div>
       </header>

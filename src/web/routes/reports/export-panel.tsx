@@ -2,8 +2,8 @@ import type { ClosedDaySummary } from "@shared/calendar";
 import { canExportFlyerAllClasses, canExportKind } from "@shared/exports";
 import type { AttendanceReportSortField } from "@shared/reports";
 import type { SortDirection } from "@shared/students";
-import { FileSpreadsheet, FileText, Image } from "lucide-react";
 import { useState } from "react";
+import { File02Icon, GoogleSheetIcon, Image01Icon } from "@/components/icons";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
 import type { MePayload } from "@/lib/auth";
@@ -131,21 +131,21 @@ export function ReportExportPanel({
       show: canRecapXlsx,
       disabled: recapDisabled,
       label: "Unduh Excel",
-      icon: FileSpreadsheet,
+      icon: GoogleSheetIcon,
     },
     {
       kind: "pdf",
       show: canRecapPdf,
       disabled: recapDisabled,
       label: "Unduh PDF",
-      icon: FileText,
+      icon: File02Icon,
     },
     {
       kind: "flyer",
       show: canFlyer,
       disabled: flyerDisabled,
       label: "Unduh flyer",
-      icon: Image,
+      icon: Image01Icon,
     },
   ] as const;
 

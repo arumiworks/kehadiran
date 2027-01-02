@@ -6,10 +6,10 @@ import {
   UpsertClassScheduleInputSchema,
 } from "@shared/public-info";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { SelectField } from "@/components/form-fields";
+import { Add01Icon, Delete02Icon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -225,7 +225,7 @@ export function ClassSchedulesTab() {
             disabled={activeSubjects.length === 0 && draftSlots.length === 0}
             onClick={handleAddSlot}
           >
-            <Plus aria-hidden="true" />
+            <Add01Icon aria-hidden="true" />
             Tambah sesi
           </Button>
           <Button
@@ -408,7 +408,7 @@ export function ClassSchedulesTab() {
                       aria-label={`Hapus sesi ${rowNumber}`}
                       onClick={() => removeDraftSlot(slot.key)}
                     >
-                      <Trash2 className="size-4" aria-hidden="true" />
+                      <Delete02Icon className="size-4" aria-hidden="true" />
                     </Button>
                   </TableCell>
                 </TableRow>

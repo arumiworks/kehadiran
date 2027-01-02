@@ -16,7 +16,6 @@ import {
   tableFeatures,
   useTable,
 } from "@tanstack/react-table";
-import { Plus } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { Controller, type Resolver, useForm } from "react-hook-form";
 import { AppModal } from "@/components/app-modal";
@@ -27,6 +26,7 @@ import {
   SelectField,
   TextField,
 } from "@/components/form-fields";
+import { Add01Icon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { SortHeader } from "@/components/sort-header";
 import { toast } from "@/components/toast";
@@ -544,7 +544,7 @@ export function StaffTab({ currentAdminUid }: { currentAdminUid: string }) {
         </search>
 
         <Button onClick={() => setDialog({ staff: null })}>
-          <Plus aria-hidden="true" />
+          <Add01Icon aria-hidden="true" />
           Tambah staf
         </Button>
       </div>

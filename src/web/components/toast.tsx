@@ -1,5 +1,10 @@
-import { AlertCircle, AlertTriangle, CheckCircle2, X } from "lucide-react";
 import { toast as sonner } from "sonner";
+import {
+  Alert02Icon,
+  AlertCircleIcon,
+  Cancel01Icon,
+  CheckmarkCircle02Icon,
+} from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { NOTICE_KIND_LABELS } from "./notice";
 
@@ -12,9 +17,9 @@ const TOAST_MS: Record<ToastKind, number> = {
 };
 
 const TOAST_META = {
-  success: { icon: CheckCircle2, color: "text-status-present" },
-  warning: { icon: AlertTriangle, color: "text-status-late" },
-  error: { icon: AlertCircle, color: "text-status-reject" },
+  success: { icon: CheckmarkCircle02Icon, color: "text-status-present" },
+  warning: { icon: Alert02Icon, color: "text-status-late" },
+  error: { icon: AlertCircleIcon, color: "text-status-reject" },
 } as const;
 
 function show(kind: ToastKind, message: string) {
@@ -37,7 +42,7 @@ function show(kind: ToastKind, message: string) {
           onClick={() => sonner.dismiss(id)}
           className="-mt-1 -mr-1 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
-          <X className="size-4" aria-hidden="true" />
+          <Cancel01Icon className="size-4" aria-hidden="true" />
         </button>
       </div>
     ),

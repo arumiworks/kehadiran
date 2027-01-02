@@ -13,12 +13,12 @@ import type { SortDirection } from "@shared/students";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
-import { FileSpreadsheet, FileText, Pencil, Plus } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import { AttendanceStatus } from "@/components/attendance-status";
 import { CursorPagination } from "@/components/cursor-pagination";
 import { SelectField, TextareaField, TextField } from "@/components/form-fields";
+import { Add01Icon, Edit02Icon, File02Icon, GoogleSheetIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { SortHeader } from "@/components/sort-header";
@@ -470,7 +470,7 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
               disabled={exportBusy !== null || listQuery.isPending}
               onClick={() => void handleDownload("xlsx")}
             >
-              <FileSpreadsheet aria-hidden="true" />
+              <GoogleSheetIcon aria-hidden="true" />
               {exportBusy === "xlsx" ? "Menyusun Excel…" : "Unduh Excel"}
             </Button>
             <Button
@@ -478,7 +478,7 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
               disabled={exportBusy !== null || listQuery.isPending}
               onClick={() => void handleDownload("pdf")}
             >
-              <FileText aria-hidden="true" />
+              <File02Icon aria-hidden="true" />
               {exportBusy === "pdf" ? "Menyusun PDF…" : "Unduh PDF"}
             </Button>
           </>
@@ -634,7 +634,7 @@ export function AttendancePage({ session, initialDateKey, initialClassId }: Atte
                     })
                   }
                 >
-                  <Plus aria-hidden="true" />
+                  <Add01Icon aria-hidden="true" />
                   Catat Alfa sekaligus
                 </Button>
                 <Button variant="ghost" onClick={clearSelection}>
@@ -964,7 +964,7 @@ function RowActionButton({
             aria-label={`Koreksi catatan ${row.studentName}`}
             onClick={() => onCorrect(row)}
           >
-            <Pencil aria-hidden="true" />
+            <Edit02Icon aria-hidden="true" />
             Koreksi
           </Button>
         ) : null}
@@ -988,7 +988,7 @@ function RowActionButton({
         aria-label={`Catat Alfa ${row.studentName}`}
         onClick={() => onRecordAbsence(row)}
       >
-        <Plus aria-hidden="true" />
+        <Add01Icon aria-hidden="true" />
         Catat Alfa
       </Button>
     );

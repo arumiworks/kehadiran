@@ -19,12 +19,12 @@ import {
   type SchoolGrade,
 } from "@shared/domain";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import { EmptyState } from "@/components/empty-state";
 import { Facts } from "@/components/facts";
 import { CheckboxField, SelectField, TextField } from "@/components/form-fields";
+import { Add01Icon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { toast } from "@/components/toast";
@@ -962,20 +962,20 @@ export function CalendarPage({ session }: { session: MePayload }) {
                     })
                   }
                 >
-                  <Plus aria-hidden="true" />
+                  <Add01Icon aria-hidden="true" />
                   Tambah hari libur
                 </Button>
               </>
             ) : null}
             {activeTab === "weekly" ? (
               <Button onClick={() => setWeeklyCreateOpen(true)}>
-                <Plus aria-hidden="true" />
+                <Add01Icon aria-hidden="true" />
                 Tambah pola mingguan
               </Button>
             ) : null}
             {activeTab === "special" ? (
               <Button onClick={() => setSpecialCreateOpen(true)}>
-                <Plus aria-hidden="true" />
+                <Add01Icon aria-hidden="true" />
                 Tambah jadwal khusus
               </Button>
             ) : null}

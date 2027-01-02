@@ -1,6 +1,6 @@
-import { Camera, Square } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { SelectField } from "@/components/form-fields";
+import { Camera01Icon, StopIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { InlineSpinner } from "@/components/ui/spinner";
@@ -318,12 +318,12 @@ export function CameraScannerPanel({ disabled, onQrDetected }: CameraScannerPane
       <div className="flex flex-wrap items-center gap-4">
         {isRunning ? (
           <Button variant="outline" onClick={stopCamera}>
-            <Square aria-hidden="true" />
+            <StopIcon aria-hidden="true" />
             Hentikan kamera
           </Button>
         ) : (
           <Button disabled={disabled} onClick={() => void startCamera()}>
-            <Camera aria-hidden="true" />
+            <Camera01Icon aria-hidden="true" />
             {cameraState === "error" ? "Coba mulai lagi" : "Mulai kamera"}
           </Button>
         )}

@@ -11,11 +11,11 @@ import type {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table";
-import { ChevronDown, MoreVertical, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { CursorPagination } from "@/components/cursor-pagination";
 import { EmptyState } from "@/components/empty-state";
 import { SearchField, SelectField } from "@/components/form-fields";
+import { Add01Icon, ArrowDown01RoundIcon, MoreVerticalIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { SortHeader } from "@/components/sort-header";
@@ -556,7 +556,7 @@ export function StudentsPage({ session }: { session: MePayload }) {
                       size="icon-sm"
                       aria-label={`Tindakan lain untuk ${student.name}`}
                     >
-                      <MoreVertical aria-hidden="true" />
+                      <MoreVerticalIcon aria-hidden="true" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
@@ -634,7 +634,7 @@ export function StudentsPage({ session }: { session: MePayload }) {
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" disabled={listExportBusy !== null}>
                   {listExportBusy ? "Menyusun PDF…" : "Lainnya"}
-                  <ChevronDown aria-hidden="true" />
+                  <ArrowDown01RoundIcon aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -666,7 +666,7 @@ export function StudentsPage({ session }: { session: MePayload }) {
             </Button>
             {noClasses ? null : (
               <Button onClick={openNewStudent}>
-                <Plus aria-hidden="true" />
+                <Add01Icon aria-hidden="true" />
                 Tambah siswa
               </Button>
             )}

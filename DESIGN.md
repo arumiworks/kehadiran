@@ -1,15 +1,16 @@
 # Design guide: PRIMA Absensi
 
-Staff screens use **shadcn/studio** (full React with Radix UI, Lucide icons, `class-variance-authority`, `tw-animate-css`, and lazy Recharts) in the **default neutral monochrome** light theme (D-87, replacing Carbon from D-67). Clean every screen with `deslop-ui` (`.agents/skills/deslop-ui/SKILL.md`). This guide wins when Impeccable conflicts.
+Staff screens use **shadcn/studio** (full React with Radix UI, Hugeicons Pro stroke-rounded icons, `class-variance-authority`, `tw-animate-css`, and lazy Recharts) in the **default neutral monochrome** light theme (D-87, D-131, replacing Carbon from D-67). Clean every screen with `deslop-ui` (`.agents/skills/deslop-ui/SKILL.md`). This guide wins when Impeccable conflicts.
 
-Use the local shadcn/studio primitives in `src/web/components/ui/` first, plain semantic HTML second, and custom components last. Do not reintroduce Carbon (`@carbon/*`, `carbon.scss`, `sass`, `.cds--*`), another UI library, gradients, decorative badges, or colored left-border accents.
+Use the local shadcn/studio primitives in `src/web/components/ui/` first, plain semantic HTML second, and custom components last. After `shadcn add`, replace generated icon imports with `src/web/components/icons` (`@/components/icons`), and add a missing icon only from the owner's Hugeicons Pro set (stroke rounded, inlined SVG with `currentColor`, never imported as separate SVG asset files). Do not reintroduce Carbon (`@carbon/*`, `carbon.scss`, `sass`, `.cds--*`), `lucide-react`, another UI library, gradients, decorative badges, or colored left-border accents.
 
 ## Where things are
 
 | File                                              | Holds                                                                                                                                                                                                                                                                                                                                                                        |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `components.json`                                 | shadcn/studio config (`style: "new-york"`, `baseColor: "neutral"`, `iconLibrary: "lucide"`, `tailwind.css: "src/web/styles.css"`)                                                                                                                                                                                                                                            |
+| `components.json`                                 | shadcn/studio config (`style: "new-york"`, `baseColor: "neutral"`, `iconLibrary: "hugeicons"`, `tailwind.css: "src/web/styles.css"`)                                                                                                                                                                                                                                         |
 | `src/web/styles.css`                              | Font faces, neutral monochrome variables, semantic attendance status tokens, `@theme inline`, `.type-*` classes, `.app-scroller` scrollbar styling, and `prefers-reduced-motion`                                                                                                                                                                                             |
+| `src/web/components/icons/`                       | Shared `IconBase` (`AppIcon` type, default `24` size and `1.5` stroke, decorative `aria-hidden="true"`) and only the mapped inlined Hugeicons Pro stroke-rounded components                                                                                                                                                                                                  |
 | `src/web/components/ui/`                          | 21 Radix-backed shadcn/studio primitives: `alert`, `badge`, `button`, `card`, `chart`, `checkbox`, `dialog`, `dropdown-menu`, `input`, `label`, `native-select`, `progress`, `radio-group`, `separator`, `sheet`, `skeleton`, `spinner`, `table`, `tabs`, `textarea`, `tooltip`                                                                                              |
 | `src/web/components/form-fields.tsx`              | Composed accessible form fields: `TextField`, `PasswordField`, `SearchField`, `SelectField`, `TextareaField`, `CheckboxField`, `FilePickerButton`                                                                                                                                                                                                                            |
 | `src/web/components/`                             | Shared domain parts: `PageHeader`, `Notice`, `WaHoldBanner`, `AppModal`, `AttendanceStatus`, `EmptyState`, `Facts`, `SortHeader`, `CursorPagination`, `BrandMark`, `StudentPhoto`, `ClassScheduleViewer`, `toast`, and `layout/app-shell`                                                                                                                                    |
@@ -34,7 +35,7 @@ Use the local shadcn/studio primitives in `src/web/components/ui/` first, plain 
   - Dispensasi: `--status-dispensasi: #0f766e` on `#f0fdfa`
   - Alfa and rejected: `--status-reject: #b91c1c` on `#fef2f2`
   - Belum ada catatan: `--status-unrecorded: #52525b` on `#f4f4f5`
-- Status always has a Lucide icon and a word. Never use colour alone.
+- Status always has a Hugeicons Pro icon and a word. Never use colour alone.
 - Charts on Beranda load `recharts` lazily via `src/web/components/ui/chart.tsx` inside `src/web/routes/dashboard/dashboard-charts.tsx` only after figures arrive (`isAnimationActive={false}`, `radius={0}`, straight lines with dots, Indonesian tooltips/legends, and a `"Lihat sebagai tabel"` toggle beside every chart).
 - Work pages are light only (`color-scheme: light`). The app is read in a bright corridor.
 
@@ -60,7 +61,7 @@ Plus Jakarta Sans stays loaded for student QR cards (`src/web/lib/student-qr-car
 - Use `AppModal` (Radix `Dialog`, `data-modal-dialog="true"`) for every dialog. Its contents mount only while open, focus returns to the trigger, and outside clicks are prevented when locked.
 - Use `Notice` (flat `Alert` without colored left borders) for a problem that stays on the page. It states what happened and what to do next, with `"Coba lagi"` placed below it.
 - A failed restore says whether school data was returned from the safety backup, or that data may be incomplete and names that backup. It does not say data was unchanged after writes have started.
-- Use a flat `sonner` toast (`src/web/components/toast.tsx` with Lucide icons) only for something that already succeeded or that staff cannot fix on this page.
+- Use a flat `sonner` toast (`src/web/components/toast.tsx` with Hugeicons Pro icons) only for something that already succeeded or that staff cannot fix on this page.
 - An empty list says it is empty and offers the first step.
 
 ## Words
@@ -76,7 +77,7 @@ Plus Jakarta Sans stays loaded for student QR cards (`src/web/lib/student-qr-car
 
 ## Scan result
 
-This is the screen that matters most (D-43). The student name, class, and status are the largest things on it. On a phone the result comes before the camera. The tint of the result shows the status, together with the Lucide icon and the word. No illustration goes here.
+This is the screen that matters most (D-43). The student name, class, and status are the largest things on it. On a phone the result comes before the camera. The tint of the result shows the status, together with the Hugeicons Pro icon and the word. No illustration goes here.
 
 ## Exports and brand
 
