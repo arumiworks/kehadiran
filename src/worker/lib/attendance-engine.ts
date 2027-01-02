@@ -249,6 +249,7 @@ export async function syncApprovedLeaveToAttendanceEntries(options: {
 }): Promise<void> {
   const settings = await loadSchoolSettings(options.firestore);
   const clock = resolveSchoolClock(options.now ?? new Date(), settings.timezone);
+  // biome-ignore lint/complexity/useMathMinMax: date strings, Math.min would return NaN
   const effectiveEnd = options.endDate <= clock.dateKey ? options.endDate : clock.dateKey;
   if (options.startDate > effectiveEnd) {
     return;

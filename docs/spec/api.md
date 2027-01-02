@@ -5,6 +5,7 @@ Hono 5 API on Cloudflare Workers (`src/worker/index.ts`), serving the React SPA 
 - Mutating staff routes require `prima_session`, same-origin check, and `x-csrf-token` matching `prima_csrf`.
 - Exceeding Cloudflare subrequests throws HTTP `503` with code `SUBREQUEST_LIMIT`; `onError` emits structured JSON without query strings.
 - `GET /api/health` returns build-time `commit` (`GITHUB_SHA`, fallback `"dev"`), `checks`, and `status: "ok"` only when every check is `true` (otherwise `"degraded"`). `storagePrefixes` and `FONNTE_API_TOKEN` are never exposed.
+- `POST /api/auth/username` checks both the in-memory failure limiter and the Cloudflare `LOGIN_RATE_LIMITER` binding (`10` req / `60 s`, namespace `1001`) before querying Firestore.
 
 ## Mounted routes (`/api/*`)
 

@@ -23,6 +23,10 @@ export default defineConfig(() => ({
     },
     env: {
       STORAGE: bindings.r2({ name: r2BucketName }),
+      LOGIN_RATE_LIMITER: bindings.rateLimit({
+        namespace: "1001",
+        simple: { limit: 10, period: 60 },
+      }),
       FIREBASE_SERVICE_ACCOUNT_JSON: bindings.secret(),
       FIREBASE_PROJECT_ID: bindings.secret(),
       FIREBASE_WEB_API_KEY: bindings.secret(),

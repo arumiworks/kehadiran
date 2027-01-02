@@ -38,6 +38,7 @@ export interface ResolvedWorkerEnv {
 
 export type WorkerEnvInput = Partial<Cloudflare.Env> & {
   STORAGE?: R2Bucket;
+  LOGIN_RATE_LIMITER?: RateLimit;
   FONNTE_API_TOKEN?: string;
   FIRESTORE_EMULATOR_HOST?: string;
   FIREBASE_AUTH_EMULATOR_HOST?: string;

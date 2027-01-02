@@ -29,7 +29,7 @@ export const MAX_SUBJECT_NAME = 100;
 export const MAX_CLASS_SCHEDULE_SLOTS = 96;
 export const MAX_CLASS_SCHEDULE_PERIOD = 16;
 
-export const PUBLIC_RATE_LIMIT_MAX_REQUESTS = 60;
+export const PUBLIC_RATE_LIMIT_MAX_REQUESTS = 300;
 export const PUBLIC_RATE_LIMIT_WINDOW_MS = 60_000;
 export const PUBLIC_CACHE_CONTROL = "public, max-age=60, stale-while-revalidate=300";
 

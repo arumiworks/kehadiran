@@ -13,6 +13,59 @@ const PublicScheduleQuerySchema = z.object({
   classId: z.string().trim().max(120).optional(),
 });
 
+const EDGE_CACHE_CONTROL = "public, max-age=60";
+
+function getEdgeCache(): Cache | null {
+  const globalCaches = (globalThis as { caches?: { default?: Cache } }).caches;
+  return globalCaches?.default ?? null;
+}
+
+function buildCanonicalCacheKey(requestUrl: string, classId?: string): Request {
+  const parsed = new URL(requestUrl);
+  const canonical = new URL(parsed.pathname, parsed.origin);
+  if (classId && classId.length > 0) {
+    canonical.searchParams.set("classId", classId);
+  }
+  return new Request(canonical.toString(), { method: "GET" });
+}
+
+function cloneCachedResponse(cached: Response): Response {
+  const headers = new Headers(cached.headers);
+  headers.set("Cache-Control", PUBLIC_CACHE_CONTROL);
+  headers.set("X-Content-Type-Options", "nosniff");
+  return new Response(cached.body, {
+    status: cached.status,
+    statusText: cached.statusText,
+    headers,
+  });
+}
+
+async function storeInEdgeCache(
+  cache: Cache,
+  cacheKey: Request,
+  payload: unknown,
+  waitUntil?: (promise: Promise<unknown>) => void,
+): Promise<void> {
+  const response = new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": EDGE_CACHE_CONTROL,
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+  const putPromise = cache.put(cacheKey, response).catch(() => undefined);
+  if (waitUntil) {
+    try {
+      waitUntil(putPromise);
+      return;
+    } catch {
+      // Fallback when executionCtx is unavailable (for example in unit tests).
+    }
+  }
+  await putPromise;
+}
+
 function getClientIp(context: { req: { header: (name: string) => string | undefined } }): string {
   const cfIp = context.req.header("cf-connecting-ip")?.trim();
   if (cfIp) {
@@ -23,6 +76,17 @@ function getClientIp(context: { req: { header: (name: string) => string | undefi
     return forwarded;
   }
   return "local";
+}
+
+function tryGetWaitUntil(context: {
+  executionCtx?: { waitUntil: (promise: Promise<unknown>) => void };
+}): ((promise: Promise<unknown>) => void) | undefined {
+  try {
+    const ctx = context.executionCtx;
+    return ctx ? (promise) => ctx.waitUntil(promise) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export const publicRoutes = new Hono<WorkerAppEnv>()
@@ -37,6 +101,15 @@ export const publicRoutes = new Hono<WorkerAppEnv>()
     await next();
   })
   .get("/overview", async (context) => {
+    const cache = getEdgeCache();
+    const cacheKey = cache ? buildCanonicalCacheKey(context.req.url) : null;
+    if (cache && cacheKey) {
+      const hit = await cache.match(cacheKey);
+      if (hit) {
+        return cloneCachedResponse(hit);
+      }
+    }
+
     const firestore = createWorkerFirestore(context.env);
     if (!firestore) {
       context.header("Cache-Control", "no-store");
@@ -44,6 +117,9 @@ export const publicRoutes = new Hono<WorkerAppEnv>()
     }
 
     const overview = await buildPublicOverviewResponse(firestore, new Date());
+    if (cache && cacheKey) {
+      await storeInEdgeCache(cache, cacheKey, overview, tryGetWaitUntil(context));
+    }
     context.header("Cache-Control", PUBLIC_CACHE_CONTROL);
     context.header("X-Content-Type-Options", "nosniff");
     return context.json(overview, 200);
@@ -57,22 +133,32 @@ export const publicRoutes = new Hono<WorkerAppEnv>()
       }
     }),
     async (context) => {
+      const { classId } = context.req.valid("query");
+      const normalizedClassId = classId && classId.length > 0 ? classId : undefined;
+      const cache = getEdgeCache();
+      const cacheKey = cache ? buildCanonicalCacheKey(context.req.url, normalizedClassId) : null;
+      if (cache && cacheKey) {
+        const hit = await cache.match(cacheKey);
+        if (hit) {
+          return cloneCachedResponse(hit);
+        }
+      }
+
       const firestore = createWorkerFirestore(context.env);
       if (!firestore) {
         context.header("Cache-Control", "no-store");
         return context.json({ message: "Layanan data sekolah belum siap." }, 503);
       }
 
-      const { classId } = context.req.valid("query");
-      const outcome = await buildPublicSchedulesResponse(
-        firestore,
-        classId && classId.length > 0 ? classId : undefined,
-      );
+      const outcome = await buildPublicSchedulesResponse(firestore, normalizedClassId);
       if (!outcome.ok) {
         context.header("Cache-Control", "no-store");
         return context.json({ message: outcome.message }, outcome.status);
       }
 
+      if (cache && cacheKey) {
+        await storeInEdgeCache(cache, cacheKey, outcome.data, tryGetWaitUntil(context));
+      }
       context.header("Cache-Control", PUBLIC_CACHE_CONTROL);
       context.header("X-Content-Type-Options", "nosniff");
       return context.json(outcome.data, 200);

@@ -31,6 +31,7 @@ import { FirestoreConflictError, FirestoreError } from "../lib/firestore.ts";
 import {
   buildLoginRateLimitKey,
   clearLoginFailures,
+  isCloudflareLoginRateLimited,
   isLoginRateLimited,
   recordLoginFailure,
 } from "../lib/rate-limit.ts";
@@ -320,7 +321,10 @@ export const authRoutes = new Hono<WorkerAppEnv>()
       const clientIp = getClientIp(context.req.header("cf-connecting-ip"));
       const rateLimitKey = buildLoginRateLimitKey(clientIp, username);
 
-      if (isLoginRateLimited(rateLimitKey)) {
+      if (
+        isLoginRateLimited(rateLimitKey) ||
+        (await isCloudflareLoginRateLimited(context.env.LOGIN_RATE_LIMITER, rateLimitKey))
+      ) {
         return context.json(
           { message: "Terlalu banyak percobaan masuk gagal. Coba lagi beberapa menit lagi." },
           429,

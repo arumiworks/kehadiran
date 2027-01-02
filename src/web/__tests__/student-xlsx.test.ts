@@ -202,4 +202,51 @@ describe("student-xlsx template generation and parsing", () => {
     expect(result.fileSizeBytes).toBe(buffer.byteLength);
     expect(result.rows).toHaveLength(STUDENT_IMPORT_SAMPLE_ROWS.length);
   });
+
+  it("rejects a tiny ZIP whose central directory declares >50 MB uncompressed before exceljs loads", async () => {
+    const fileName = new TextEncoder().encode("xl/workbook.xml");
+    const cdhLength = 46 + fileName.length;
+    const eocdLength = 22;
+    const zip = new Uint8Array(cdhLength + eocdLength);
+    const view = new DataView(zip.buffer);
+
+    // Central Directory File Header (declares 50 MB + 1 byte uncompressed)
+    view.setUint32(0, 0x02014b50, true);
+    view.setUint32(24, 50 * 1024 * 1024 + 1, true);
+    view.setUint16(28, fileName.length, true);
+    zip.set(fileName, 46);
+
+    // End of Central Directory
+    view.setUint32(cdhLength, 0x06054b50, true);
+    view.setUint16(cdhLength + 8, 1, true);
+    view.setUint16(cdhLength + 10, 1, true);
+    view.setUint32(cdhLength + 12, cdhLength, true);
+    view.setUint32(cdhLength + 16, 0, true);
+
+    await expect(parseStudentImportWorkbook(zip)).rejects.toThrow(/50 MB/);
+  });
+
+  it("never imports exceljs inside src/worker outside tests", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const { join, resolve } = await import("node:path");
+    const workerRoot = resolve(import.meta.dirname, "../../worker");
+    const walk = (dir: string): string[] => {
+      const files: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isDirectory()) {
+          if (entry.name === "__tests__") {
+            continue;
+          }
+          files.push(...walk(join(dir, entry.name)));
+        } else if (entry.name.endsWith(".ts") || entry.name.endsWith(".tsx")) {
+          files.push(join(dir, entry.name));
+        }
+      }
+      return files;
+    };
+    const offenders = walk(workerRoot).filter((file) =>
+      /\bfrom\s+["']exceljs["']|import\(\s*["']exceljs["']/.test(readFileSync(file, "utf8")),
+    );
+    expect(offenders).toEqual([]);
+  });
 });

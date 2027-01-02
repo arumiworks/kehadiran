@@ -869,6 +869,34 @@ describe("Auth, RBAC, Admin API & R2 Assets integration", () => {
     expect(blockedRes.status).toBe(429);
   });
 
+  it("memblokir login username saat binding LOGIN_RATE_LIMITER Cloudflare menolak", async () => {
+    await bootstrapAdmin();
+    const limitKeys: string[] = [];
+    const res = await app.request(
+      `${ORIGIN}/api/auth/username`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: ORIGIN,
+          "cf-connecting-ip": "203.0.113.77",
+        },
+        body: JSON.stringify({ username: "admin.rina", password: "PasswordKuat123!" }),
+      },
+      {
+        ...env,
+        LOGIN_RATE_LIMITER: {
+          async limit({ key }: { key: string }) {
+            limitKeys.push(key);
+            return { success: false };
+          },
+        },
+      },
+    );
+    expect(res.status).toBe(429);
+    expect(limitKeys).toEqual(["203.0.113.77::admin.rina"]);
+  });
+
   it("mendukung rentang hari libur hingga 62 hari, hitung catatan lama, impor idempoten, hapus grup, dokumen lama, dan Minggu tetap masuk (ABS-23)", async () => {
     const admin = await bootstrapAdmin();
     const adminCookie = formatCookieHeader(admin.cookies);

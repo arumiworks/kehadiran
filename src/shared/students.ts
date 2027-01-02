@@ -370,6 +370,7 @@ export const StudentListResponseSchema = z.object({
 export type StudentListResponse = z.infer<typeof StudentListResponseSchema>;
 
 export const STUDENT_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
+export const STUDENT_IMPORT_MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
 export const STUDENT_IMPORT_MAX_ROWS = 2000;
 export const STUDENT_IMPORT_FORMULA_ERROR =
   "Sel berisi rumus. Salin sebagai nilai, lalu unggah lagi.";

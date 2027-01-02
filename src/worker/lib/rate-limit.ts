@@ -54,6 +54,17 @@ export function clearLoginFailures(key: string): void {
   failureBuckets.delete(key);
 }
 
+export async function isCloudflareLoginRateLimited(
+  limiter: Pick<RateLimit, "limit"> | undefined,
+  key: string,
+): Promise<boolean> {
+  if (!limiter) {
+    return false;
+  }
+  const outcome = await limiter.limit({ key });
+  return !outcome.success;
+}
+
 export function resetAllLoginRateLimits(): void {
   failureBuckets.clear();
 }
