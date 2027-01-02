@@ -58,7 +58,7 @@ Staff interface copy is plain Indonesian and addresses staff as "Anda". Dates lo
 
 Sample data in screens, logs, and screenshots must be fictional. Do not create a video unless the user explicitly asks for one.
 
-Inference for this product: the app is used outdoors and in classrooms, so the interface is light. Staff screens use the shadcn/studio neutral monochrome theme with semantic attendance status colors, Radix UI primitives, IBM Plex Sans, and Lucide icons (D-87). The Option C recap flyer and report PDFs keep IBM Plex Sans and their ABS-31 styling (D-86, D-87); Plus Jakarta Sans stays for student QR cards only. [DESIGN.md](DESIGN.md) holds the screen rules.
+Inference for this product: the app is used outdoors and in classrooms, so the interface is light. Staff screens use the shadcn/studio neutral monochrome theme with semantic attendance status colors, Radix UI primitives, IBM Plex Sans, and Hugeicons Pro stroke-rounded icons (D-87, D-131). The Option C recap flyer and report PDFs keep IBM Plex Sans and their ABS-31 styling (D-86, D-87); Plus Jakarta Sans stays for student QR cards only. [DESIGN.md](DESIGN.md) holds the screen rules.
 
 ## Brand Commitments
 

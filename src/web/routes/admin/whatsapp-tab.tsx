@@ -25,21 +25,21 @@ import {
 } from "@shared/whatsapp";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
-import {
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  HelpCircle,
-  Loader2,
-  type LucideIcon,
-  MinusCircle,
-  RefreshCw,
-} from "lucide-react";
 import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import { CursorPagination } from "@/components/cursor-pagination";
 import { EmptyState } from "@/components/empty-state";
 import { CheckboxField, SelectField, TextareaField, TextField } from "@/components/form-fields";
+import {
+  AlertCircleIcon,
+  type AppIcon,
+  CheckmarkCircle02Icon,
+  Clock01Icon,
+  HelpCircleIcon,
+  RefreshIcon,
+  RemoveCircleIcon,
+  RotateClockwiseIcon,
+} from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -77,13 +77,13 @@ const PREVIEW_STATUS_BY_EVENT: Record<WaEventType, string> = {
   izin: "Izin",
 };
 
-const OUTBOX_STATUS_META: Record<WaOutboxStatus, { icon: LucideIcon; className: string }> = {
-  pending: { icon: Clock, className: "text-status-late" },
-  sending: { icon: Loader2, className: "text-status-late" },
-  sent: { icon: CheckCircle2, className: "text-status-present" },
-  failed: { icon: AlertCircle, className: "text-status-reject" },
-  uncertain: { icon: HelpCircle, className: "text-status-late" },
-  cancelled: { icon: MinusCircle, className: "text-status-unrecorded" },
+const OUTBOX_STATUS_META: Record<WaOutboxStatus, { icon: AppIcon; className: string }> = {
+  pending: { icon: Clock01Icon, className: "text-status-late" },
+  sending: { icon: RotateClockwiseIcon, className: "text-status-late" },
+  sent: { icon: CheckmarkCircle02Icon, className: "text-status-present" },
+  failed: { icon: AlertCircleIcon, className: "text-status-reject" },
+  uncertain: { icon: HelpCircleIcon, className: "text-status-late" },
+  cancelled: { icon: RemoveCircleIcon, className: "text-status-unrecorded" },
 };
 
 function getSampleTemplateVars(eventType: WaEventType): WaTemplateVars {
@@ -672,7 +672,7 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
                     <span className="type-help inline-flex items-center gap-1.5 text-foreground">
                       {item.enabled ? (
                         <>
-                          <CheckCircle2
+                          <CheckmarkCircle02Icon
                             className="size-4 shrink-0 text-status-present"
                             aria-hidden="true"
                           />
@@ -680,7 +680,7 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
                         </>
                       ) : (
                         <>
-                          <MinusCircle
+                          <RemoveCircleIcon
                             className="size-4 shrink-0 text-status-unrecorded"
                             aria-hidden="true"
                           />
@@ -783,7 +783,7 @@ export function WhatsappTab({ timeZone }: WhatsappTabProps) {
             disabled={outboxQuery.isFetching}
             onClick={() => void outboxQuery.refetch()}
           >
-            <RefreshCw aria-hidden="true" />
+            <RefreshIcon aria-hidden="true" />
             Muat ulang antrean
           </Button>
         </div>

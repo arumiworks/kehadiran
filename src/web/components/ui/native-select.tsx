@@ -1,5 +1,5 @@
-import { ChevronDown } from "lucide-react";
 import type { ComponentProps } from "react";
+import { ArrowDown01RoundIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export interface NativeSelectProps extends ComponentProps<"select"> {
@@ -24,7 +24,7 @@ export function NativeSelect({
       >
         {children}
       </select>
-      <ChevronDown
+      <ArrowDown01RoundIcon
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
       />

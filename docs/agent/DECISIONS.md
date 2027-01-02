@@ -94,9 +94,10 @@ In-force decisions by topic. Full verbatim texts (plus superseded/archived ones)
 - **D-69:** Adapt referensiweb workflow; no Pusat IFP, clay cast, 3D, or video.
 - **D-71:** `visuals/` pipeline replaces `.agents/illustration/`.
 - **D-77:** Transparent square emblem without altering interior art.
-- **D-87:** Carbon removed; shadcn/studio neutral monochrome.
+- **D-87:** Carbon removed; shadcn/studio neutral monochrome (icons updated by D-131).
 - **D-95:** `config/aliases.ts`, token discipline in `DESIGN.md`, secret map docs.
 - **D-127:** Visual guides follow `DESIGN.md` shadcn/studio look; keep 7 images (K6).
+- **D-131:** Hugeicons Pro (stroke rounded) in `src/web/components/icons/` replaces `lucide-react` (updates D-87; K6).
 
 ## Operations, safety, and workflow
 

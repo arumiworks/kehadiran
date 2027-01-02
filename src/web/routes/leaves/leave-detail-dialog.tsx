@@ -7,7 +7,6 @@ import {
   type LeaveRequestRecord,
 } from "@shared/leaves";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Download, Eye, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import {
@@ -17,6 +16,7 @@ import {
   TextareaField,
   TextField,
 } from "@/components/form-fields";
+import { Delete02Icon, Download04Icon, ViewIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -268,12 +268,12 @@ export function LeaveDetailDialog({
                         disabled={busy}
                         onClick={() => onPreviewAttachment(att, leave)}
                       >
-                        <Eye aria-hidden="true" />
+                        <ViewIcon aria-hidden="true" />
                         Lihat
                       </Button>
                       <Button asChild variant="ghost" size="sm">
                         <a href={leaveAttachmentUrl(att.id, true)} download={att.originalName}>
-                          <Download aria-hidden="true" />
+                          <Download04Icon aria-hidden="true" />
                           Unduh
                         </a>
                       </Button>
@@ -285,7 +285,7 @@ export function LeaveDetailDialog({
                           aria-label={`Hapus lampiran ${att.originalName}`}
                           onClick={() => deleteAttachmentMutation.mutate(att.id)}
                         >
-                          <Trash2 aria-hidden="true" />
+                          <Delete02Icon aria-hidden="true" />
                           Hapus
                         </Button>
                       ) : null}

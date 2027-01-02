@@ -8,7 +8,6 @@ import {
   type LeaveOptionsResponse,
 } from "@shared/leaves";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import {
   FilePickerButton,
@@ -17,6 +16,7 @@ import {
   TextareaField,
   TextField,
 } from "@/components/form-fields";
+import { Delete02Icon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -404,7 +404,7 @@ export function BulkDispensasiTab({ options }: BulkDispensasiTabProps) {
                       setSelectedFiles((prev) => prev.filter((_, itemIndex) => itemIndex !== index))
                     }
                   >
-                    <Trash2 aria-hidden="true" />
+                    <Delete02Icon aria-hidden="true" />
                     Hapus
                   </Button>
                 </li>

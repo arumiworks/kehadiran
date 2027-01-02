@@ -1,6 +1,6 @@
 import type { LeaveAttachment } from "@shared/leaves";
-import { Download } from "lucide-react";
 import { AppModal } from "@/components/app-modal";
+import { Download04Icon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { formatFileSize } from "@/lib/leave-attachment-upload";
 import { leaveAttachmentUrl } from "./api";
@@ -29,7 +29,7 @@ export function AttachmentViewerModal({ attachment, onBack, onClose }: Attachmen
           {attachment ? (
             <Button asChild variant="default">
               <a href={leaveAttachmentUrl(attachment.id, true)} download={attachment.originalName}>
-                <Download aria-hidden="true" />
+                <Download04Icon aria-hidden="true" />
                 Unduh berkas
               </a>
             </Button>

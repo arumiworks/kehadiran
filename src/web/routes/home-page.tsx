@@ -5,7 +5,7 @@ import {
   WEEKDAY_LABELS,
 } from "@shared/domain";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight02RoundIcon } from "@/components/icons";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { WaHoldBanner } from "@/components/wa-hold-banner";
@@ -88,7 +88,7 @@ export function HomePage({ session }: HomePageProps) {
             <Button asChild>
               <Link to={mainTask.to}>
                 Buka {mainTask.label}
-                <ArrowRight aria-hidden="true" />
+                <ArrowRight02RoundIcon aria-hidden="true" />
               </Link>
             </Button>
           ) : null
@@ -119,7 +119,10 @@ export function HomePage({ session }: HomePageProps) {
                       {task.description}
                     </span>
                   </span>
-                  <ArrowRight className="size-5 shrink-0 text-primary" aria-hidden="true" />
+                  <ArrowRight02RoundIcon
+                    className="size-5 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
                 </Link>
               </li>
             ))}

@@ -1,6 +1,6 @@
-import { Check, Minus } from "lucide-react";
 import { Checkbox as CheckboxPrimitive } from "radix-ui";
 import type { ComponentProps } from "react";
+import { MinusSignIcon, Tick02Icon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export interface CheckboxProps
@@ -24,9 +24,9 @@ export function Checkbox({ className, checked, indeterminate, ...props }: Checkb
     >
       <CheckboxPrimitive.Indicator className="flex items-center justify-center text-current">
         {resolvedChecked === "indeterminate" ? (
-          <Minus className="size-3.5" strokeWidth={2.5} aria-hidden="true" />
+          <MinusSignIcon className="size-3.5" strokeWidth={2.5} aria-hidden="true" />
         ) : (
-          <Check className="size-3.5" strokeWidth={2.5} aria-hidden="true" />
+          <Tick02Icon className="size-3.5" strokeWidth={2.5} aria-hidden="true" />
         )}
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>

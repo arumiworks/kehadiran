@@ -4,12 +4,12 @@ import { canExportKind } from "@shared/exports";
 import { STUDENT_HISTORY_MAX_RANGE_DAYS } from "@shared/reports";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, FileSpreadsheet, FileText } from "lucide-react";
 import { useId, useState } from "react";
 import { AttendanceStatus } from "@/components/attendance-status";
 import { EmptyState } from "@/components/empty-state";
 import { Facts } from "@/components/facts";
 import { TextField } from "@/components/form-fields";
+import { ArrowLeft02RoundIcon, File02Icon, GoogleSheetIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { PageHeader } from "@/components/page-header";
 import { toast } from "@/components/toast";
@@ -133,7 +133,7 @@ export function StudentHistoryPage({
     <div className="space-y-6">
       <Button asChild variant="ghost" size="sm" className="-ms-2 w-fit">
         <Link to={backTarget.to}>
-          <ArrowLeft aria-hidden="true" />
+          <ArrowLeft02RoundIcon aria-hidden="true" />
           {backTarget.label}
         </Link>
       </Button>
@@ -149,7 +149,7 @@ export function StudentHistoryPage({
                   disabled={exportDisabled}
                   onClick={() => void runExport("xlsx")}
                 >
-                  <FileSpreadsheet aria-hidden="true" />
+                  <GoogleSheetIcon aria-hidden="true" />
                   {busyKind === "xlsx" ? "Menyusun Excel…" : "Unduh Excel"}
                 </Button>
               ) : null}
@@ -159,7 +159,7 @@ export function StudentHistoryPage({
                   disabled={exportDisabled}
                   onClick={() => void runExport("pdf")}
                 >
-                  <FileText aria-hidden="true" />
+                  <File02Icon aria-hidden="true" />
                   {busyKind === "pdf" ? "Menyusun PDF…" : "Unduh PDF"}
                 </Button>
               ) : null}

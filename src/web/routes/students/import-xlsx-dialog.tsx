@@ -4,11 +4,11 @@ import {
   STUDENT_IMPORT_COLUMNS,
 } from "@shared/students";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Download } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import { Facts } from "@/components/facts";
 import { FilePickerButton } from "@/components/form-fields";
+import { Download04Icon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -243,7 +243,7 @@ export function ImportXlsxDialog({ open, onClose, academicYear }: ImportXlsxDial
               disabled={downloadingTemplate}
               onClick={() => void handleDownloadTemplate()}
             >
-              <Download aria-hidden="true" />
+              <Download04Icon aria-hidden="true" />
               {downloadingTemplate ? "Menyiapkan…" : "Unduh templat"}
             </Button>
           </section>

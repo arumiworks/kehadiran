@@ -7,11 +7,11 @@ import {
 } from "@shared/bulk-photos";
 import type { MatchStudentPhotosResponse } from "@shared/students";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AppModal } from "@/components/app-modal";
 import { Facts } from "@/components/facts";
 import { FilePickerButton } from "@/components/form-fields";
+import { Download04Icon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -414,7 +414,7 @@ export function BulkPhotoDialog({ open, onClose }: BulkPhotoDialogProps) {
               disabled={exportingSkipped}
               onClick={() => void handleDownloadSkipped()}
             >
-              <Download aria-hidden="true" />
+              <Download04Icon aria-hidden="true" />
               {exportingSkipped ? "Menyiapkan…" : "Unduh daftar dilewati (Excel)"}
             </Button>
           ) : null}

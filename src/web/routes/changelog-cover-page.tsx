@@ -1,9 +1,9 @@
 import type { AttendanceEntryRecord } from "@shared/attendance";
-import { Download } from "lucide-react";
 import type { ReactNode } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { Facts } from "@/components/facts";
 import { TextField } from "@/components/form-fields";
+import { Download04Icon } from "@/components/icons";
 import { NAV_ITEMS } from "@/components/layout/app-shell";
 import { Notice } from "@/components/notice";
 import { StudentPhoto } from "@/components/student-photo";
@@ -172,15 +172,15 @@ export function AbsensiRekapCoverPage() {
           />
           <div className="flex flex-col items-start gap-2">
             <Button>
-              <Download aria-hidden="true" />
+              <Download04Icon aria-hidden="true" />
               Unduh Excel
             </Button>
             <Button variant="outline">
-              <Download aria-hidden="true" />
+              <Download04Icon aria-hidden="true" />
               Unduh PDF
             </Button>
             <Button variant="outline">
-              <Download aria-hidden="true" />
+              <Download04Icon aria-hidden="true" />
               Unduh flyer JPG
             </Button>
           </div>

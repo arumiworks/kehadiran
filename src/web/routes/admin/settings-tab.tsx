@@ -11,7 +11,6 @@ import {
   type UpdateSchoolYearInput,
 } from "@shared/schemas";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Controller, type Resolver, useForm } from "react-hook-form";
 import { AppModal } from "@/components/app-modal";
@@ -23,6 +22,7 @@ import {
   TextareaField,
   TextField,
 } from "@/components/form-fields";
+import { Add01Icon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -709,7 +709,7 @@ export function SettingsTab() {
             Tahun ajaran dan semester
           </h2>
           <Button variant="outline" onClick={() => setSchoolYearDialog({ year: null })}>
-            <Plus aria-hidden="true" />
+            <Add01Icon aria-hidden="true" />
             Tambah tahun ajaran
           </Button>
         </div>

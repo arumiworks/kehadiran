@@ -2,10 +2,10 @@ import { canExportKind } from "@shared/exports";
 import { SEMESTER_LABELS, type SemesterKind } from "@shared/reports";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { FileSpreadsheet, FileText } from "lucide-react";
 import { useId, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { SelectField } from "@/components/form-fields";
+import { File02Icon, GoogleSheetIcon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -150,7 +150,7 @@ export function SemesterRecapTab({ session }: { session: MePayload }) {
               disabled={exportDisabled}
               onClick={() => void runExport("xlsx")}
             >
-              <FileSpreadsheet aria-hidden="true" />
+              <GoogleSheetIcon aria-hidden="true" />
               {busyKind === "xlsx" ? "Menyusun Excel…" : "Unduh Excel"}
             </Button>
           ) : null}
@@ -160,7 +160,7 @@ export function SemesterRecapTab({ session }: { session: MePayload }) {
               disabled={exportDisabled}
               onClick={() => void runExport("pdf")}
             >
-              <FileText aria-hidden="true" />
+              <File02Icon aria-hidden="true" />
               {busyKind === "pdf" ? "Menyusun PDF…" : "Unduh PDF"}
             </Button>
           ) : null}

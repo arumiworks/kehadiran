@@ -1,5 +1,5 @@
-import { Eye, EyeOff, Search, X } from "lucide-react";
 import { type ComponentProps, type ReactNode, useRef, useState } from "react";
+import { Cancel01Icon, SearchIcon, ViewIcon, ViewOffIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { Button, type ButtonProps } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
@@ -107,9 +107,9 @@ export function PasswordField({
           className="absolute top-1/2 right-1 inline-flex size-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           {visible ? (
-            <EyeOff className="size-4" aria-hidden="true" />
+            <ViewOffIcon className="size-4" aria-hidden="true" />
           ) : (
-            <Eye className="size-4" aria-hidden="true" />
+            <ViewIcon className="size-4" aria-hidden="true" />
           )}
         </button>
       </div>
@@ -151,7 +151,7 @@ export function SearchField({
     <div className={cn("flex flex-col gap-1.5", wrapperClassName)}>
       <Label htmlFor={id}>{label}</Label>
       <div className="relative">
-        <Search
+        <SearchIcon
           aria-hidden="true"
           className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
         />
@@ -172,7 +172,7 @@ export function SearchField({
             onClick={onClear}
             className="absolute top-1/2 right-1 inline-flex size-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
-            <X className="size-4" aria-hidden="true" />
+            <Cancel01Icon className="size-4" aria-hidden="true" />
           </button>
         ) : null}
       </div>

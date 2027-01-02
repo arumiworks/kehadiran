@@ -7,12 +7,12 @@ import {
   type SubjectRecord,
 } from "@shared/public-info";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import { useId, useState } from "react";
 import { Controller, type Resolver, useForm } from "react-hook-form";
 import { AppModal } from "@/components/app-modal";
 import { EmptyState } from "@/components/empty-state";
 import { CheckboxField, TextField } from "@/components/form-fields";
+import { Add01Icon } from "@/components/icons";
 import { Notice } from "@/components/notice";
 import { toast } from "@/components/toast";
 import { Button } from "@/components/ui/button";
@@ -234,7 +234,7 @@ export function SubjectsTab() {
           </p>
         </div>
         <Button variant="default" onClick={() => setFormState({ open: true, item: null })}>
-          <Plus aria-hidden="true" />
+          <Add01Icon aria-hidden="true" />
           Tambah mata pelajaran
         </Button>
       </div>
